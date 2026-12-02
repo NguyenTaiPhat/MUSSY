@@ -1,0 +1,1110 @@
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, COOKIE, ORIGIN, REFERER, USER_AGENT};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha1::{Digest, Sha1};
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+const YTM_ORIGIN: &str = "https://music.youtube.com";
+const YTM_USER_AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const ESSENTIAL_COOKIES: &[&str] = &[
+    "SAPISID",
+    "APISID",
+    "HSID",
+    "SSID",
+    "SID",
+    "SIDCC",
+    "LOGIN_INFO",
+    "PREF",
+    "VISITOR_INFO1_LIVE",
+    "__Secure-1PAPISID",
+    "__Secure-3PAPISID",
+    "__Secure-1PSID",
+    "__Secure-3PSID",
+    "__Secure-1PSIDTS",
+    "__Secure-3PSIDTS",
+    "__Secure-1PSIDCC",
+    "__Secure-3PSIDCC",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmAccountStatus {
+    pub authenticated: bool,
+    pub name: Option<String>,
+    pub email: Option<String>,
+    pub avatar_url: Option<String>,
+    pub channel_handle: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmTrackItem {
+    pub video_id: String,
+    pub title: String,
+    pub artist_name: String,
+    pub album_title: Option<String>,
+    pub duration_sec: u32,
+    pub cover_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmPlaylistSummary {
+    pub playlist_id: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub cover_url: Option<String>,
+    pub track_count: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmHomeSection {
+    pub title: String,
+    pub tracks: Vec<YtmTrackItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmArtistRelease {
+    pub id: String,
+    pub title: String,
+    pub release_type: String,
+    pub year: Option<String>,
+    pub subtitle: Option<String>,
+    pub cover_url: Option<String>,
+    pub browse_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmArtistDetail {
+    pub browse_id: String,
+    pub name: String,
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
+    pub subscriber_count: Option<String>,
+    pub bio: Option<String>,
+    pub tracks: Vec<YtmTrackItem>,
+    pub albums: Vec<YtmArtistRelease>,
+    pub singles: Vec<YtmArtistRelease>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RustLyricsResponse {
+    pub format: String,
+    pub content: String,
+    pub source: String,
+}
+
+fn session_file_path(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_local_data_dir().ok()?;
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir.join("ytm-session.dat"))
+}
+
+fn save_cookies(app: &AppHandle, cookie_header: &str) -> Result<(), String> {
+    let path = session_file_path(app).ok_or_else(|| "Cannot resolve app data dir".to_string())?;
+    std::fs::write(&path, cookie_header).map_err(|e| e.to_string())
+}
+
+fn load_cookies(app: &AppHandle) -> Option<String> {
+    let path = session_file_path(app)?;
+    std::fs::read_to_string(&path)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+}
+
+fn delete_cookies(app: &AppHandle) {
+    if let Some(path) = session_file_path(app) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+fn extract_cookie_value(cookie_header: &str, name: &str) -> Option<String> {
+    for part in cookie_header.split(';') {
+        let trimmed = part.trim();
+        if let Some((k, v)) = trimmed.split_once('=') {
+            if k.trim() == name {
+                let val = v.trim();
+                if !val.is_empty() {
+                    return Some(val.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn compute_sapisidhash(cookie_header: &str) -> Option<String> {
+    let sapisid = extract_cookie_value(cookie_header, "__Secure-3PAPISID")
+        .or_else(|| extract_cookie_value(cookie_header, "SAPISID"))?;
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let raw = format!("{ts} {sapisid} {YTM_ORIGIN}");
+    let mut hasher = Sha1::new();
+    hasher.update(raw.as_bytes());
+    let digest = hasher.finalize();
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    Some(format!("SAPISIDHASH {ts}_{hex}"))
+}
+
+async fn innertube_post(
+    app: &AppHandle,
+    endpoint: &str,
+    mut payload: Value,
+    use_auth: bool,
+) -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert(USER_AGENT, HeaderValue::from_static(YTM_USER_AGENT));
+    headers.insert(ORIGIN, HeaderValue::from_static(YTM_ORIGIN));
+    headers.insert(REFERER, HeaderValue::from_static("https://music.youtube.com/"));
+    headers.insert("X-Origin", HeaderValue::from_static(YTM_ORIGIN));
+    headers.insert("X-Goog-AuthUser", HeaderValue::from_static("0"));
+    headers.insert(
+        "X-YouTube-Client-Name",
+        HeaderValue::from_static("67"),
+    );
+    headers.insert(
+        "X-YouTube-Client-Version",
+        HeaderValue::from_static("1.20260101.01.00"),
+    );
+
+    if use_auth {
+        if let Some(cookies) = load_cookies(app) {
+            if let Ok(val) = HeaderValue::from_str(&cookies) {
+                headers.insert(COOKIE, val);
+            }
+            if let Some(auth) = compute_sapisidhash(&cookies) {
+                if let Ok(val) = HeaderValue::from_str(&auth) {
+                    headers.insert(AUTHORIZATION, val);
+                }
+            }
+        }
+    }
+
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert(
+            "context".to_string(),
+            json!({
+                "client": {
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": "1.20260101.01.00",
+                    "hl": "vi",
+                    "gl": "VN"
+                }
+            }),
+        );
+    }
+
+    let url = format!("{YTM_ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false");
+    let resp = client
+        .post(&url)
+        .headers(headers)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!("InnerTube HTTP {}", resp.status()));
+    }
+
+    resp.json::<Value>().await.map_err(|e| e.to_string())
+}
+
+fn parse_duration_text(text: &str) -> u32 {
+    let parts: Vec<&str> = text.trim().split(':').collect();
+    match parts.len() {
+        2 => {
+            let m = parts[0].parse::<u32>().unwrap_or(0);
+            let s = parts[1].parse::<u32>().unwrap_or(0);
+            m * 60 + s
+        }
+        3 => {
+            let h = parts[0].parse::<u32>().unwrap_or(0);
+            let m = parts[1].parse::<u32>().unwrap_or(0);
+            let s = parts[2].parse::<u32>().unwrap_or(0);
+            h * 3600 + m * 60 + s
+        }
+        _ => 0,
+    }
+}
+
+fn runs_text(val: &Value) -> String {
+    if let Some(s) = val.get("simpleText").and_then(|v| v.as_str()) {
+        return s.to_string();
+    }
+    if let Some(runs) = val.get("runs").and_then(|v| v.as_array()) {
+        return runs
+            .iter()
+            .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+            .collect::<Vec<_>>()
+            .join("");
+    }
+    String::new()
+}
+
+fn best_thumbnail(val: &Value) -> Option<String> {
+    let thumbs = val
+        .get("thumbnail")
+        .and_then(|t| t.get("musicThumbnailRenderer"))
+        .and_then(|r| r.get("thumbnail"))
+        .and_then(|t| t.get("thumbnails"))
+        .or_else(|| val.get("thumbnails"))
+        .and_then(|a| a.as_array())?;
+    thumbs
+        .last()
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| s.to_string())
+}
+
+fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
+    let video_id = item
+        .pointer("/playlistItemData/videoId")
+        .or_else(|| item.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId"))
+        .or_else(|| item.pointer("/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text/runs/0/navigationEndpoint/watchEndpoint/videoId"))
+        .and_then(|v| v.as_str())?
+        .to_string();
+
+    if video_id.is_empty() {
+        return None;
+    }
+
+    let flex_cols = item.get("flexColumns").and_then(|v| v.as_array())?;
+    let title = flex_cols
+        .first()
+        .and_then(|c| c.pointer("/musicResponsiveListItemFlexColumnRenderer/text"))
+        .map(runs_text)
+        .unwrap_or_default();
+
+    if title.is_empty() {
+        return None;
+    }
+
+    let mut artist_name = String::from("YouTube Music");
+    let mut album_title: Option<String> = None;
+    let mut duration_sec: u32 = 0;
+
+    if let Some(col1) = flex_cols.get(1) {
+        if let Some(runs) = col1
+            .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
+            .and_then(|v| v.as_array())
+        {
+            let parts: Vec<String> = runs
+                .iter()
+                .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty() && s != "•" && s != "·")
+                .collect();
+
+            let mut filtered: Vec<String> = Vec::new();
+            for p in parts {
+                if p.contains(':') && parse_duration_text(&p) > 0 {
+                    duration_sec = parse_duration_text(&p);
+                } else if p != "Song" && p != "Bài hát" && p != "Video" {
+                    filtered.push(p);
+                }
+            }
+            if let Some(first) = filtered.first() {
+                artist_name = first.clone();
+            }
+            if filtered.len() >= 2 {
+                album_title = Some(filtered[1].clone());
+            }
+        }
+    }
+
+    if duration_sec == 0 {
+        if let Some(fixed_cols) = item.get("fixedColumns").and_then(|v| v.as_array()) {
+            for col in fixed_cols {
+                if let Some(t) = col.pointer("/musicResponsiveListItemFixedColumnRenderer/text") {
+                    let d = parse_duration_text(&runs_text(t));
+                    if d > 0 {
+                        duration_sec = d;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let cover_url = best_thumbnail(item);
+
+    Some(YtmTrackItem {
+        video_id,
+        title,
+        artist_name,
+        album_title,
+        duration_sec,
+        cover_url,
+    })
+}
+
+fn parse_two_row_item(item: &Value) -> Option<YtmTrackItem> {
+    let video_id = item
+        .pointer("/navigationEndpoint/watchEndpoint/videoId")
+        .or_else(|| item.pointer("/thumbnailOverlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId"))
+        .and_then(|v| v.as_str())?
+        .to_string();
+
+    if video_id.is_empty() {
+        return None;
+    }
+
+    let title = item.get("title").map(runs_text).unwrap_or_default();
+    if title.is_empty() {
+        return None;
+    }
+
+    let subtitle = item.get("subtitle").map(runs_text).unwrap_or_default();
+    let artist_name = subtitle
+        .split('•')
+        .next()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "YouTube Music".to_string());
+
+    let cover_url = item
+        .get("thumbnailRenderer")
+        .and_then(|r| r.get("musicThumbnailRenderer"))
+        .and_then(|r| r.get("thumbnail"))
+        .and_then(|t| t.get("thumbnails"))
+        .and_then(|a| a.as_array())
+        .and_then(|a| a.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| s.to_string());
+
+    Some(YtmTrackItem {
+        video_id,
+        title,
+        artist_name,
+        album_title: None,
+        duration_sec: 0,
+        cover_url,
+    })
+}
+
+fn collect_tracks_recursive(val: &Value, out: &mut Vec<YtmTrackItem>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match val {
+        Value::Object(map) => {
+            if let Some(renderer) = map.get("musicResponsiveListItemRenderer") {
+                if let Some(track) = parse_responsive_item(renderer) {
+                    if !out.iter().any(|t| t.video_id == track.video_id) {
+                        out.push(track);
+                    }
+                    return;
+                }
+            }
+            if let Some(renderer) = map.get("musicTwoRowItemRenderer") {
+                if let Some(track) = parse_two_row_item(renderer) {
+                    if !out.iter().any(|t| t.video_id == track.video_id) {
+                        out.push(track);
+                    }
+                    return;
+                }
+            }
+            for v in map.values() {
+                collect_tracks_recursive(v, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_tracks_recursive(item, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_playlists_recursive(val: &Value, out: &mut Vec<YtmPlaylistSummary>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match val {
+        Value::Object(map) => {
+            if let Some(r) = map.get("musicTwoRowItemRenderer") {
+                if let Some(browse_id) = r
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|v| v.as_str())
+                {
+                    if browse_id.starts_with("VL") || browse_id.starts_with("PL") {
+                        let playlist_id = browse_id.trim_start_matches("VL").to_string();
+                        let title = r.get("title").map(runs_text).unwrap_or_default();
+                        if !title.is_empty() && !out.iter().any(|p| p.playlist_id == playlist_id) {
+                            let subtitle = r.get("subtitle").map(runs_text);
+                            let cover_url = r
+                                .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails")
+                                .and_then(|a| a.as_array())
+                                .and_then(|a| a.last())
+                                .and_then(|t| t.get("url"))
+                                .and_then(|u| u.as_str())
+                                .map(|s| s.to_string());
+                            out.push(YtmPlaylistSummary {
+                                playlist_id,
+                                title,
+                                subtitle,
+                                cover_url,
+                                track_count: None,
+                            });
+                        }
+                    }
+                }
+                return;
+            }
+            for v in map.values() {
+                collect_playlists_recursive(v, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_playlists_recursive(item, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn find_key_recursive<'a>(val: &'a Value, target_key: &str) -> Option<&'a Value> {
+    match val {
+        Value::Object(map) => {
+            if let Some(found) = map.get(target_key) {
+                return Some(found);
+            }
+            for v in map.values() {
+                if let Some(found) = find_key_recursive(v, target_key) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                if let Some(found) = find_key_recursive(item, target_key) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub async fn ytm_open_login(app: AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("ytm-auth") {
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let url = url::Url::parse("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F")
+        .map_err(|e| e.to_string())?;
+    let auth_win = WebviewWindowBuilder::new(&app, "ytm-auth", WebviewUrl::External(url))
+        .title("Đăng nhập YouTube Music — Mussy")
+        .inner_size(520.0, 720.0)
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let target_url = url::Url::parse("https://music.youtube.com/").unwrap();
+        for _ in 0..300 {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+            let Some(win) = app_handle.get_webview_window("ytm-auth") else {
+                break;
+            };
+            let on_ytm = win
+                .url()
+                .ok()
+                .and_then(|u| u.host_str().map(|h| h.contains("music.youtube.com")))
+                .unwrap_or(false);
+            if !on_ytm {
+                continue;
+            }
+            if let Ok(cookies) = win.cookies_for_url(target_url.clone()) {
+                let has_sapisid = cookies
+                    .iter()
+                    .any(|c| c.name() == "SAPISID" || c.name() == "__Secure-3PAPISID");
+                let has_sid = cookies
+                    .iter()
+                    .any(|c| c.name() == "SID" || c.name() == "__Secure-3PSID");
+                if has_sapisid && has_sid {
+                    let header = cookies
+                        .iter()
+                        .filter(|c| ESSENTIAL_COOKIES.contains(&c.name()))
+                        .map(|c| format!("{}={}", c.name(), c.value()))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    if save_cookies(&app_handle, &header).is_ok() {
+                        let _ = win.close();
+                        let _ = app_handle.emit("ytm:auth-changed", true);
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
+    let _ = auth_win.set_focus();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn ytm_get_status(app: AppHandle) -> Result<YtmAccountStatus, String> {
+    let Some(cookies) = load_cookies(&app) else {
+        return Ok(YtmAccountStatus {
+            authenticated: false,
+            name: None,
+            email: None,
+            avatar_url: None,
+            channel_handle: None,
+        });
+    };
+
+    if compute_sapisidhash(&cookies).is_none() {
+        return Ok(YtmAccountStatus {
+            authenticated: false,
+            name: None,
+            email: None,
+            avatar_url: None,
+            channel_handle: None,
+        });
+    }
+
+    match innertube_post(&app, "account/account_menu", json!({}), true).await {
+        Ok(data) => {
+            if let Some(h) = find_key_recursive(&data, "activeAccountHeaderRenderer") {
+                let name = h.get("accountName").map(runs_text).filter(|s| !s.is_empty());
+                let channel_handle = h
+                    .get("channelHandle")
+                    .map(runs_text)
+                    .filter(|s| !s.is_empty());
+                let email = h.get("email").map(runs_text).filter(|s| !s.is_empty());
+                let avatar_url = h
+                    .pointer("/accountPhoto/thumbnails")
+                    .and_then(|a| a.as_array())
+                    .and_then(|a| a.last())
+                    .and_then(|t| t.get("url"))
+                    .and_then(|u| u.as_str())
+                    .map(|s| s.to_string());
+
+                return Ok(YtmAccountStatus {
+                    authenticated: true,
+                    name,
+                    email,
+                    avatar_url,
+                    channel_handle,
+                });
+            }
+            Ok(YtmAccountStatus {
+                authenticated: true,
+                name: Some("YouTube Music".to_string()),
+                email: None,
+                avatar_url: None,
+                channel_handle: None,
+            })
+        }
+        Err(_) => Ok(YtmAccountStatus {
+            authenticated: false,
+            name: None,
+            email: None,
+            avatar_url: None,
+            channel_handle: None,
+        }),
+    }
+}
+
+#[tauri::command]
+pub async fn ytm_logout(app: AppHandle) -> Result<(), String> {
+    delete_cookies(&app);
+    let _ = app.emit("ytm:auth-changed", false);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn ytm_search(
+    app: AppHandle,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<YtmTrackItem>, String> {
+    let max_items = limit.unwrap_or(20).clamp(1, 50);
+    let data = innertube_post(
+        &app,
+        "search",
+        json!({
+            "query": query,
+            "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAT"
+        }),
+        true,
+    )
+    .await?;
+
+    let mut tracks = Vec::new();
+    collect_tracks_recursive(&data, &mut tracks, max_items);
+    Ok(tracks)
+}
+
+#[tauri::command]
+pub async fn ytm_get_home(app: AppHandle) -> Result<Vec<YtmHomeSection>, String> {
+    let data = innertube_post(&app, "browse", json!({ "browseId": "FEmusic_home" }), true).await?;
+    let mut sections = Vec::new();
+
+    if let Some(contents) = data
+        .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .and_then(|v| v.as_array())
+    {
+        for shelf in contents {
+            let renderer = shelf
+                .get("musicCarouselShelfRenderer")
+                .or_else(|| shelf.get("musicShelfRenderer"));
+            if let Some(r) = renderer {
+                let title = r
+                    .pointer("/header/musicCarouselShelfBasicHeaderRenderer/title")
+                    .or_else(|| r.get("title"))
+                    .map(runs_text)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "Đề xuất cho bạn".to_string());
+                let mut tracks = Vec::new();
+                collect_tracks_recursive(r, &mut tracks, 16);
+                if !tracks.is_empty() {
+                    sections.push(YtmHomeSection { title, tracks });
+                }
+            }
+        }
+    }
+
+    Ok(sections)
+}
+
+#[tauri::command]
+pub async fn ytm_get_liked_songs(app: AppHandle) -> Result<Vec<YtmTrackItem>, String> {
+    let data = innertube_post(
+        &app,
+        "browse",
+        json!({ "browseId": "FEmusic_liked_videos" }),
+        true,
+    )
+    .await?;
+    let mut tracks = Vec::new();
+    collect_tracks_recursive(&data, &mut tracks, 80);
+    Ok(tracks)
+}
+
+#[tauri::command]
+pub async fn ytm_get_playlists(app: AppHandle) -> Result<Vec<YtmPlaylistSummary>, String> {
+    let data = innertube_post(
+        &app,
+        "browse",
+        json!({ "browseId": "FEmusic_liked_playlists" }),
+        true,
+    )
+    .await?;
+    let mut playlists = Vec::new();
+    collect_playlists_recursive(&data, &mut playlists, 50);
+    Ok(playlists)
+}
+
+#[tauri::command]
+pub async fn ytm_get_playlist_tracks(
+    app: AppHandle,
+    playlist_id: String,
+) -> Result<Vec<YtmTrackItem>, String> {
+    let browse_id = if playlist_id.starts_with("VL") {
+        playlist_id
+    } else {
+        format!("VL{playlist_id}")
+    };
+    let data = innertube_post(&app, "browse", json!({ "browseId": browse_id }), true).await?;
+    let mut tracks = Vec::new();
+    collect_tracks_recursive(&data, &mut tracks, 100);
+    Ok(tracks)
+}
+
+#[tauri::command]
+pub async fn ytm_get_history(app: AppHandle) -> Result<Vec<YtmTrackItem>, String> {
+    let data = innertube_post(&app, "browse", json!({ "browseId": "FEmusic_history" }), true).await?;
+    let mut tracks = Vec::new();
+    collect_tracks_recursive(&data, &mut tracks, 50);
+    Ok(tracks)
+}
+
+#[tauri::command]
+pub async fn ytm_set_like(
+    app: AppHandle,
+    video_id: String,
+    liked: bool,
+) -> Result<(), String> {
+    let endpoint = if liked { "like/like" } else { "like/removelike" };
+    let _ = innertube_post(
+        &app,
+        endpoint,
+        json!({
+            "target": {
+                "videoId": video_id
+            }
+        }),
+        true,
+    )
+    .await?;
+    Ok(())
+}
+
+fn find_artist_browse_id(val: &Value) -> Option<String> {
+    match val {
+        Value::Object(map) => {
+            if let Some(bid) = val
+                .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                .and_then(|v| v.as_str())
+            {
+                if bid.starts_with("UC") {
+                    return Some(bid.to_string());
+                }
+            }
+            for v in map.values() {
+                if let Some(found) = find_artist_browse_id(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                if let Some(found) = find_artist_browse_id(item) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn collect_artist_releases(
+    val: &Value,
+    albums: &mut Vec<YtmArtistRelease>,
+    singles: &mut Vec<YtmArtistRelease>,
+) {
+    match val {
+        Value::Object(map) => {
+            if let Some(r) = map.get("musicTwoRowItemRenderer") {
+                if let Some(bid) = r
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|v| v.as_str())
+                {
+                    if bid.starts_with("MPREb_") {
+                        let title = r.get("title").map(runs_text).unwrap_or_default();
+                        if !title.is_empty() {
+                            let subtitle = r.get("subtitle").map(runs_text).filter(|s| !s.is_empty());
+                            let cover_url = r
+                                .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails")
+                                .and_then(|a| a.as_array())
+                                .and_then(|a| a.last())
+                                .and_then(|t| t.get("url"))
+                                .and_then(|u| u.as_str())
+                                .map(|s| s.to_string());
+                            let sub_lower = subtitle.as_deref().unwrap_or("").to_lowercase();
+                            let is_single = sub_lower.contains("single")
+                                || sub_lower.contains("đĩa đơn")
+                                || sub_lower.contains("ep");
+                            let release_type = if sub_lower.contains("ep") {
+                                "ep"
+                            } else if is_single {
+                                "single"
+                            } else {
+                                "album"
+                            };
+                            let year = subtitle.as_deref().and_then(|s| {
+                                s.split(|c: char| !c.is_ascii_digit())
+                                    .find(|w| w.len() == 4)
+                                    .map(|w| w.to_string())
+                            });
+                            let entry = YtmArtistRelease {
+                                id: bid.to_string(),
+                                title,
+                                release_type: release_type.to_string(),
+                                year,
+                                subtitle,
+                                cover_url,
+                                browse_id: Some(bid.to_string()),
+                            };
+                            let target = if is_single { singles } else { albums };
+                            if !target.iter().any(|x| x.id == entry.id) && target.len() < 16 {
+                                target.push(entry);
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+            for v in map.values() {
+                collect_artist_releases(v, albums, singles);
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_artist_releases(item, albums, singles);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+pub async fn ytm_get_artist(
+    app: AppHandle,
+    id_or_name: String,
+) -> Result<Option<YtmArtistDetail>, String> {
+    let trimmed = id_or_name.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+
+    let browse_id = if trimmed.starts_with("UC") && trimmed.len() >= 18 {
+        trimmed.to_string()
+    } else {
+        let search_data = innertube_post(
+            &app,
+            "search",
+            json!({
+                "query": trimmed,
+                "params": "EgWKAQIgAWoMEAMQBBAJEAoQBRAT"
+            }),
+            true,
+        )
+        .await?;
+        match find_artist_browse_id(&search_data) {
+            Some(bid) => bid,
+            None => return Ok(None),
+        }
+    };
+
+    let data = innertube_post(&app, "browse", json!({ "browseId": browse_id }), true).await?;
+
+    let header = find_key_recursive(&data, "musicImmersiveHeaderRenderer")
+        .or_else(|| find_key_recursive(&data, "musicVisualHeaderRenderer"))
+        .or_else(|| find_key_recursive(&data, "musicHeaderRenderer"));
+
+    let name = header
+        .and_then(|h| h.get("title"))
+        .map(runs_text)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| trimmed.to_string());
+
+    let bio = header
+        .and_then(|h| h.get("description"))
+        .map(runs_text)
+        .filter(|s| !s.is_empty());
+
+    let subscriber_count = header
+        .and_then(|h| {
+            h.pointer("/subscriptionButton/subscribeButtonRenderer/subscriberCountText")
+                .or_else(|| h.pointer("/subscriptionButton/subscribeButtonRenderer/longSubscriberCountText"))
+        })
+        .map(runs_text)
+        .filter(|s| !s.is_empty());
+
+    let thumbs = header
+        .and_then(|h| {
+            h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+                .or_else(|| h.pointer("/foregroundThumbnail/musicThumbnailRenderer/thumbnail/thumbnails"))
+        })
+        .and_then(|v| v.as_array());
+
+    let banner_url = thumbs
+        .and_then(|a| a.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| s.to_string());
+
+    let avatar_url = thumbs
+        .and_then(|a| a.first())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| s.to_string())
+        .or_else(|| banner_url.clone());
+
+    let mut tracks = Vec::new();
+    collect_tracks_recursive(&data, &mut tracks, 30);
+
+    let mut albums = Vec::new();
+    let mut singles = Vec::new();
+    collect_artist_releases(&data, &mut albums, &mut singles);
+
+    Ok(Some(YtmArtistDetail {
+        browse_id,
+        name,
+        avatar_url,
+        banner_url,
+        subscriber_count,
+        bio,
+        tracks,
+        albums,
+        singles,
+    }))
+}
+
+#[tauri::command]
+pub async fn fetch_lyrics_remote(
+    title: String,
+    artist: String,
+    duration_sec: Option<u32>,
+) -> Result<Option<RustLyricsResponse>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent("MussyWindows/1.0 (https://github.com/NguyenTaiPhat/MUSSY)")
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut params = vec![("track_name", title.clone())];
+    if !artist.trim().is_empty() {
+        params.push(("artist_name", artist.clone()));
+    }
+    if let Some(d) = duration_sec {
+        if d > 0 {
+            params.push(("duration", d.to_string()));
+        }
+    }
+
+    // 1. Exact get
+    if let Ok(resp) = client
+        .get("https://lrclib.net/api/get")
+        .query(&params)
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(synced) = json.get("syncedLyrics").and_then(|v| v.as_str()) {
+                    if !synced.trim().is_empty() {
+                        return Ok(Some(RustLyricsResponse {
+                            format: "lrc".to_string(),
+                            content: synced.to_string(),
+                            source: "lrclib".to_string(),
+                        }));
+                    }
+                }
+                if let Some(plain) = json.get("plainLyrics").and_then(|v| v.as_str()) {
+                    if !plain.trim().is_empty() {
+                        return Ok(Some(RustLyricsResponse {
+                            format: "plain".to_string(),
+                            content: plain.to_string(),
+                            source: "lrclib".to_string(),
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Fallback search
+    if let Ok(resp) = client
+        .get("https://lrclib.net/api/search")
+        .query(&[("track_name", title.as_str()), ("artist_name", artist.as_str())])
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(list) = resp.json::<Vec<Value>>().await {
+                if let Some(hit) = list
+                    .iter()
+                    .find(|x| x.get("syncedLyrics").and_then(|v| v.as_str()).is_some())
+                    .or_else(|| {
+                        list.iter()
+                            .find(|x| x.get("plainLyrics").and_then(|v| v.as_str()).is_some())
+                    })
+                {
+                    if let Some(synced) = hit.get("syncedLyrics").and_then(|v| v.as_str()) {
+                        return Ok(Some(RustLyricsResponse {
+                            format: "lrc".to_string(),
+                            content: synced.to_string(),
+                            source: "lrclib".to_string(),
+                        }));
+                    }
+                    if let Some(plain) = hit.get("plainLyrics").and_then(|v| v.as_str()) {
+                        return Ok(Some(RustLyricsResponse {
+                            format: "plain".to_string(),
+                            content: plain.to_string(),
+                            source: "lrclib".to_string(),
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(None)
+}
+
+#[tauri::command]
+pub async fn import_link_remote(url: String) -> Result<Option<YtmTrackItem>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let resp = client
+        .get("https://www.youtube.com/oembed")
+        .query(&[("url", url.as_str()), ("format", "json")])
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Ok(None);
+    }
+
+    let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let title = json
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("YouTube Track")
+        .to_string();
+    let artist_name = json
+        .get("author_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("YouTube Music")
+        .to_string();
+    let cover_url = json
+        .get("thumbnail_url")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    Ok(Some(YtmTrackItem {
+        video_id: String::new(),
+        title,
+        artist_name,
+        album_title: None,
+        duration_sec: 210,
+        cover_url,
+    }))
+}

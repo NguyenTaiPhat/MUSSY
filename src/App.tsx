@@ -1,0 +1,94 @@
+import { Suspense } from "react";
+import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ArtistView } from "@/components/catalog/ArtistView";
+import { ImportLinkView } from "@/components/catalog/ImportLinkView";
+import { LibraryView } from "@/components/catalog/LibraryView";
+import { SearchExperience } from "@/components/catalog/SearchExperience";
+import { DesktopSyncBridge } from "@/components/desktop/DesktopSyncBridge";
+import { TitleBar } from "@/components/desktop/TitleBar";
+import { AppShell } from "@/components/layout/AppShell";
+import { PlayerDock } from "@/components/layout/PlayerDock";
+import { AudioEngineProvider } from "@/components/player/AudioEngineProvider";
+import { AmbientTrackBackdrop } from "@/components/theme/AmbientTrackBackdrop";
+import { ThemeSync } from "@/components/theme/ThemeSync";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ToastProvider } from "@/components/ui/ToastProvider";
+import { VIETNAMESE_CURATED_TRACKS } from "@/lib/catalog/curated-youtube-catalog";
+import { useParams } from "@/lib/router";
+import { DesktopSettingsPage } from "@/pages/DesktopSettingsPage";
+import { SupportCard } from "@/components/desktop/SupportCard";
+import { ExplorePage } from "@/pages/ExplorePage";
+import { HomePage } from "@/pages/HomePage";
+import { LikedPage } from "@/pages/LikedPage";
+import { MiniLyricsPage } from "@/pages/MiniLyricsPage";
+import { WidgetPage } from "@/pages/WidgetPage";
+
+function ArtistRouteWrapper() {
+  const { id } = useParams();
+  return <ArtistView artistId={id ?? ""} />;
+}
+
+function MainDesktopApp() {
+  return (
+    <ToastProvider>
+      <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-[var(--bg-canvas)]">
+        <AmbientTrackBackdrop />
+        <div className="relative z-10 flex min-h-dvh w-full flex-col">
+          <TitleBar />
+          <AppShell>
+            <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/explore" element={<ExplorePage />} />
+                <Route
+                  path="/search"
+                  element={
+                    <SearchExperience localTracks={VIETNAMESE_CURATED_TRACKS} />
+                  }
+                />
+                <Route path="/library" element={<LibraryView />} />
+                <Route path="/liked" element={<LikedPage />} />
+                <Route path="/import" element={<ImportLinkView />} />
+                <Route path="/artist/:id" element={<ArtistRouteWrapper />} />
+                <Route path="/settings" element={<DesktopSettingsPage />} />
+                <Route
+                  path="/settings/account"
+                  element={<DesktopSettingsPage />}
+                />
+                <Route
+                  path="/settings/profile"
+                  element={<DesktopSettingsPage />}
+                />
+                <Route
+                  path="/support"
+                  element={
+                    <div className="mx-auto max-w-3xl pb-10">
+                      <SupportCard />
+                    </div>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </AppShell>
+        </div>
+        <DesktopSyncBridge />
+        <AudioEngineProvider />
+        <PlayerDock />
+      </div>
+    </ToastProvider>
+  );
+}
+
+export function App() {
+  return (
+    <HashRouter>
+      <ThemeSync />
+      <Routes>
+        <Route path="/widget" element={<WidgetPage />} />
+        <Route path="/mini-lyrics" element={<MiniLyricsPage />} />
+        <Route path="/*" element={<MainDesktopApp />} />
+      </Routes>
+    </HashRouter>
+  );
+}

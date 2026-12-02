@@ -1,0 +1,1531 @@
+import { AudioDspGraph } from "@/lib/audio/audio-dsp";
+import { useAudioDspStore } from "@/stores/audio-dsp-store";
+import {
+  usePlaybackProgressStore,
+  usePlayerStore,
+  type PlayerState,
+} from "@/stores/player-store";
+import {
+  sanitizeMediaUrl,
+  type PlaybackDescriptor,
+  type PlayerTrack,
+} from "@/types/player";
+
+const DESCRIPTOR_CACHE_TTL_MS = 45_000;
+const TICK_INTERVAL_MS = 250;
+const CROSSFADE_STEP_MS = 50;
+const MICRO_FADE_DURATION_MS = 140;
+const MICRO_FADE_STEP_MS = 28;
+const GAPLESS_PRELOAD_WINDOW_SEC = 10;
+const CROSSFADE_PRELOAD_BUFFER_SEC = 4;
+const RETRY_DELAYS_MS = [800, 1600] as const;
+
+const MEDIA_ERR_NETWORK = 2;
+const MEDIA_ERR_DECODE = 3;
+const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
+
+export interface AudioEngineOptions {
+  createAudio?: () => HTMLAudioElement;
+  fetchImpl?: typeof fetch;
+}
+
+interface CachedDescriptor {
+  descriptor: PlaybackDescriptor;
+  cachedAt: number;
+  expiresAtMs: number | null;
+}
+
+interface CrossfadeState {
+  outgoingIndex: 0 | 1;
+  incomingIndex: 0 | 1;
+  startedAt: number;
+  durationMs: number;
+  timerId: ReturnType<typeof setInterval>;
+}
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function isAbortError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "name" in err &&
+    (err as { name?: unknown }).name === "AbortError"
+  );
+}
+
+function isNotAllowedError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "name" in err &&
+    (err as { name?: unknown }).name === "NotAllowedError"
+  );
+}
+
+function createAbortError(): Error {
+  const err = new Error("Aborted");
+  err.name = "AbortError";
+  return err;
+}
+
+function readBufferedEndSec(
+  audio: HTMLAudioElement,
+  currentTimeSec: number,
+): number {
+  try {
+    const buffered = audio.buffered;
+    if (!buffered || buffered.length === 0) return 0;
+
+    for (let i = 0; i < buffered.length; i += 1) {
+      const start = buffered.start(i);
+      const end = buffered.end(i);
+      if (currentTimeSec >= start && currentTimeSec <= end) {
+        return Number.isFinite(end) ? Math.max(0, end) : 0;
+      }
+    }
+
+    const lastEnd = buffered.end(buffered.length - 1);
+    return Number.isFinite(lastEnd) ? Math.max(0, lastEnd) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function formatMediaErrorMessage(code: number | undefined): string {
+  switch (code) {
+    case MEDIA_ERR_NETWORK:
+      return "Playback failed due to a network error.";
+    case MEDIA_ERR_DECODE:
+      return "Audio file could not be decoded.";
+    case MEDIA_ERR_SRC_NOT_SUPPORTED:
+      return "Audio format or stream source is not supported.";
+    default:
+      return "Unable to play this track.";
+  }
+}
+
+/**
+ * Global dual-deck HTML5 audio engine supporting gapless preloading,
+ * equal-power crossfading, network retries, and YouTube mutual exclusion.
+ */
+export class MussyAudioEngine {
+  private readonly createAudioFn?: () => HTMLAudioElement;
+  private readonly fetchFn?: typeof fetch;
+
+  private decks: [HTMLAudioElement, HTMLAudioElement] | null = null;
+  private deckCleanupFns: Array<() => void> = [];
+  private activeDeckIndex: 0 | 1 = 0;
+  private deckTrackIds: [string | null, string | null] = [null, null];
+  private deckResolvedSrc: [string | null, string | null] = [null, null];
+  private pendingSeekByDeck: [number | null, number | null] = [null, null];
+
+  private descriptorCache = new Map<string, CachedDescriptor>();
+
+  private started = false;
+  private destroyed = false;
+  private unsubscribeStore: (() => void) | null = null;
+  private unsubscribeDsp: (() => void) | null = null;
+  private dspGraph = new AudioDspGraph();
+  private microFadeTimer: ReturnType<typeof setInterval> | null = null;
+  private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private crossfadeState: CrossfadeState | null = null;
+
+  private activeLoadController: AbortController | null = null;
+  private preloadController: AbortController | null = null;
+  private loadSeq = 0;
+  private preloadSeq = 0;
+  private isLoadingActiveDeck = false;
+
+  private preloadedTrackId: string | null = null;
+  private preloadedDeckIndex: 0 | 1 | null = null;
+  private preloadingTrackId: string | null = null;
+  private handedOffTrackId: string | null = null;
+
+  private retryCount = 0;
+  private lastHandledSeekSeq = 0;
+
+  constructor(options: AudioEngineOptions = {}) {
+    this.createAudioFn = options.createAudio;
+    this.fetchFn = options.fetchImpl;
+  }
+
+  private getFetch(): typeof fetch {
+    if (this.fetchFn) return this.fetchFn;
+    if (typeof globalThis.fetch !== "function") {
+      throw new Error("Fetch API is unavailable in this environment");
+    }
+    return globalThis.fetch.bind(globalThis);
+  }
+
+  private ensureDecks(): [HTMLAudioElement, HTMLAudioElement] | null {
+    if (this.decks) return this.decks;
+    if (!this.createAudioFn && typeof window === "undefined") {
+      return null;
+    }
+
+    const factory =
+      this.createAudioFn ??
+      (() => {
+        if (typeof Audio === "undefined") {
+          throw new Error("HTMLAudioElement is unavailable in this environment");
+        }
+        return new Audio();
+      });
+
+    const deckA = factory();
+    const deckB = factory();
+
+    // Never assign crossOrigin so third-party streams without CORS headers play
+    // while still supporting dual-deck .volume crossfading.
+    deckA.preload = "auto";
+    deckB.preload = "auto";
+
+    this.decks = [deckA, deckB];
+    this.attachDeckListeners(0, deckA);
+    this.attachDeckListeners(1, deckB);
+    return this.decks;
+  }
+
+  private attachDeckListeners(deckIndex: 0 | 1, audio: HTMLAudioElement): void {
+    const onWaiting = () => {
+      if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      const state = usePlayerStore.getState();
+      if (
+        state.currentTrack?.audioSourceType === "youtube_embed" ||
+        state.status === "paused" ||
+        state.status === "idle" ||
+        state.status === "retrying"
+      ) {
+        return;
+      }
+      state.setStatus("buffering");
+    };
+
+    const onPlayingOrCanPlay = () => {
+      if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      const state = usePlayerStore.getState();
+      if (state.currentTrack?.audioSourceType === "youtube_embed") return;
+
+      if (
+        state.status === "loading" ||
+        state.status === "buffering" ||
+        state.status === "retrying"
+      ) {
+        if (!audio.paused || state.status === "loading" || state.status === "buffering") {
+          this.retryCount = 0;
+          state.setStatus("playing");
+        }
+      }
+    };
+
+    const onPlaying = () => {
+      if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      const state = usePlayerStore.getState();
+      if (state.currentTrack?.audioSourceType === "youtube_embed") return;
+      this.retryCount = 0;
+      if (state.status !== "paused" && state.status !== "idle") {
+        state.setStatus("playing");
+      }
+    };
+
+    const onLoadedMetadata = () => {
+      if (this.destroyed) return;
+      const pendingSeek = this.pendingSeekByDeck[deckIndex];
+      if (pendingSeek !== null) {
+        this.pendingSeekByDeck[deckIndex] = null;
+        try {
+          const duration =
+            Number.isFinite(audio.duration) && audio.duration > 0
+              ? audio.duration
+              : null;
+          audio.currentTime =
+            duration !== null ? Math.min(duration, Math.max(0, pendingSeek)) : Math.max(0, pendingSeek);
+        } catch {
+          // Ignore seek failures before media buffer is seekable
+        }
+      }
+
+      if (deckIndex !== this.activeDeckIndex) return;
+      const state = usePlayerStore.getState();
+      if (!state.currentTrack || state.currentTrack.audioSourceType === "youtube_embed") {
+        return;
+      }
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        usePlaybackProgressStore.getState().setProgress({
+          trackId: state.currentTrack.id,
+          durationSec: audio.duration,
+        });
+      }
+    };
+
+    const onEnded = () => {
+      this.handleDeckEnded(deckIndex);
+    };
+
+    const onError = () => {
+      this.handleDeckError(deckIndex, audio);
+    };
+
+    audio.addEventListener("waiting", onWaiting);
+    audio.addEventListener("stalled", onWaiting);
+    audio.addEventListener("canplay", onPlayingOrCanPlay);
+    audio.addEventListener("playing", onPlaying);
+    audio.addEventListener("loadedmetadata", onLoadedMetadata);
+    audio.addEventListener("durationchange", onLoadedMetadata);
+    audio.addEventListener("ended", onEnded);
+    audio.addEventListener("error", onError);
+
+    this.deckCleanupFns.push(() => {
+      audio.removeEventListener("waiting", onWaiting);
+      audio.removeEventListener("stalled", onWaiting);
+      audio.removeEventListener("canplay", onPlayingOrCanPlay);
+      audio.removeEventListener("playing", onPlaying);
+      audio.removeEventListener("loadedmetadata", onLoadedMetadata);
+      audio.removeEventListener("durationchange", onLoadedMetadata);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
+    });
+  }
+
+  /**
+   * Starts listening to `usePlayerStore` and activates the 250ms playback tick.
+   * Safe no-op on server when no `createAudio` factory is supplied.
+   */
+  public start(): void {
+    if (this.started) return;
+    const decks = this.ensureDecks();
+    if (!decks) return;
+
+    this.destroyed = false;
+    this.started = true;
+    const initial = usePlayerStore.getState();
+    this.lastHandledSeekSeq = initial.seekRequestSeq;
+
+    this.unsubscribeStore = usePlayerStore.subscribe((next, prev) => {
+      this.syncWithStore(next, prev);
+    });
+
+    const dspState = useAudioDspStore.getState();
+    dspState.hydrate();
+    this.dspGraph.applySettings(useAudioDspStore.getState());
+    this.unsubscribeDsp = useAudioDspStore.subscribe((next) => {
+      this.dspGraph.applySettings(next);
+    });
+
+    this.tickTimer = setInterval(() => {
+      this.onTick();
+    }, TICK_INTERVAL_MS);
+
+    if (
+      initial.currentTrack &&
+      initial.currentTrack.audioSourceType !== "youtube_embed" &&
+      (initial.status === "playing" || initial.status === "loading")
+    ) {
+      this.syncWithStore(initial, null);
+    } else {
+      const master = initial.isMuted ? 0 : clampUnit(initial.volume);
+      const activeDeck = this.getActiveDeck();
+      if (activeDeck) {
+        activeDeck.volume = master;
+        activeDeck.muted = initial.isMuted;
+      }
+    }
+  }
+
+  /**
+   * Stops playback, cancels timers/in-flight requests, and detaches listeners.
+   */
+  public destroy(): void {
+    this.destroyed = true;
+    this.started = false;
+
+    if (this.unsubscribeStore) {
+      this.unsubscribeStore();
+      this.unsubscribeStore = null;
+    }
+
+    if (this.unsubscribeDsp) {
+      this.unsubscribeDsp();
+      this.unsubscribeDsp = null;
+    }
+
+    this.cancelMicroFade();
+    this.dspGraph.destroy();
+
+    if (this.tickTimer !== null) {
+      clearInterval(this.tickTimer);
+      this.tickTimer = null;
+    }
+
+    this.clearRetryTimer();
+    this.cancelCrossfade(false);
+    this.abortPendingLoads();
+
+    if (this.decks) {
+      this.resetDeck(0, this.decks[0]);
+      this.resetDeck(1, this.decks[1]);
+    }
+
+    for (const cleanup of this.deckCleanupFns) {
+      cleanup();
+    }
+    this.deckCleanupFns = [];
+    this.decks = null;
+    this.descriptorCache.clear();
+    this.handedOffTrackId = null;
+  }
+
+  public getDecks(): readonly [HTMLAudioElement, HTMLAudioElement] | null {
+    return this.decks;
+  }
+
+  public getActiveDeckIndex(): 0 | 1 {
+    return this.activeDeckIndex;
+  }
+
+  public getActiveDeck(): HTMLAudioElement | null {
+    return this.decks ? this.decks[this.activeDeckIndex] : null;
+  }
+
+  public getInactiveDeck(): HTMLAudioElement | null {
+    if (!this.decks) return null;
+    return this.decks[this.activeDeckIndex === 0 ? 1 : 0];
+  }
+
+  /**
+   * Resolves a fresh or <=45s cached playback descriptor from `/api/tracks/[id]/playback-url`.
+   */
+  public async resolveDescriptor(
+    track: PlayerTrack,
+    signal?: AbortSignal,
+  ): Promise<PlaybackDescriptor> {
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
+    if (track.id.startsWith("local:url:") && track.externalStreamUrl) {
+      const safeLocal = sanitizeMediaUrl(track.externalStreamUrl);
+      if (!safeLocal) {
+        throw new Error("Imported audio stream URL is invalid.");
+      }
+      return {
+        trackId: track.id,
+        sourceType: "external_licensed",
+        streamUrl: safeLocal,
+        videoId: null,
+        mimeType: null,
+        sourceProvider: track.sourceProvider,
+        licenseType: track.licenseType,
+        licenseAttribution: track.licenseAttribution ?? "Added from Link",
+        expiresAt: null,
+      };
+    }
+
+    const now = Date.now();
+    const cached = this.descriptorCache.get(track.id);
+    if (
+      cached &&
+      now - cached.cachedAt < DESCRIPTOR_CACHE_TTL_MS &&
+      (cached.expiresAtMs === null || now < cached.expiresAtMs)
+    ) {
+      return cached.descriptor;
+    }
+
+    const fetchImpl = this.getFetch();
+    const response = await fetchImpl(
+      `/api/tracks/${encodeURIComponent(track.id)}/playback-url`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: track.title.slice(0, 200),
+          artistName: track.artistName.slice(0, 200),
+        }),
+        signal,
+      },
+    );
+
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
+    const payload = (await response.json().catch(() => null)) as {
+      data?: PlaybackDescriptor | null;
+      error?: { message?: string } | null;
+    } | null;
+
+    if (!response.ok || !payload?.data) {
+      throw new Error(
+        payload?.error?.message ||
+          `Playback source unavailable (HTTP ${response.status})`,
+      );
+    }
+
+    const descriptor = payload.data;
+    const parsedExpiry = descriptor.expiresAt
+      ? Date.parse(descriptor.expiresAt)
+      : Number.NaN;
+    const expiresAtMs = Number.isFinite(parsedExpiry) ? parsedExpiry : null;
+
+    this.descriptorCache.set(track.id, {
+      descriptor,
+      cachedAt: Date.now(),
+      expiresAtMs,
+    });
+
+    return descriptor;
+  }
+
+  public seekTo(sec: number): void {
+    const state = usePlayerStore.getState();
+    if (!state.currentTrack || state.currentTrack.audioSourceType === "youtube_embed") {
+      return;
+    }
+    this.applySeek(sec, state.currentTrack);
+  }
+
+  private clearRetryTimer(): void {
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private abortPendingLoads(): void {
+    if (this.activeLoadController) {
+      this.activeLoadController.abort();
+      this.activeLoadController = null;
+    }
+    if (this.preloadController) {
+      this.preloadController.abort();
+      this.preloadController = null;
+    }
+    this.isLoadingActiveDeck = false;
+    this.preloadingTrackId = null;
+  }
+
+  private resetDeck(index: 0 | 1, audio: HTMLAudioElement): void {
+    const hadSource =
+      this.deckResolvedSrc[index] !== null || Boolean(audio.src);
+    if (hadSource) {
+      try {
+        audio.pause();
+      } catch {
+        // Ignore pause errors in minimal environments
+      }
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore seek errors on unloaded media
+      }
+      audio.removeAttribute?.("src");
+      audio.src = "";
+      try {
+        audio.load?.();
+      } catch {
+        // Ignore load errors on reset
+      }
+    }
+    this.deckTrackIds[index] = null;
+    this.deckResolvedSrc[index] = null;
+    this.pendingSeekByDeck[index] = null;
+  }
+
+  private clearPreload(): void {
+    if (this.preloadController) {
+      this.preloadController.abort();
+      this.preloadController = null;
+    }
+    this.preloadSeq += 1;
+    this.preloadingTrackId = null;
+
+    if (
+      this.preloadedDeckIndex !== null &&
+      this.preloadedDeckIndex !== this.activeDeckIndex &&
+      this.decks
+    ) {
+      this.resetDeck(this.preloadedDeckIndex, this.decks[this.preloadedDeckIndex]);
+    }
+    this.preloadedTrackId = null;
+    this.preloadedDeckIndex = null;
+  }
+
+  private cancelCrossfade(resetOutgoingDeck: boolean): void {
+    if (!this.crossfadeState) return;
+    clearInterval(this.crossfadeState.timerId);
+    const { outgoingIndex, incomingIndex } = this.crossfadeState;
+    this.crossfadeState = null;
+
+    if (this.decks) {
+      const state = usePlayerStore.getState();
+      const master = state.isMuted ? 0 : clampUnit(state.volume);
+      this.decks[incomingIndex].volume = master;
+      this.decks[incomingIndex].muted = state.isMuted;
+
+      if (resetOutgoingDeck && outgoingIndex !== this.activeDeckIndex) {
+        this.resetDeck(outgoingIndex, this.decks[outgoingIndex]);
+      }
+    }
+  }
+
+  private stopAndResetAllHtml5(abortRequests: boolean): void {
+    this.clearRetryTimer();
+    this.cancelCrossfade(true);
+    if (abortRequests) {
+      this.loadSeq += 1;
+      this.abortPendingLoads();
+    }
+    this.clearPreload();
+    this.handedOffTrackId = null;
+    if (this.decks) {
+      this.resetDeck(0, this.decks[0]);
+      this.resetDeck(1, this.decks[1]);
+    }
+  }
+
+  private applyCrossfadeVolumes(
+    masterVolume: number,
+    isMuted: boolean,
+    progress?: number,
+  ): void {
+    const cf = this.crossfadeState;
+    if (!cf || !this.decks) return;
+
+    const t =
+      progress !== undefined
+        ? Math.min(1, Math.max(0, progress))
+        : cf.durationMs > 0
+          ? Math.min(1, Math.max(0, (Date.now() - cf.startedAt) / cf.durationMs))
+          : 1;
+
+    const angle = t * (Math.PI / 2);
+    const outGain = Math.cos(angle);
+    const inGain = Math.sin(angle);
+
+    const outgoingDeck = this.decks[cf.outgoingIndex];
+    const incomingDeck = this.decks[cf.incomingIndex];
+
+    outgoingDeck.volume = clampUnit(masterVolume * outGain);
+    incomingDeck.volume = clampUnit(masterVolume * inGain);
+    outgoingDeck.muted = isMuted;
+    incomingDeck.muted = isMuted;
+  }
+
+  private applySeek(
+    targetSec: number,
+    track: PlayerTrack,
+    fade = false,
+  ): void {
+    const activeDeck = this.getActiveDeck();
+    const deckDuration =
+      activeDeck && Number.isFinite(activeDeck.duration) && activeDeck.duration > 0
+        ? activeDeck.duration
+        : track.durationSec;
+    const safeTarget = Number.isFinite(targetSec) ? Math.max(0, targetSec) : 0;
+    const clamped =
+      deckDuration > 0 ? Math.min(deckDuration, safeTarget) : safeTarget;
+
+    const shouldFade =
+      fade &&
+      process.env.NODE_ENV !== "test" &&
+      Boolean(activeDeck && this.deckResolvedSrc[this.activeDeckIndex]) &&
+      !activeDeck!.paused &&
+      activeDeck!.volume > 0.01 &&
+      this.crossfadeState === null;
+
+    if (shouldFade && activeDeck) {
+      this.cancelMicroFade();
+      const startVol = clampUnit(activeDeck.volume);
+      const fadeOutMs = 180;
+      const fadeInMs = 220;
+      let phase: "out" | "in" = "out";
+      let phaseStartedAt = Date.now();
+      const expectedTrackId = track.id;
+
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: track.id,
+        currentTimeSec: clamped,
+      });
+      usePlayerStore.getState().clearSeekRequest();
+
+      this.microFadeTimer = setInterval(() => {
+        if (this.destroyed || this.crossfadeState !== null) {
+          this.cancelMicroFade();
+          return;
+        }
+        const latest = usePlayerStore.getState();
+        if (
+          latest.currentTrack?.id !== expectedTrackId ||
+          latest.status === "paused" ||
+          latest.status === "idle"
+        ) {
+          this.cancelMicroFade();
+          return;
+        }
+        const liveTarget = latest.isMuted ? 0 : clampUnit(latest.volume);
+        const now = Date.now();
+
+        if (phase === "out") {
+          const ratio = Math.min(1, (now - phaseStartedAt) / fadeOutMs);
+          activeDeck.volume = clampUnit(startVol * (1 - ratio));
+          if (ratio >= 1) {
+            this.pendingSeekByDeck[this.activeDeckIndex] = clamped;
+            try {
+              activeDeck.currentTime = clamped;
+              this.pendingSeekByDeck[this.activeDeckIndex] = null;
+            } catch {
+              // Keep pendingSeekByDeck so loadedmetadata applies it once seekable
+            }
+            phase = "in";
+            phaseStartedAt = now;
+          }
+        } else {
+          const ratio = Math.min(1, (now - phaseStartedAt) / fadeInMs);
+          activeDeck.volume = clampUnit(liveTarget * ratio);
+          if (ratio >= 1) {
+            this.cancelMicroFade();
+            activeDeck.volume = liveTarget;
+          }
+        }
+      }, MICRO_FADE_STEP_MS);
+      return;
+    }
+
+    if (activeDeck && this.deckResolvedSrc[this.activeDeckIndex]) {
+      this.pendingSeekByDeck[this.activeDeckIndex] = clamped;
+      try {
+        activeDeck.currentTime = clamped;
+        this.pendingSeekByDeck[this.activeDeckIndex] = null;
+      } catch {
+        // Keep pendingSeekByDeck so loadedmetadata applies it once seekable
+      }
+    }
+
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: track.id,
+      currentTimeSec: clamped,
+    });
+    usePlayerStore.getState().clearSeekRequest();
+  }
+
+  private syncWithStore(next: PlayerState, prev: PlayerState | null): void {
+    if (!this.started || this.destroyed) return;
+    const decks = this.ensureDecks();
+    if (!decks) return;
+
+    const masterVolume = next.isMuted ? 0 : clampUnit(next.volume);
+    if (this.crossfadeState) {
+      this.applyCrossfadeVolumes(masterVolume, next.isMuted);
+    } else {
+      const activeDeck = decks[this.activeDeckIndex];
+      activeDeck.volume = masterVolume;
+      activeDeck.muted = next.isMuted;
+    }
+
+    if (!next.currentTrack || next.status === "idle") {
+      this.lastHandledSeekSeq = next.seekRequestSeq;
+      this.stopAndResetAllHtml5(true);
+      return;
+    }
+
+    if (next.currentTrack.audioSourceType === "youtube_embed") {
+      // Preserve seekTargetSec for YouTubeEmbedDeck while updating sequence cursor
+      this.lastHandledSeekSeq = next.seekRequestSeq;
+      this.stopAndResetAllHtml5(true);
+      return;
+    }
+
+    // Check seamless crossfade/gapless handoff BEFORE loading or reloading
+    if (
+      this.handedOffTrackId !== null &&
+      next.currentTrack.id === this.handedOffTrackId
+    ) {
+      this.handedOffTrackId = null;
+      this.lastHandledSeekSeq = next.seekRequestSeq;
+
+      if (next.status === "loading") {
+        usePlayerStore.getState().setStatus("playing");
+      } else if (next.status === "paused") {
+        this.cancelCrossfade(true);
+        decks[this.activeDeckIndex].pause();
+      }
+      return;
+    }
+
+    if (
+      next.seekRequestSeq !== this.lastHandledSeekSeq &&
+      next.seekTargetSec !== null
+    ) {
+      this.lastHandledSeekSeq = next.seekRequestSeq;
+      this.applySeek(
+        next.seekTargetSec,
+        next.currentTrack,
+        next.seekMode === "fade",
+      );
+    }
+
+    const activeIndex = this.activeDeckIndex;
+    const activeDeck = decks[activeIndex];
+    const currentDeckTrackId = this.deckTrackIds[activeIndex];
+    const currentDeckSrc = this.deckResolvedSrc[activeIndex];
+
+    const trackChanged = currentDeckTrackId !== next.currentTrack.id;
+    const forcedTrackRestart =
+      next.status === "loading" &&
+      prev !== null &&
+      (prev.status !== "loading" || prev.currentTrack?.id !== next.currentTrack.id);
+
+    if (trackChanged || (forcedTrackRestart && (!currentDeckSrc || prev?.status === "error"))) {
+      this.clearRetryTimer();
+      this.cancelCrossfade(true);
+      this.clearPreload();
+
+      if (next.status === "paused" || next.status === "error") {
+        if (currentDeckTrackId !== next.currentTrack.id) {
+          this.resetDeck(activeIndex, activeDeck);
+        }
+        return;
+      }
+
+      if (
+        trackChanged &&
+        next.lastTransitionSource === "next" &&
+        next.lastTransitionReason !== "ended" &&
+        next.crossfadeSeconds > 0 &&
+        (next.status === "loading" || next.status === "playing") &&
+        currentDeckTrackId !== null &&
+        currentDeckSrc !== null &&
+        !activeDeck.paused
+      ) {
+        const outDur =
+          Number.isFinite(activeDeck.duration) && activeDeck.duration > 0
+            ? activeDeck.duration
+            : prev?.currentTrack?.durationSec ?? 0;
+        const effectiveCrossfade =
+          outDur > 0
+            ? Math.min(next.crossfadeSeconds, Math.max(1.5, outDur * 0.25))
+            : next.crossfadeSeconds;
+
+        if (
+          outDur > effectiveCrossfade + 1 &&
+          outDur - activeDeck.currentTime > effectiveCrossfade + 1
+        ) {
+          try {
+            activeDeck.currentTime = Math.max(0, outDur - effectiveCrossfade);
+          } catch {
+            // Ignore seek errors on outgoing deck
+          }
+        }
+
+        const incomingIndex: 0 | 1 = activeIndex === 0 ? 1 : 0;
+        const incomingDeck = decks[incomingIndex];
+        incomingDeck.volume = 0;
+        incomingDeck.muted = next.isMuted;
+        activeDeck.volume = masterVolume;
+        activeDeck.muted = next.isMuted;
+
+        const timerId = setInterval(() => {
+          this.tickCrossfade();
+        }, CROSSFADE_STEP_MS);
+        this.crossfadeState = {
+          outgoingIndex: activeIndex,
+          incomingIndex,
+          startedAt: Date.now(),
+          durationMs: Math.round(effectiveCrossfade * 1000),
+          timerId,
+        };
+        this.activeDeckIndex = incomingIndex;
+        void this.loadAndPlayTrack(next.currentTrack, 0);
+        return;
+      }
+
+      if (next.status === "loading" || next.status === "playing") {
+        const resumeSec = trackChanged ? 0 : usePlaybackProgressStore.getState().currentTimeSec;
+        void this.loadAndPlayTrack(next.currentTrack, resumeSec);
+      }
+      return;
+    }
+
+    if (forcedTrackRestart && currentDeckSrc) {
+      this.clearRetryTimer();
+      this.cancelCrossfade(true);
+      this.retryCount = 0;
+      activeDeck.currentTime = 0;
+      void this.playDeck(activeDeck, next.currentTrack.id);
+      return;
+    }
+
+    if (next.status === "paused") {
+      this.clearRetryTimer();
+      this.cancelCrossfade(true);
+      this.softPauseDeck(activeDeck);
+      return;
+    }
+
+    if (
+      next.status === "playing" &&
+      currentDeckTrackId === next.currentTrack.id &&
+      currentDeckSrc &&
+      activeDeck.paused &&
+      !this.isLoadingActiveDeck
+    ) {
+      void this.playDeck(activeDeck, next.currentTrack.id);
+    }
+  }
+
+  private cancelMicroFade(): void {
+    if (this.microFadeTimer !== null) {
+      clearInterval(this.microFadeTimer);
+      this.microFadeTimer = null;
+    }
+  }
+
+  private isSameOriginAudioSrc(src: string | null): boolean {
+    if (!src || typeof window === "undefined") return false;
+    if (src.startsWith("/") || src.startsWith("blob:") || src.startsWith("data:")) {
+      return true;
+    }
+    try {
+      return new URL(src, window.location.origin).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  private maybeAttachDspForDeck(deck: HTMLAudioElement): void {
+    if (process.env.NODE_ENV === "test") return;
+    const src = this.deckResolvedSrc[this.activeDeckIndex] ?? deck.src;
+    if (this.isSameOriginAudioSrc(src)) {
+      const attached = this.dspGraph.attachElement(deck);
+      if (attached) {
+        this.dspGraph.resume();
+        this.dspGraph.applySettings(useAudioDspStore.getState());
+      }
+      useAudioDspStore.getState().setDspActiveForCurrentTrack(attached);
+    } else {
+      useAudioDspStore.getState().setDspActiveForCurrentTrack(false);
+    }
+  }
+
+  private softPauseDeck(deck: HTMLAudioElement): void {
+    this.cancelMicroFade();
+    const dsp = useAudioDspStore.getState();
+    if (
+      process.env.NODE_ENV === "test" ||
+      !dsp.softFadeEnabled ||
+      deck.paused ||
+      deck.volume <= 0.01
+    ) {
+      deck.pause();
+      return;
+    }
+
+    const startVol = clampUnit(deck.volume);
+    const startedAt = Date.now();
+    this.microFadeTimer = setInterval(() => {
+      if (this.destroyed || usePlayerStore.getState().status !== "paused") {
+        this.cancelMicroFade();
+        return;
+      }
+      const ratio = Math.min(1, (Date.now() - startedAt) / MICRO_FADE_DURATION_MS);
+      deck.volume = clampUnit(startVol * (1 - ratio));
+      if (ratio >= 1) {
+        this.cancelMicroFade();
+        deck.pause();
+        const latest = usePlayerStore.getState();
+        deck.volume = latest.isMuted ? 0 : clampUnit(latest.volume);
+      }
+    }, MICRO_FADE_STEP_MS);
+  }
+
+  private softFadeInDeck(deck: HTMLAudioElement): void {
+    this.cancelMicroFade();
+    const dsp = useAudioDspStore.getState();
+    const state = usePlayerStore.getState();
+    const targetVol = state.isMuted ? 0 : clampUnit(state.volume);
+    if (
+      process.env.NODE_ENV === "test" ||
+      !dsp.softFadeEnabled ||
+      this.crossfadeState !== null ||
+      targetVol <= 0.01
+    ) {
+      deck.volume = targetVol;
+      return;
+    }
+
+    deck.volume = 0;
+    const startedAt = Date.now();
+    this.microFadeTimer = setInterval(() => {
+      if (this.destroyed || this.crossfadeState !== null) {
+        this.cancelMicroFade();
+        return;
+      }
+      const latest = usePlayerStore.getState();
+      if (latest.status === "paused" || latest.status === "idle") {
+        this.cancelMicroFade();
+        return;
+      }
+      const currentTarget = latest.isMuted ? 0 : clampUnit(latest.volume);
+      const ratio = Math.min(1, (Date.now() - startedAt) / MICRO_FADE_DURATION_MS);
+      deck.volume = clampUnit(currentTarget * ratio);
+      if (ratio >= 1) {
+        this.cancelMicroFade();
+        deck.volume = currentTarget;
+      }
+    }, MICRO_FADE_STEP_MS);
+  }
+
+  private async loadAndPlayTrack(
+    track: PlayerTrack,
+    initialPositionSec = 0,
+  ): Promise<void> {
+    const decks = this.ensureDecks();
+    if (!decks || this.destroyed) return;
+
+    this.loadSeq += 1;
+    const mySeq = this.loadSeq;
+    this.retryCount = 0;
+
+    if (this.activeLoadController) {
+      this.activeLoadController.abort();
+    }
+    const controller = new AbortController();
+    this.activeLoadController = controller;
+    this.isLoadingActiveDeck = true;
+
+    const deckIndex = this.activeDeckIndex;
+    const deck = decks[deckIndex];
+    this.resetDeck(deckIndex, deck);
+    this.deckTrackIds[deckIndex] = track.id;
+
+    try {
+      const descriptor = await this.resolveDescriptor(track, controller.signal);
+      if (this.destroyed || mySeq !== this.loadSeq || controller.signal.aborted) {
+        return;
+      }
+
+      const storeState = usePlayerStore.getState();
+      if (
+        storeState.currentTrack?.id !== track.id ||
+        storeState.status === "paused" ||
+        storeState.status === "idle"
+      ) {
+        return;
+      }
+
+      if (descriptor.sourceType === "youtube_embed") {
+        this.resetDeck(deckIndex, deck);
+        return;
+      }
+
+      const safeUrl = sanitizeMediaUrl(descriptor.streamUrl);
+      if (!safeUrl) {
+        storeState.setStatus("error", "Playback stream URL is invalid.");
+        return;
+      }
+
+      const isCrossfadeIncoming =
+        this.crossfadeState !== null &&
+        this.crossfadeState.incomingIndex === deckIndex;
+      const masterVolume = storeState.isMuted ? 0 : clampUnit(storeState.volume);
+      deck.preload = "auto";
+      if (!isCrossfadeIncoming) {
+        deck.volume = masterVolume;
+      }
+      deck.muted = storeState.isMuted;
+      this.deckResolvedSrc[deckIndex] = safeUrl;
+      deck.src = safeUrl;
+      deck.load?.();
+
+      const seekTarget =
+        Number.isFinite(initialPositionSec) && initialPositionSec > 0
+          ? initialPositionSec
+          : 0;
+      if (seekTarget > 0) {
+        this.pendingSeekByDeck[deckIndex] = seekTarget;
+        try {
+          deck.currentTime = seekTarget;
+          if (deck.readyState >= 1) {
+            this.pendingSeekByDeck[deckIndex] = null;
+          }
+        } catch {
+          // Will apply on loadedmetadata
+        }
+      }
+
+      await this.playDeck(deck, track.id, mySeq);
+    } catch (err) {
+      if (isAbortError(err) || this.destroyed || mySeq !== this.loadSeq) {
+        return;
+      }
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Unable to resolve playback stream.";
+      if (usePlayerStore.getState().currentTrack?.id === track.id) {
+        usePlayerStore.getState().setStatus("error", message);
+      }
+    } finally {
+      if (mySeq === this.loadSeq) {
+        this.isLoadingActiveDeck = false;
+        if (this.activeLoadController === controller) {
+          this.activeLoadController = null;
+        }
+      }
+    }
+  }
+
+  private async playDeck(
+    deck: HTMLAudioElement,
+    expectedTrackId?: string,
+    expectedSeq?: number,
+  ): Promise<void> {
+    try {
+      this.cancelMicroFade();
+      this.maybeAttachDspForDeck(deck);
+      const shouldFadeIn =
+        process.env.NODE_ENV !== "test" &&
+        useAudioDspStore.getState().softFadeEnabled &&
+        this.crossfadeState === null &&
+        deck.paused;
+      if (shouldFadeIn) {
+        deck.volume = 0;
+      }
+      await Promise.resolve(deck.play());
+      if (shouldFadeIn && !this.destroyed) {
+        this.softFadeInDeck(deck);
+      }
+      if (this.destroyed) return;
+      if (expectedSeq !== undefined && expectedSeq !== this.loadSeq) return;
+
+      const currentState = usePlayerStore.getState();
+      if (expectedTrackId && currentState.currentTrack?.id !== expectedTrackId) {
+        return;
+      }
+
+      if (currentState.status === "paused" || currentState.status === "idle") {
+        deck.pause();
+        return;
+      }
+
+      if (
+        currentState.status === "loading" ||
+        currentState.status === "retrying"
+      ) {
+        currentState.setStatus("playing");
+      }
+    } catch (err) {
+      if (this.destroyed || isAbortError(err)) return;
+      if (expectedSeq !== undefined && expectedSeq !== this.loadSeq) return;
+
+      const currentState = usePlayerStore.getState();
+      if (expectedTrackId && currentState.currentTrack?.id !== expectedTrackId) {
+        return;
+      }
+
+      if (isNotAllowedError(err)) {
+        currentState.setStatus("paused", null);
+        return;
+      }
+
+      const message =
+        err instanceof Error && err.message ? err.message : "Playback failed.";
+      currentState.setStatus("error", message);
+    }
+  }
+
+  private onTick(): void {
+    if (!this.started || this.destroyed || !this.decks) return;
+
+    const state = usePlayerStore.getState();
+    const activeTrack = state.currentTrack;
+    if (!activeTrack || activeTrack.audioSourceType === "youtube_embed") {
+      return;
+    }
+
+    if (state.status !== "playing" && state.status !== "buffering") {
+      return;
+    }
+
+    if (this.deckTrackIds[this.activeDeckIndex] !== activeTrack.id) {
+      return;
+    }
+
+    const activeDeck = this.decks[this.activeDeckIndex];
+    if (activeDeck.paused) {
+      return;
+    }
+
+    const currentTime =
+      Number.isFinite(activeDeck.currentTime) && activeDeck.currentTime >= 0
+        ? activeDeck.currentTime
+        : 0;
+    const duration =
+      Number.isFinite(activeDeck.duration) && activeDeck.duration > 0
+        ? activeDeck.duration
+        : activeTrack.durationSec;
+    const bufferedSec = readBufferedEndSec(activeDeck, currentTime);
+
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: activeTrack.id,
+      currentTimeSec: currentTime,
+      durationSec: duration,
+      bufferedSec,
+    });
+
+    if (duration <= 0 || this.crossfadeState) {
+      return;
+    }
+
+    const nextInfo = state.getNextTrackInfo("ended");
+    if (
+      !nextInfo ||
+      nextInfo.track.id === activeTrack.id ||
+      nextInfo.track.audioSourceType === "youtube_embed" ||
+      state.repeatMode === "one" ||
+      state.sleepAfterTrack
+    ) {
+      if (this.preloadedTrackId !== null || this.preloadingTrackId !== null) {
+        this.clearPreload();
+      }
+      return;
+    }
+
+    if (
+      (this.preloadedTrackId !== null &&
+        this.preloadedTrackId !== nextInfo.track.id) ||
+      (this.preloadingTrackId !== null &&
+        this.preloadingTrackId !== nextInfo.track.id)
+    ) {
+      this.clearPreload();
+    }
+
+    const remaining = Math.max(0, duration - currentTime);
+    const shouldCrossfade =
+      state.crossfadeSeconds > 0 && duration > state.crossfadeSeconds * 2;
+
+    if (shouldCrossfade) {
+      if (remaining <= state.crossfadeSeconds + CROSSFADE_PRELOAD_BUFFER_SEC) {
+        void this.ensurePreloaded(nextInfo.track);
+      }
+      if (
+        remaining <= state.crossfadeSeconds &&
+        remaining > 0.05 &&
+        this.preloadedTrackId === nextInfo.track.id &&
+        this.preloadedDeckIndex !== null
+      ) {
+        this.startCrossfade(nextInfo.track, state.crossfadeSeconds);
+      }
+      return;
+    }
+
+    if (state.gaplessEnabled && remaining <= GAPLESS_PRELOAD_WINDOW_SEC) {
+      void this.ensurePreloaded(nextInfo.track);
+    }
+  }
+
+  private async ensurePreloaded(track: PlayerTrack): Promise<void> {
+    if (!this.decks || this.destroyed) return;
+    if (
+      this.preloadedTrackId === track.id ||
+      this.preloadingTrackId === track.id
+    ) {
+      return;
+    }
+
+    this.preloadSeq += 1;
+    const mySeq = this.preloadSeq;
+    if (this.preloadController) {
+      this.preloadController.abort();
+    }
+    const controller = new AbortController();
+    this.preloadController = controller;
+    this.preloadingTrackId = track.id;
+
+    const targetIndex: 0 | 1 = this.activeDeckIndex === 0 ? 1 : 0;
+    const targetDeck = this.decks[targetIndex];
+
+    try {
+      const descriptor = await this.resolveDescriptor(track, controller.signal);
+      if (this.destroyed || mySeq !== this.preloadSeq || controller.signal.aborted) {
+        return;
+      }
+      if (descriptor.sourceType === "youtube_embed") {
+        return;
+      }
+
+      const safeUrl = sanitizeMediaUrl(descriptor.streamUrl);
+      if (!safeUrl) return;
+
+      // Ensure targetIndex is still the inactive deck before assigning
+      if (targetIndex === this.activeDeckIndex) return;
+
+      targetDeck.preload = "auto";
+      targetDeck.volume = 0;
+      targetDeck.src = safeUrl;
+      targetDeck.load?.();
+
+      this.deckTrackIds[targetIndex] = track.id;
+      this.deckResolvedSrc[targetIndex] = safeUrl;
+      this.preloadedTrackId = track.id;
+      this.preloadedDeckIndex = targetIndex;
+    } catch {
+      // Preload failures are non-fatal; normal load will handle fallback/retry
+    } finally {
+      if (mySeq === this.preloadSeq) {
+        this.preloadingTrackId = null;
+        if (this.preloadController === controller) {
+          this.preloadController = null;
+        }
+      }
+    }
+  }
+
+  private startCrossfade(
+    nextTrack: PlayerTrack,
+    crossfadeSeconds: number,
+  ): void {
+    if (!this.decks || this.preloadedDeckIndex === null) return;
+
+    const outgoingIndex = this.activeDeckIndex;
+    const incomingIndex = this.preloadedDeckIndex;
+    if (outgoingIndex === incomingIndex) return;
+
+    const outgoingDeck = this.decks[outgoingIndex];
+    const incomingDeck = this.decks[incomingIndex];
+
+    this.preloadedTrackId = null;
+    this.preloadedDeckIndex = null;
+    this.preloadingTrackId = null;
+
+    const state = usePlayerStore.getState();
+    const masterVolume = state.isMuted ? 0 : clampUnit(state.volume);
+
+    incomingDeck.volume = 0;
+    incomingDeck.muted = state.isMuted;
+    outgoingDeck.volume = masterVolume;
+    outgoingDeck.muted = state.isMuted;
+    this.retryCount = 0;
+
+    const startedAt = Date.now();
+    const durationMs = crossfadeSeconds * 1000;
+    const timerId = setInterval(() => {
+      this.tickCrossfade();
+    }, CROSSFADE_STEP_MS);
+
+    this.crossfadeState = {
+      outgoingIndex,
+      incomingIndex,
+      startedAt,
+      durationMs,
+      timerId,
+    };
+
+    // Promote incoming deck and mark handedOffTrackId BEFORE notifying store
+    this.activeDeckIndex = incomingIndex;
+    this.handedOffTrackId = nextTrack.id;
+
+    void this.playDeck(incomingDeck, nextTrack.id);
+    state.nextTrack("ended");
+  }
+
+  private tickCrossfade(): void {
+    const cf = this.crossfadeState;
+    if (!cf || !this.decks || this.destroyed) return;
+
+    const elapsed = Math.max(0, Date.now() - cf.startedAt);
+    const t = cf.durationMs > 0 ? Math.min(1, elapsed / cf.durationMs) : 1;
+
+    const state = usePlayerStore.getState();
+    const master = state.isMuted ? 0 : clampUnit(state.volume);
+    this.applyCrossfadeVolumes(master, state.isMuted, t);
+
+    if (t >= 1) {
+      clearInterval(cf.timerId);
+      this.crossfadeState = null;
+
+      const incomingDeck = this.decks[cf.incomingIndex];
+      incomingDeck.volume = master;
+      incomingDeck.muted = state.isMuted;
+
+      if (cf.outgoingIndex !== this.activeDeckIndex) {
+        this.resetDeck(cf.outgoingIndex, this.decks[cf.outgoingIndex]);
+      }
+    }
+  }
+
+  private handleDeckEnded(deckIndex: 0 | 1): void {
+    if (!this.started || this.destroyed || !this.decks) return;
+    if (deckIndex !== this.activeDeckIndex) return;
+
+    const state = usePlayerStore.getState();
+    if (!state.currentTrack || state.currentTrack.audioSourceType === "youtube_embed") {
+      return;
+    }
+
+    if (state.sleepAfterTrack || state.repeatMode === "one") {
+      state.nextTrack("ended");
+      return;
+    }
+
+    const nextInfo = state.getNextTrackInfo("ended");
+    if (
+      nextInfo &&
+      state.gaplessEnabled &&
+      this.preloadedTrackId === nextInfo.track.id &&
+      this.preloadedDeckIndex !== null &&
+      nextInfo.track.audioSourceType !== "youtube_embed"
+    ) {
+      const incomingIndex = this.preloadedDeckIndex;
+      const outgoingIndex = this.activeDeckIndex;
+      const incomingDeck = this.decks[incomingIndex];
+      const outgoingDeck = this.decks[outgoingIndex];
+
+      this.preloadedTrackId = null;
+      this.preloadedDeckIndex = null;
+      this.preloadingTrackId = null;
+      this.retryCount = 0;
+
+      this.resetDeck(outgoingIndex, outgoingDeck);
+
+      const masterVolume = state.isMuted ? 0 : clampUnit(state.volume);
+      incomingDeck.volume = masterVolume;
+      incomingDeck.muted = state.isMuted;
+
+      // Mark handedOffTrackId BEFORE notifying usePlayerStore
+      this.activeDeckIndex = incomingIndex;
+      this.handedOffTrackId = nextInfo.track.id;
+
+      void this.playDeck(incomingDeck, nextInfo.track.id);
+      state.nextTrack("ended");
+      return;
+    }
+
+    state.nextTrack("ended");
+  }
+
+  private handleDeckError(deckIndex: 0 | 1, audio: HTMLAudioElement): void {
+    if (!this.started || this.destroyed) return;
+    if (deckIndex !== this.activeDeckIndex) return;
+
+    const state = usePlayerStore.getState();
+    const track = state.currentTrack;
+    if (!track || track.audioSourceType === "youtube_embed") return;
+    if (state.status === "paused" || state.status === "idle") return;
+
+    const code = audio.error?.code;
+    if (code === MEDIA_ERR_NETWORK && this.retryCount < RETRY_DELAYS_MS.length) {
+      const delayMs = RETRY_DELAYS_MS[this.retryCount] ?? 1600;
+      this.retryCount += 1;
+
+      const preservedTime =
+        Number.isFinite(audio.currentTime) && audio.currentTime > 0
+          ? audio.currentTime
+          : usePlaybackProgressStore.getState().currentTimeSec;
+
+      state.setStatus("retrying");
+      this.clearRetryTimer();
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        void this.executeNetworkRetry(track, deckIndex, preservedTime);
+      }, delayMs);
+      return;
+    }
+
+    this.clearRetryTimer();
+    state.setStatus("error", formatMediaErrorMessage(code));
+  }
+
+  private async executeNetworkRetry(
+    track: PlayerTrack,
+    deckIndex: 0 | 1,
+    preservedTimeSec: number,
+  ): Promise<void> {
+    if (this.destroyed || !this.started || !this.decks) return;
+    if (deckIndex !== this.activeDeckIndex) return;
+
+    const state = usePlayerStore.getState();
+    if (
+      state.currentTrack?.id !== track.id ||
+      state.status === "paused" ||
+      state.status === "idle"
+    ) {
+      return;
+    }
+
+    const deck = this.decks[deckIndex];
+    try {
+      const descriptor = await this.resolveDescriptor(track);
+      if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      const latest = usePlayerStore.getState();
+      if (
+        latest.currentTrack?.id !== track.id ||
+        latest.status === "paused" ||
+        latest.status === "idle"
+      ) {
+        return;
+      }
+
+      const safeUrl = sanitizeMediaUrl(descriptor.streamUrl);
+      if (!safeUrl) {
+        latest.setStatus("error", "Playback stream URL is invalid.");
+        return;
+      }
+
+      this.deckResolvedSrc[deckIndex] = safeUrl;
+      deck.src = safeUrl;
+      deck.load?.();
+
+      if (preservedTimeSec > 0) {
+        this.pendingSeekByDeck[deckIndex] = preservedTimeSec;
+        try {
+          deck.currentTime = preservedTimeSec;
+          if (deck.readyState >= 1) {
+            this.pendingSeekByDeck[deckIndex] = null;
+          }
+        } catch {
+          // Will apply on loadedmetadata
+        }
+      }
+
+      await this.playDeck(deck, track.id);
+    } catch (err) {
+      if (this.destroyed) return;
+      if (usePlayerStore.getState().currentTrack?.id === track.id) {
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Playback retry failed.";
+        usePlayerStore.getState().setStatus("error", message);
+      }
+    }
+  }
+}
+
+let singletonEngine: MussyAudioEngine | null = null;
+
+/**
+ * Returns the process-wide singleton `MussyAudioEngine` instance.
+ */
+export function getAudioEngine(): MussyAudioEngine {
+  if (!singletonEngine) {
+    singletonEngine = new MussyAudioEngine();
+  }
+  return singletonEngine;
+}
+
+/**
+ * Destroys and resets the singleton `MussyAudioEngine` for deterministic tests.
+ */
+export function resetAudioEngineForTests(): void {
+  if (singletonEngine) {
+    singletonEngine.destroy();
+    singletonEngine = null;
+  }
+}

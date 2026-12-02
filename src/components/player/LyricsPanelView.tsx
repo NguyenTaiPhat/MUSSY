@@ -1,0 +1,640 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Edit3, Mic2, RotateCcw, Search } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { StateCard } from "@/components/ui/StateCard";
+import { findActiveLyricIndex } from "@/lib/lyrics/lrc-parser";
+import { useTrackLyrics } from "@/lib/lyrics/use-track-lyrics";
+import { cn } from "@/lib/utils/cn";
+import { useTranslation } from "@/stores/language-store";
+import {
+  usePlaybackProgressStore,
+  usePlayerStore,
+} from "@/stores/player-store";
+import { useUserLibraryStore } from "@/stores/user-library-store";
+import type { SyncedLyricLine } from "@/types/player";
+
+export type LyricsPanelTone = "dark" | "panel" | "theme";
+
+function getLyricsPalette(tone: LyricsPanelTone, large = false) {
+  if (tone === "dark") {
+    return {
+      lineBase:
+        "origin-left text-[21px] sm:text-[25px] font-bold leading-[1.35] tracking-[-0.015em]",
+      activeLine:
+        "scale-[1.04] translate-x-1 text-white opacity-100 blur-0 drop-shadow-[0_2px_18px_rgba(255,255,255,0.28)]",
+      inactiveColor: "text-white/85 hover:text-white",
+      headerBorder: "border-white/15",
+      chip: "border-white/15 bg-white/[0.08]",
+      chipBtn: "text-white/85 hover:bg-white/15 hover:text-white",
+      chipMuted: "text-white/75",
+      chipReset: "text-white/60 hover:bg-white/15",
+      offsetNeutral: "text-white",
+      actionChip:
+        "border-white/15 bg-white/[0.08] text-white/85 hover:bg-white/15 hover:text-white",
+      plainText: "text-white/80",
+    };
+  }
+  if (tone === "panel") {
+    return {
+      lineBase: large
+        ? "origin-left text-[21px] sm:text-[25px] font-bold leading-[1.35] tracking-[-0.015em]"
+        : "origin-left text-[17px] sm:text-[18px] font-bold leading-[1.38] tracking-[-0.01em]",
+      activeLine:
+        "scale-[1.04] translate-x-1 text-[var(--rp-text)] opacity-100 blur-0",
+      inactiveColor: "text-[var(--rp-text-secondary)] hover:text-[var(--rp-text)]",
+      headerBorder: "border-[var(--rp-border)]",
+      chip: "border-[var(--rp-border)] bg-[var(--rp-surface)]",
+      chipBtn:
+        "text-[var(--rp-text-secondary)] hover:bg-[var(--rp-surface-hover)] hover:text-[var(--rp-text)]",
+      chipMuted: "text-[var(--rp-text-secondary)]",
+      chipReset: "text-[var(--rp-text-muted)] hover:bg-[var(--rp-surface-hover)]",
+      offsetNeutral: "text-[var(--rp-text)]",
+      actionChip:
+        "border-[var(--rp-border)] bg-[var(--rp-surface)] text-[var(--rp-text-secondary)] hover:bg-[var(--rp-surface-hover)] hover:text-[var(--rp-text)]",
+      plainText: "text-[var(--rp-text)]",
+    };
+  }
+  return {
+    lineBase: large
+      ? "origin-left text-[21px] sm:text-[25px] font-bold leading-[1.35] tracking-[-0.015em]"
+      : "origin-left text-[17px] sm:text-[18px] font-bold leading-[1.38] tracking-[-0.01em]",
+    activeLine:
+      "scale-[1.04] translate-x-1 text-[var(--text-primary)] opacity-100 blur-0",
+    inactiveColor: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+    headerBorder: "border-[var(--border-hairline)]",
+    chip: "border-[var(--border-hairline)] bg-[var(--bg-card)]",
+    chipBtn:
+      "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
+    chipMuted: "text-[var(--text-secondary)]",
+    chipReset: "text-[var(--text-muted)] hover:bg-[var(--bg-raised)]",
+    offsetNeutral: "text-[var(--text-primary)]",
+    actionChip:
+      "border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
+    plainText: "text-[var(--text-primary)]",
+  };
+}
+
+function getInactiveDistanceClass(distance: number): string {
+  if (distance <= 1) {
+    return "scale-100 opacity-50 blur-[0.35px] hover:opacity-85 hover:blur-0";
+  }
+  if (distance === 2) {
+    return "scale-[0.985] opacity-32 blur-[0.8px] hover:opacity-75 hover:blur-0";
+  }
+  return "scale-[0.97] opacity-18 blur-[1.2px] hover:opacity-65 hover:blur-0";
+}
+
+function findScrollParent(el: HTMLElement | null): HTMLElement | null {
+  const dedicated = el?.closest<HTMLElement>('[data-lyrics-scroll="true"]');
+  if (dedicated) {
+    return dedicated;
+  }
+  let curr = el?.parentElement ?? null;
+  while (curr) {
+    // Never hijack the outer ExpandedPlayer dialog scroll container
+    if (curr.getAttribute("role") === "dialog") {
+      return null;
+    }
+    const style = window.getComputedStyle(curr);
+    if (
+      (style.overflowY === "auto" || style.overflowY === "scroll") &&
+      curr.scrollHeight > curr.clientHeight
+    ) {
+      return curr;
+    }
+    curr = curr.parentElement;
+  }
+  return null;
+}
+
+function SyncedLyricsLines({
+  lines,
+  offsetSec = 0,
+  tone = "dark",
+  large = false,
+}: {
+  lines: SyncedLyricLine[];
+  offsetSec?: number;
+  tone?: LyricsPanelTone;
+  large?: boolean;
+}) {
+  const palette = getLyricsPalette(tone, large);
+  const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
+  const progressTrackId = usePlaybackProgressStore((s) => s.trackId);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const requestSeek = usePlayerStore((s) => s.requestSeek);
+
+  const isTrackMatched = Boolean(
+    currentTrack && (!progressTrackId || progressTrackId === currentTrack.id),
+  );
+  const activeTimeSec = isTrackMatched ? currentTimeSec : 0;
+  const effectiveTimeMs = activeTimeSec * 1000 - offsetSec * 1000;
+  const activeIndex = findActiveLyricIndex(lines, effectiveTimeMs);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const activeItemRef = useRef<HTMLButtonElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+
+  // Reset scroll to top when switching tracks
+  useEffect(() => {
+    const scrollParent = findScrollParent(listRef.current);
+    if (scrollParent) {
+      scrollParent.scrollTop = 0;
+    }
+  }, [currentTrack?.id]);
+
+  useEffect(() => {
+    const itemEl = activeItemRef.current;
+    if (activeIndex < 0 || !itemEl) {
+      return;
+    }
+
+    const scrollParent = findScrollParent(itemEl);
+    if (!scrollParent) {
+      return;
+    }
+
+    const parentRect = scrollParent.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+    // Anchor the active lyric near the upper reading zone (~22% from top)
+    // so lyrics continuously glide UP as the song progresses instead of walking down.
+    const anchorOffset = Math.min(120, parentRect.height * 0.22);
+    const rawTarget =
+      scrollParent.scrollTop + (itemRect.top - parentRect.top) - anchorOffset;
+    const maxScroll = Math.max(
+      0,
+      scrollParent.scrollHeight - scrollParent.clientHeight,
+    );
+    const targetTop = Math.min(maxScroll, Math.max(0, rawTarget));
+
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      scrollParent.scrollTop = targetTop;
+      return;
+    }
+
+    const startTop = scrollParent.scrollTop;
+    const delta = targetTop - startTop;
+    if (Math.abs(delta) < 1) {
+      return;
+    }
+
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+    }
+
+    const durationMs = 460;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Smooth quartic ease-out matching Apple Music lyric cadence
+      const eased = 1 - Math.pow(1 - t, 4);
+      scrollParent.scrollTop = startTop + delta * eased;
+      if (t < 1) {
+        scrollRafRef.current = requestAnimationFrame(step);
+      } else {
+        scrollRafRef.current = null;
+      }
+    };
+
+    scrollRafRef.current = requestAnimationFrame(step);
+
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
+  }, [activeIndex]);
+
+  return (
+    <div
+      ref={listRef}
+      className={cn(
+        "min-w-0 w-full space-y-4 overflow-x-hidden pt-6 pr-5 pl-3",
+        large ? "pb-[62%]" : "pb-48",
+      )}
+    >
+      {lines.map((line, index) => {
+        const active = index === activeIndex;
+        const distance = activeIndex >= 0 ? Math.abs(index - activeIndex) : 2;
+
+        return (
+          <button
+            key={`${line.timeMs}-${index}`}
+            ref={active ? activeItemRef : undefined}
+            type="button"
+            aria-current={active ? "true" : undefined}
+            onClick={() =>
+              requestSeek(
+                Math.max(0, (line.timeMs + offsetSec * 1000) / 1000),
+                { fade: true },
+              )
+            }
+            className={cn(
+              "mussy-focus-ring block w-full rounded-[8px] px-1 py-1 text-left transition-[transform,opacity,color,filter] duration-[460ms] ease-[var(--ease-smooth-out)] active:scale-[0.98] motion-reduce:transition-none",
+              palette.lineBase,
+              active
+                ? palette.activeLine
+                : cn(palette.inactiveColor, getInactiveDistanceClass(distance)),
+            )}
+          >
+            {line.text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function LyricsPanelView({
+  masked = false,
+  tone = "dark",
+}: {
+  masked?: boolean;
+  tone?: LyricsPanelTone;
+} = {}) {
+  const palette = getLyricsPalette(tone, masked);
+  const { language, t } = useTranslation();
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const setCustomLyrics = useUserLibraryStore((s) => s.setCustomLyrics);
+  const setLyricsOffset = useUserLibraryStore((s) => s.setLyricsOffset);
+
+  const [overrideForTrack, setOverrideForTrack] = useState<{
+    trackId: string;
+    title: string;
+    artist: string;
+  } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftArtist, setDraftArtist] = useState("");
+  const [draftPaste, setDraftPaste] = useState("");
+
+  const trackId = currentTrack?.id ?? null;
+  const activeOverride =
+    overrideForTrack && overrideForTrack.trackId === trackId
+      ? overrideForTrack
+      : null;
+
+  const {
+    loading,
+    payload,
+    customLyrics,
+    customSynced,
+    offsetSec,
+    hasSyncedLyrics,
+    queryTitle,
+    queryArtist,
+  } = useTrackLyrics(currentTrack, {
+    titleOverride: activeOverride?.title,
+    artistOverride: activeOverride?.artist,
+  });
+
+  const stateCardClass =
+    tone === "dark"
+      ? "border-white/15 bg-white/[0.06] backdrop-blur-md"
+      : tone === "panel"
+        ? "border-[var(--rp-border)] bg-[var(--rp-surface)] backdrop-blur-md"
+        : undefined;
+
+  if (!trackId) {
+    return (
+      <StateCard
+        icon={Mic2}
+        title={t.noSyncedLyrics}
+        description={t.noSyncedLyricsEmptyDesc}
+        className={stateCardClass}
+      />
+    );
+  }
+
+  const handleManualSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!draftTitle.trim()) return;
+    setOverrideForTrack({
+      trackId,
+      title: draftTitle.trim(),
+      artist: draftArtist.trim() || queryArtist,
+    });
+    setSearchOpen(false);
+  };
+
+  const handleSaveCustomLyrics = (e: FormEvent) => {
+    e.preventDefault();
+    setCustomLyrics(trackId, draftPaste);
+    setPasteOpen(false);
+  };
+
+  const hasPlayableLyrics = Boolean(
+    customLyrics ||
+      (!loading &&
+        payload?.found &&
+        !payload.isInstrumental &&
+        ((payload.format === "lrc" && payload.syncedLines.length > 0) ||
+          Boolean(payload.plainText))),
+  );
+
+  return (
+    <div className={cn("flex min-w-0 w-full flex-col gap-3", masked && "h-full min-h-0")}>
+      <div
+        className={cn(
+          "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-3",
+          palette.headerBorder,
+        )}
+      >
+        {hasSyncedLyrics ? (
+          <div
+            className={cn(
+              "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur-md",
+              palette.chip,
+            )}
+          >
+            <span className={cn("font-medium", palette.chipMuted)}>
+              {t.adjustOffset}
+            </span>
+            <button
+              type="button"
+              title={t.offsetSlower}
+              onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.5)}
+              className={cn(
+                "mussy-focus-ring font-mono-time rounded-full px-2 py-0.5 transition-colors",
+                palette.chipBtn,
+              )}
+            >
+              -0.5s
+            </button>
+            <span
+              className={cn(
+                "font-mono-time min-w-[38px] text-center font-bold",
+                offsetSec !== 0 ? "text-[var(--accent)]" : palette.offsetNeutral,
+              )}
+            >
+              {offsetSec > 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
+            </span>
+            <button
+              type="button"
+              title={t.offsetFaster}
+              onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.5)}
+              className={cn(
+                "mussy-focus-ring font-mono-time rounded-full px-2 py-0.5 transition-colors",
+                palette.chipBtn,
+              )}
+            >
+              +0.5s
+            </button>
+            {offsetSec !== 0 ? (
+              <button
+                type="button"
+                title={t.offsetReset}
+                onClick={() => trackId && setLyricsOffset(trackId, 0)}
+                className={cn(
+                  "mussy-focus-ring flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:text-[var(--status-negative)]",
+                  palette.chipReset,
+                )}
+              >
+                <RotateCcw size={11} strokeWidth={2} />
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div />
+        )}
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setDraftTitle(queryTitle);
+              setDraftArtist(queryArtist);
+              setSearchOpen((prev) => !prev);
+              setPasteOpen(false);
+            }}
+            className={cn(
+              "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
+              palette.actionChip,
+            )}
+          >
+            <Search size={12} strokeWidth={1.5} />
+            <span>{t.matchLyrics}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDraftPaste(customLyrics ?? "");
+              setPasteOpen((prev) => !prev);
+              setSearchOpen(false);
+            }}
+            className={cn(
+              "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
+              palette.actionChip,
+            )}
+          >
+            <Edit3 size={12} strokeWidth={1.5} />
+            <span>{customLyrics ? t.editPasted : t.pasteLyrics}</span>
+          </button>
+        </div>
+      </div>
+
+      {searchOpen ? (
+        <form
+          onSubmit={handleManualSearchSubmit}
+          className="shrink-0 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
+        >
+          <input
+            type="text"
+            aria-label="Lyrics track title"
+            value={draftTitle}
+            onChange={(e) => setDraftTitle(e.target.value)}
+            placeholder={t.songTitlePlaceholder}
+            className="mussy-focus-ring h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-primary)]"
+          />
+          <input
+            type="text"
+            aria-label="Lyrics artist name"
+            value={draftArtist}
+            onChange={(e) => setDraftArtist(e.target.value)}
+            placeholder={t.artistNamePlaceholder}
+            className="mussy-focus-ring h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-primary)]"
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setSearchOpen(false)}
+            >
+              {t.cancel}
+            </Button>
+            <Button type="submit" variant="primary" size="sm">
+              {t.retryLookup}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      {pasteOpen ? (
+        <form
+          onSubmit={handleSaveCustomLyrics}
+          className="shrink-0 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
+        >
+          <textarea
+            aria-label="Custom lyrics text"
+            rows={5}
+            value={draftPaste}
+            onChange={(e) => setDraftPaste(e.target.value)}
+            placeholder={t.pasteLyricsPlaceholder}
+            className="mussy-focus-ring w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-2.5 text-[12px] text-[var(--text-primary)]"
+          />
+          <div className="flex justify-between gap-2">
+            {customLyrics ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setCustomLyrics(trackId, null);
+                  setPasteOpen(false);
+                }}
+              >
+                {t.clearCustom}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button type="submit" variant="primary" size="sm">
+              {t.saveLyrics}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      <div
+        data-lyrics-scroll={masked ? "true" : undefined}
+        className={cn(
+          masked
+            ? hasPlayableLyrics
+              ? "lyrics-mask no-scrollbar flex-1 min-h-0 overflow-y-auto"
+              : "no-scrollbar flex-1 min-h-0 overflow-y-auto pt-1"
+            : "",
+        )}
+      >
+        {customLyrics ? (
+        <div className="space-y-3">
+          {customSynced.length > 0 ? (
+            <SyncedLyricsLines
+              lines={customSynced}
+              offsetSec={offsetSec}
+              tone={tone}
+              large={masked}
+            />
+          ) : (
+            <p
+              className={cn(
+                "whitespace-pre-line py-4 text-[16px] font-semibold leading-relaxed sm:text-[18px]",
+                palette.plainText,
+              )}
+            >
+              {customLyrics}
+            </p>
+          )}
+          <p className="border-t border-[var(--border-hairline)] pt-3 text-[11px] text-[var(--text-muted)]">
+            {t.customUserLyrics}
+          </p>
+        </div>
+      ) : loading ? (
+        <div
+          aria-label="Loading lyrics"
+          className={cn(
+            "flex flex-col gap-6 px-2 py-8",
+            palette.plainText,
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="inline-flex items-center gap-1.5">
+              <span
+                className="animate-lyric-dot h-2 w-2 rounded-full bg-current"
+                style={{ animationDelay: "0ms" }}
+              />
+              <span
+                className="animate-lyric-dot h-2 w-2 rounded-full bg-current"
+                style={{ animationDelay: "180ms" }}
+              />
+              <span
+                className="animate-lyric-dot h-2 w-2 rounded-full bg-current"
+                style={{ animationDelay: "360ms" }}
+              />
+            </span>
+            <span className="text-[13px] font-medium opacity-65">
+              {language === "vi" ? "Đang đồng bộ lời bài hát..." : "Syncing lyrics..."}
+            </span>
+          </div>
+
+          <div aria-hidden="true" className="space-y-4">
+            <div className="h-5 w-[72%] rounded-full bg-current opacity-[0.14] animate-pulse" />
+            <div
+              className="h-5 w-[88%] rounded-full bg-current opacity-[0.1] animate-pulse"
+              style={{ animationDelay: "120ms" }}
+            />
+            <div
+              className="h-5 w-[60%] rounded-full bg-current opacity-[0.07] animate-pulse"
+              style={{ animationDelay: "240ms" }}
+            />
+            <div
+              className="h-5 w-[78%] rounded-full bg-current opacity-[0.045] animate-pulse"
+              style={{ animationDelay: "360ms" }}
+            />
+          </div>
+        </div>
+      ) : !payload || !payload.found ? (
+        <StateCard
+          icon={Mic2}
+          title={t.noSyncedLyrics}
+          description={t.noSyncedLyricsNotFoundDesc}
+          className={stateCardClass}
+        />
+      ) : payload.isInstrumental ? (
+        <StateCard
+          icon={Mic2}
+          title={t.instrumentalTrack}
+          description={t.instrumentalTrackDesc}
+          className={stateCardClass}
+        />
+      ) : (
+        <div className="space-y-4">
+          {payload.format === "lrc" &&
+          payload.syncedLines.length > 0 ? (
+            <SyncedLyricsLines
+              lines={payload.syncedLines}
+              offsetSec={offsetSec}
+              tone={tone}
+              large={masked}
+            />
+          ) : payload.plainText ? (
+            <p
+              className={cn(
+                "whitespace-pre-line py-4 text-[16px] font-semibold leading-relaxed sm:text-[18px]",
+                palette.plainText,
+              )}
+            >
+              {payload.plainText}
+            </p>
+          ) : (
+            <StateCard
+              icon={Mic2}
+              title={t.noSyncedLyrics}
+              description={t.noSyncedLyricsNotFoundDesc}
+              className={stateCardClass}
+            />
+          )}
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}

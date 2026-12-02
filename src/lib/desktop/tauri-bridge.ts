@@ -1,0 +1,236 @@
+import { invoke } from "@tauri-apps/api/core";
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { PlayerTrack } from "@/types/player";
+
+export function isTauriRuntime(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
+  );
+}
+
+export interface HotkeyBindings {
+  playPause: string;
+  nextTrack: string;
+  prevTrack: string;
+  toggleWidget: string;
+  toggleMiniLyrics: string;
+}
+
+export const DEFAULT_HOTKEYS: HotkeyBindings = {
+  playPause: "Ctrl+Alt+Space",
+  nextTrack: "Ctrl+Alt+Right",
+  prevTrack: "Ctrl+Alt+Left",
+  toggleWidget: "Ctrl+Alt+W",
+  toggleMiniLyrics: "Ctrl+Alt+L",
+};
+
+export interface PlaybackSyncPayload {
+  track: {
+    id: string;
+    title: string;
+    artistName: string;
+    coverUrl: string | null;
+    durationSec: number;
+  } | null;
+  status: string;
+  currentTimeSec: number;
+  durationSec: number;
+  isLiked: boolean;
+  activeLyricLine: string | null;
+  nextLyricLine: string | null;
+  theme?: "dark" | "light";
+  miniLyricsFontSize?: number;
+  miniLyricsOpacity?: number;
+}
+
+export interface RemoteCommandPayload {
+  action:
+    | "toggle_play"
+    | "next"
+    | "prev"
+    | "seek"
+    | "toggle_like"
+    | "volume_up"
+    | "volume_down"
+    | "toggle_mute";
+  value?: number;
+}
+
+export interface YtmAccountStatus {
+  authenticated: boolean;
+  name: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+  channelHandle: string | null;
+}
+
+export interface YtmTrackItem {
+  videoId: string;
+  title: string;
+  artistName: string;
+  albumTitle: string | null;
+  durationSec: number;
+  coverUrl: string | null;
+}
+
+export interface YtmPlaylistSummary {
+  playlistId: string;
+  title: string;
+  subtitle: string | null;
+  coverUrl: string | null;
+  trackCount: number | null;
+}
+
+export interface YtmHomeSection {
+  title: string;
+  tracks: YtmTrackItem[];
+}
+
+export function ytmItemToPlayerTrack(item: YtmTrackItem): PlayerTrack {
+  return {
+    id: `ytm-${item.videoId}`,
+    slug: `ytm-${item.videoId}`,
+    title: item.title,
+    artistId: `ytm-artist-${item.artistName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    artistName: item.artistName || "YouTube Music",
+    artistBio: null,
+    albumId: null,
+    albumTitle: item.albumTitle,
+    durationSec: item.durationSec > 0 ? item.durationSec : 210,
+    coverUrl:
+      item.coverUrl ||
+      `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+    audioSourceType: "youtube_embed",
+    sourceProvider: "youtube_embed",
+    licenseType: "licensed",
+    licenseAttribution: "YouTube Music",
+    audioPath: null,
+    externalStreamUrl: null,
+    externalVideoId: item.videoId,
+    externalId: item.videoId,
+    isDownloadable: false,
+    mood: null,
+    bpm: null,
+  };
+}
+
+export async function safeInvoke<T>(
+  cmd: string,
+  args?: Record<string, unknown>,
+): Promise<T | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (err) {
+    console.warn(`[Tauri invoke failed] ${cmd}:`, err);
+    return null;
+  }
+}
+
+export async function emitPlaybackSync(
+  payload: PlaybackSyncPayload,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await emit("mussy:playback-sync", payload);
+  } catch {
+    // ignore
+  }
+}
+
+export async function emitRemoteCommand(
+  payload: RemoteCommandPayload,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await emit("mussy:remote-command", payload);
+  } catch {
+    // ignore
+  }
+}
+
+export async function emitRequestSync(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await emit("mussy:request-sync", {});
+  } catch {
+    // ignore
+  }
+}
+
+export async function listenEvent<T>(
+  eventName: string,
+  handler: (payload: T) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<T>(eventName, (event) => handler(event.payload));
+}
+
+export async function minimizeWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await getCurrentWindow().minimize();
+}
+
+export async function toggleMaximizeWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await getCurrentWindow().toggleMaximize();
+}
+
+export async function closeOrHideWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await getCurrentWindow().close();
+}
+
+export async function startWindowDrag(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await getCurrentWindow().startDragging();
+}
+
+export async function toggleWidgetWindow(): Promise<boolean> {
+  const res = await safeInvoke<boolean>("toggle_widget_window");
+  return res ?? false;
+}
+
+export async function focusMainWindow(): Promise<void> {
+  await safeInvoke("focus_main_window");
+}
+
+export async function resizeWidgetWindow(
+  width: number,
+  height: number,
+): Promise<void> {
+  await safeInvoke("resize_widget_window", { width, height });
+}
+
+export async function toggleMiniLyricsWindow(): Promise<boolean> {
+  const res = await safeInvoke<boolean>("toggle_mini_lyrics_window");
+  return res ?? false;
+}
+
+export async function setWindowAlwaysOnTop(
+  label: string,
+  value: boolean,
+): Promise<void> {
+  await safeInvoke("set_window_always_on_top", { label, value });
+}
+
+export async function setWindowIgnoreCursor(
+  label: string,
+  ignore: boolean,
+): Promise<void> {
+  await safeInvoke("set_window_ignore_cursor", { label, ignore });
+}
+
+export async function updateTrayTooltip(title: string): Promise<void> {
+  await safeInvoke("update_tray_tooltip", { title });
+}
+
+export async function registerDesktopHotkeys(
+  bindings: HotkeyBindings,
+): Promise<void> {
+  await safeInvoke("register_desktop_hotkeys", { bindings });
+}

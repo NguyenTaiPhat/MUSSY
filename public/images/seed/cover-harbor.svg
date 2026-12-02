@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" fill="none">
+  <title>Harbor Sketches</title>
+  <rect width="400" height="400" fill="#161B19"/>
+  <circle cx="200" cy="200" r="128" stroke="#4CC38A" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="200" cy="200" r="84" stroke="#EDEDED" stroke-opacity="0.16" stroke-width="1.5"/>
+  <circle cx="200" cy="200" r="16" fill="#4CC38A"/>
+  <line x1="40" y1="340" x2="360" y2="340" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="1"/>
+</svg>

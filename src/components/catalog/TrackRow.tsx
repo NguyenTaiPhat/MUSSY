@@ -1,0 +1,235 @@
+"use client";
+
+import { useState, type CSSProperties } from "react";
+import {
+  Disc3,
+  Heart,
+  ListPlus,
+  Mic2,
+  Pause,
+  Play,
+  PlusSquare,
+} from "lucide-react";
+import { ArtistCredits } from "@/components/catalog/ArtistCredits";
+import {
+  formatCollabText,
+  parseTrackArtistCredits,
+} from "@/lib/utils/artist-credits";
+import { cn } from "@/lib/utils/cn";
+import { formatDuration } from "@/lib/utils/format-duration";
+import { useTranslation } from "@/stores/language-store";
+import { usePlayerStore } from "@/stores/player-store";
+import { useUIStore } from "@/stores/ui-store";
+import { useUserLibraryStore } from "@/stores/user-library-store";
+import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+
+export interface TrackRowProps {
+  track: PlayerTrack;
+  queue: PlayerTrack[];
+  index: number;
+  showSourceBadge?: boolean;
+}
+
+export function TrackRow({
+  track,
+  queue,
+  index,
+}: TrackRowProps) {
+  const { t } = useTranslation();
+  const currentTrackId = usePlayerStore((s) => s.currentTrack?.id ?? null);
+  const status = usePlayerStore((s) => s.status);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlayPause = usePlayerStore((s) => s.togglePlayPause);
+  const enqueueNext = usePlayerStore((s) => s.enqueueNext);
+  const addToQueue = usePlayerStore((s) => s.addToQueue);
+  const openRightPanelTab = useUIStore((s) => s.openRightPanelTab);
+  const liked = useUserLibraryStore((s) =>
+    s.likedTracks.some((item) => item.id === track.id),
+  );
+  const toggleLike = useUserLibraryStore((s) => s.toggleLike);
+
+  const isActive = currentTrackId === track.id;
+  const isPlaying =
+    isActive &&
+    (status === "playing" ||
+      status === "loading" ||
+      status === "buffering" ||
+      status === "retrying");
+  const safeCover = sanitizeMediaUrl(track.coverUrl);
+  const [failedCover, setFailedCover] = useState<string | null>(null);
+  const showCover = Boolean(safeCover && failedCover !== safeCover);
+  const { albumIsArtistCredits } = parseTrackArtistCredits({
+    artistName: track.artistName,
+    albumTitle: track.albumTitle,
+    trackTitle: track.title,
+  });
+
+  const handlePlayClick = () => {
+    if (isActive) {
+      togglePlayPause();
+      return;
+    }
+    playTrack(track, queue, index);
+  };
+
+  return (
+    <div
+      style={{ "--stagger-i": index } as CSSProperties}
+      className={cn(
+        "animate-stagger-item group flex items-center justify-between gap-3 rounded-[8px] border px-3 py-2 transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)]",
+        isActive
+          ? "border-[var(--border-hairline)] bg-[var(--bg-raised)]"
+          : "border-transparent hover:border-[var(--border-hairline)] hover:bg-[var(--bg-raised)]",
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <button
+          type="button"
+          aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+          onClick={handlePlayClick}
+          className="mussy-focus-ring relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] transition-transform duration-[var(--duration-micro)] ease-[var(--ease-spring-snap)] active:scale-95"
+        >
+          {showCover && safeCover ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={safeCover}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onLoad={(e) => {
+                if (
+                  safeCover.includes("i.ytimg.com") &&
+                  e.currentTarget.naturalWidth === 120 &&
+                  e.currentTarget.naturalHeight === 90
+                ) {
+                  setFailedCover(safeCover);
+                }
+              }}
+              onError={() => setFailedCover(safeCover)}
+              className={cn(
+                "h-full w-full object-cover transition-opacity duration-150 ease-[var(--ease-mussy)]",
+                isActive ? "opacity-35" : "group-hover:opacity-35",
+              )}
+            />
+          ) : (
+            <Disc3
+              size={16}
+              strokeWidth={1.5}
+              className="text-[var(--text-muted)]"
+            />
+          )}
+          <span
+            className={cn(
+              "absolute inset-0 flex items-center justify-center transition-opacity duration-150 ease-[var(--ease-mussy)]",
+              isActive
+                ? "opacity-100 text-[var(--accent)]"
+                : "opacity-0 text-[var(--text-primary)] group-hover:opacity-100 group-focus-within:opacity-100",
+            )}
+          >
+            {isPlaying ? (
+              <Pause size={16} strokeWidth={1.5} />
+            ) : (
+              <Play size={16} strokeWidth={1.5} />
+            )}
+          </span>
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              "truncate text-[14px]",
+              isActive
+                ? "font-medium text-[var(--accent)]"
+                : "font-medium text-[var(--text-primary)]",
+            )}
+          >
+            {formatCollabText(track.title)}
+          </p>
+          <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+            <ArtistCredits
+              artistName={track.artistName}
+              albumTitle={track.albumTitle}
+              trackTitle={track.title}
+              stopPropagation
+              className="truncate"
+              linkClassName="hover:text-[var(--text-primary)]"
+            />
+            {track.albumTitle && !albumIsArtistCredits ? (
+              <>
+                <span aria-hidden="true" className="hidden text-[var(--text-muted)] sm:inline">
+                  ·
+                </span>
+                <span className="hidden truncate text-[var(--text-muted)] sm:inline">
+                  {track.albumTitle}
+                </span>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <span className="font-mono-time w-12 text-right text-[12px] text-[var(--text-muted)]">
+          {track.durationSec > 0 ? formatDuration(track.durationSec) : "--:--"}
+        </span>
+
+        <button
+          type="button"
+          title={liked ? t.unlike : t.like}
+          aria-label={liked ? `Remove ${track.title} from liked` : `Like ${track.title}`}
+          aria-pressed={liked}
+          onClick={() => toggleLike(track)}
+          className={cn(
+            "mussy-focus-ring flex h-8 w-8 items-center justify-center rounded-[8px] transition-[color,background-color,transform] duration-[var(--duration-micro)] ease-[var(--ease-spring-snap)] hover:bg-[var(--bg-card)] active:scale-90",
+            liked
+              ? "text-[var(--accent)]"
+              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+          )}
+        >
+          <Heart
+            size={15}
+            strokeWidth={1.5}
+            fill={liked ? "currentColor" : "none"}
+            className={liked ? "animate-heart-pop" : undefined}
+          />
+        </button>
+
+        <button
+          type="button"
+          title={t.playNext}
+          aria-label={`Play ${track.title} next`}
+          onClick={() => enqueueNext(track)}
+          className="mussy-focus-ring hidden h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] sm:flex"
+        >
+          <PlusSquare size={15} strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          title={t.addToQueue}
+          aria-label={`Add ${track.title} to queue`}
+          onClick={() => addToQueue(track)}
+          className="mussy-focus-ring flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
+        >
+          <ListPlus size={15} strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          title={t.openLyrics}
+          aria-label={`Open lyrics for ${track.title}`}
+          onClick={() => {
+            if (!isActive) {
+              playTrack(track, queue, index);
+            }
+            openRightPanelTab("lyrics");
+          }}
+          className="mussy-focus-ring flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
+        >
+          <Mic2 size={15} strokeWidth={1.5} />
+        </button>
+      </div>
+    </div>
+  );
+}

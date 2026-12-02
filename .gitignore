@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+coverage/
+.env
+.env.local
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+
+# Vite & Tauri desktop build artifacts
+/dist
+/src-tauri/target
+/src-tauri/gen/schemas
+*.key

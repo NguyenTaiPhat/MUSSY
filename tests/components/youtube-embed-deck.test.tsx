@@ -1,0 +1,683 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AudioEngineProvider } from "@/components/player/AudioEngineProvider";
+import { YouTubeEmbedDeck } from "@/components/player/YouTubeEmbedDeck";
+import { ToastProvider } from "@/components/ui/ToastProvider";
+import { resetAudioEngineForTests } from "@/lib/audio/audio-engine";
+import {
+  PLAYER_STORAGE_KEY,
+  savePlayerSnapshot,
+} from "@/lib/audio/player-persistence";
+import { useAuthStore } from "@/stores/auth-store";
+import {
+  usePlaybackProgressStore,
+  usePlayerStore,
+} from "@/stores/player-store";
+import { useUIStore } from "@/stores/ui-store";
+import type { PlayerTrack } from "@/types/player";
+
+const UUID_1 = "11111111-1111-4111-8111-111111111111";
+
+function makeYouTubeTrack(
+  videoId = "dQw4w9WgXcQ",
+  overrides: Partial<PlayerTrack> = {},
+): PlayerTrack {
+  return {
+    id: `ext:youtube_embed:${videoId}`,
+    slug: `youtube-${videoId}`,
+    title: "Official Music Video",
+    artistId: null,
+    artistName: "Official Artist",
+    albumId: null,
+    albumTitle: null,
+    durationSec: 215,
+    coverUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    audioSourceType: "youtube_embed",
+    sourceProvider: "youtube_embed",
+    licenseType: "youtube_official",
+    licenseAttribution: "Official YouTube Embedded Player",
+    audioPath: null,
+    externalStreamUrl: null,
+    externalVideoId: videoId,
+    externalId: videoId,
+    isDownloadable: false,
+    ...overrides,
+  };
+}
+
+function makeHtml5Track(id = UUID_1): PlayerTrack {
+  return {
+    id,
+    slug: "local-track",
+    title: "Local Track",
+    artistId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    artistName: "Local Artist",
+    albumId: null,
+    durationSec: 180,
+    coverUrl: "/images/seed/cover-nocturne.svg",
+    audioSourceType: "supabase_storage",
+    sourceProvider: "cc0_seed",
+    licenseType: "cc0",
+    audioPath: "/audio/seed/tape-horizon.wav",
+    isDownloadable: true,
+  };
+}
+
+interface MockYTPlayerInstance {
+  playVideo: ReturnType<typeof vi.fn>;
+  pauseVideo: ReturnType<typeof vi.fn>;
+  seekTo: ReturnType<typeof vi.fn>;
+  setVolume: ReturnType<typeof vi.fn>;
+  mute: ReturnType<typeof vi.fn>;
+  unMute: ReturnType<typeof vi.fn>;
+  getCurrentTime: ReturnType<typeof vi.fn>;
+  getDuration: ReturnType<typeof vi.fn>;
+  getVideoLoadedFraction: ReturnType<typeof vi.fn>;
+  destroy: ReturnType<typeof vi.fn>;
+  events: {
+    onReady?: (e: { target: MockYTPlayerInstance }) => void;
+    onStateChange?: (e: { data: number; target: MockYTPlayerInstance }) => void;
+    onError?: (e: { data: number; target: MockYTPlayerInstance }) => void;
+  };
+  hostEl: HTMLElement;
+}
+
+function resetStores(): void {
+  usePlaybackProgressStore.getState().resetProgress(0);
+  usePlayerStore.setState({
+    currentTrack: null,
+    queue: [],
+    queueIndex: 0,
+    shuffle: false,
+    shuffledOrder: [],
+    repeatMode: "off",
+    volume: 0.85,
+    isMuted: false,
+    crossfadeSeconds: 0,
+    gaplessEnabled: true,
+    autoplayEnabled: true,
+    sleepTimerEndsAt: null,
+    sleepAfterTrack: false,
+    status: "idle",
+    errorMessage: null,
+    expandedOpen: false,
+    seekRequestSeq: 0,
+    seekTargetSec: null,
+  });
+  useUIStore.setState({
+    rightPanelVideoSlotRect: null,
+    expandedVideoSlotRect: null,
+    floatingVideoHidden: false,
+  });
+  useAuthStore.setState({
+    status: "unauthenticated",
+    user: null,
+    profile: null,
+    preferences: null,
+  });
+}
+
+describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
+  let createdPlayers: MockYTPlayerInstance[];
+  let ytConstructorSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.localStorage.clear();
+    resetAudioEngineForTests();
+    resetStores();
+
+    createdPlayers = [];
+    ytConstructorSpy = vi.fn(function MockYTPlayer(
+      hostEl: HTMLElement,
+      config: {
+        videoId: string;
+        playerVars?: Record<string, unknown>;
+        events?: MockYTPlayerInstance["events"];
+      },
+    ) {
+      const instance: MockYTPlayerInstance = {
+        playVideo: vi.fn(),
+        pauseVideo: vi.fn(),
+        seekTo: vi.fn(),
+        setVolume: vi.fn(),
+        mute: vi.fn(),
+        unMute: vi.fn(),
+        getCurrentTime: vi.fn(() => 12.5),
+        getDuration: vi.fn(() => 215),
+        getVideoLoadedFraction: vi.fn(() => 0.4),
+        destroy: vi.fn(),
+        events: config.events ?? {},
+        hostEl,
+      };
+      createdPlayers.push(instance);
+      return instance;
+    });
+
+    Object.defineProperty(window, "YT", {
+      configurable: true,
+      writable: true,
+      value: {
+        Player: ytConstructorSpy,
+        PlayerState: {
+          UNSTARTED: -1,
+          ENDED: 0,
+          PLAYING: 1,
+          PAUSED: 2,
+          BUFFERING: 3,
+          CUED: 5,
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    resetAudioEngineForTests();
+    delete (window as { YT?: unknown }).YT;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("renders nothing for HTML5 tracks and mounts a >=200x200 visible YT.Player stage for YouTube tracks", async () => {
+    const { container } = render(<YouTubeEmbedDeck />);
+    expect(container.firstChild).toBeNull();
+
+    const ytTrack = makeYouTubeTrack("vid123456");
+    act(() => {
+      usePlayerStore.getState().playTrack(ytTrack);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(ytConstructorSpy).toHaveBeenCalledTimes(1);
+    expect(ytConstructorSpy).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({
+        videoId: "vid123456",
+        playerVars: expect.objectContaining({
+          playsinline: 1,
+          rel: 0,
+          modestbranding: 1,
+          controls: 0,
+        }),
+      }),
+    );
+
+    const stage = screen.getByTestId("youtube-embed-stage");
+    const viewport = screen.getByTestId("youtube-embed-viewport");
+    expect(stage).toBeVisible();
+    expect(stage).not.toHaveClass("hidden");
+    expect(stage.style.display).not.toBe("none");
+    expect(stage).toHaveClass("min-w-[260px]", "min-h-[200px]");
+    expect(viewport).toHaveClass("min-w-[260px]", "min-h-[200px]", "h-[200px]");
+
+    const player = createdPlayers[0]!;
+    act(() => {
+      player.events.onReady?.({ target: player });
+    });
+    expect(player.setVolume).toHaveBeenCalledWith(85);
+    expect(player.playVideo).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      player.events.onStateChange?.({ data: 1, target: player });
+    });
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(12.5);
+    expect(usePlaybackProgressStore.getState().durationSec).toBe(215);
+  });
+
+  it("never hides while playing: Minimize pauses playback first and shows resume pill", async () => {
+    const ytTrack = makeYouTubeTrack("vidMinim");
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(ytTrack);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player = createdPlayers[0]!;
+    act(() => {
+      player.events.onReady?.({ target: player });
+      player.events.onStateChange?.({ data: 1, target: player });
+    });
+
+    const minimizeBtn = screen.getByRole("button", {
+      name: /minimize/i,
+    });
+    fireEvent.click(minimizeBtn);
+
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(player.pauseVideo).toHaveBeenCalled();
+
+    const resumePill = screen.getByRole("button", {
+      name: /YouTube paused — Resume video/i,
+    });
+    expect(resumePill).toBeVisible();
+
+    fireEvent.click(resumePill);
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(player.playVideo).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("youtube-embed-stage")).not.toHaveClass("hidden");
+  });
+
+  it("keeps the same player DOM node when expanding/collapsing and handles ENDED, repeat-one, seek, and unmount cleanup", async () => {
+    const yt1 = makeYouTubeTrack("vidOne111");
+    const html5 = makeHtml5Track(UUID_1);
+
+    const { unmount } = render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1, [yt1, html5], 0);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player = createdPlayers[0]!;
+    act(() => {
+      player.events.onReady?.({ target: player });
+      player.events.onStateChange?.({ data: 1, target: player });
+    });
+
+    const stageBefore = screen.getByTestId("youtube-embed-stage");
+    expect(stageBefore).toHaveClass("z-30");
+
+    act(() => {
+      usePlayerStore.getState().setExpandedOpen(true);
+    });
+
+    const stageAfter = screen.getByTestId("youtube-embed-stage");
+    expect(stageAfter).toBe(stageBefore);
+    expect(stageAfter).toHaveClass("z-[60]");
+    expect(player.destroy).not.toHaveBeenCalled();
+
+    act(() => {
+      usePlayerStore.getState().requestSeek(95);
+    });
+    expect(player.seekTo).toHaveBeenCalledWith(95, true);
+    expect(usePlayerStore.getState().seekTargetSec).toBeNull();
+
+    // Repeat-one replays without advancing queue
+    act(() => {
+      usePlayerStore.setState({ repeatMode: "one" });
+      player.events.onStateChange?.({ data: 0, target: player });
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt1.id);
+    expect(player.seekTo).toHaveBeenLastCalledWith(0, true);
+
+    // Repeat off advances queue on ENDED and destroys YT player when switching to HTML5
+    act(() => {
+      usePlayerStore.setState({ repeatMode: "off" });
+      player.events.onStateChange?.({ data: 0, target: player });
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(html5.id);
+    expect(player.destroy).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+
+  it("destroys YT.Player on unmount", async () => {
+    const yt1 = makeYouTubeTrack("vidUnmount");
+    const { unmount } = render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player = createdPlayers[0]!;
+    unmount();
+    expect(player.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets progress and currentTimeSec to 0 when switching between YouTube tracks", async () => {
+    const yt1 = makeYouTubeTrack("vidAlpha");
+    const yt2 = makeYouTubeTrack("vidBeta");
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1, [yt1, yt2], 0);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player1 = createdPlayers[0]!;
+    act(() => {
+      player1.events.onReady?.({ target: player1 });
+      player1.events.onStateChange?.({ data: 1, target: player1 });
+    });
+
+    // Advance time on first track so it reaches 12.5s
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(12.5);
+
+    // Switch to track 2
+    act(() => {
+      usePlayerStore.getState().nextTrack("manual");
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt2.id);
+    expect(usePlaybackProgressStore.getState().trackId).toBe(yt2.id);
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(0);
+
+    // Stale tick from outgoing player 1 must be ignored
+    act(() => {
+      usePlaybackProgressStore.getState().setProgress({
+        currentTimeSec: 12.5,
+        trackId: yt1.id,
+      });
+    });
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(0);
+
+    const player2 = createdPlayers[1]!;
+    expect(player2).toBeDefined();
+
+    act(() => {
+      player2.events.onReady?.({ target: player2 });
+    });
+
+    // Track 2 must seek to 0 and start from 0, NOT the 12.5s from track 1
+    expect(player2.seekTo).toHaveBeenCalledWith(0, true);
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(0);
+  });
+
+  it("keeps fixed A/B decks during crossfade and runs equal-power ramp only once incoming audio plays", async () => {
+    const yt1 = makeYouTubeTrack("vidDeckOne", { durationSec: 200 });
+    const yt2 = makeYouTubeTrack("vidDeckTwo", { durationSec: 200 });
+
+    usePlayerStore.setState({ crossfadeSeconds: 4, volume: 1 });
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1, [yt1, yt2], 0);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player1 = createdPlayers[0]!;
+    act(() => {
+      player1.events.onReady?.({ target: player1 });
+      player1.events.onStateChange?.({ data: 1, target: player1 });
+    });
+
+    // Simulate pre-load window: 193s of 200s (remaining = 7s <= crossfade(4) + 3.5s)
+    player1.getCurrentTime.mockReturnValue(193);
+    player1.getDuration.mockReturnValue(200);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Standby deck silently preloads track 2 without destroying player1
+    expect(createdPlayers).toHaveLength(2);
+    const player2 = createdPlayers[1]!;
+    expect(player1.destroy).not.toHaveBeenCalled();
+
+    act(() => {
+      player2.events.onReady?.({ target: player2 });
+    });
+    expect(player2.mute).toHaveBeenCalled();
+    expect(player2.pauseVideo).toHaveBeenCalled();
+
+    // Advance into outro crossfade window: 196.5s (remaining = 3.5s <= 4s)
+    player1.getCurrentTime.mockReturnValue(196.5);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+
+    // Promoted track 2 using existing preloaded player2 (no 3rd YT.Player instance created!)
+    expect(createdPlayers).toHaveLength(2);
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt2.id);
+    expect(player1.destroy).not.toHaveBeenCalled();
+    expect(player2.unMute).toHaveBeenCalled();
+    expect(player2.playVideo).toHaveBeenCalled();
+
+    // Equal-power fade begins once player2 enters PLAYING
+    act(() => {
+      player2.events.onStateChange?.({ data: 1, target: player2 });
+    });
+
+    // Halfway through 4s crossfade (t = 2000ms): both gains are around ~70-75% (equal-power)
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    const outMidCall = player1.setVolume.mock.calls.at(-1)?.[0] as number;
+    const inMidCall = player2.setVolume.mock.calls.at(-1)?.[0] as number;
+    expect(outMidCall).toBeGreaterThan(55);
+    expect(outMidCall).toBeLessThan(80);
+    expect(inMidCall).toBeGreaterThan(60);
+    expect(inMidCall).toBeLessThan(85);
+
+    // Finish remaining 2s of crossfade -> outgoing player1 pauses & destroys cleanly
+    act(() => {
+      vi.advanceTimersByTime(2100);
+    });
+    expect(player1.pauseVideo).toHaveBeenCalled();
+    expect(player1.destroy).toHaveBeenCalledTimes(1);
+    expect(player2.setVolume.mock.calls.at(-1)?.[0]).toBe(100);
+  });
+
+  it("seeks outgoing YouTube track to its outro tail and blends equal-power crossfade on manual Next", async () => {
+    const yt1 = makeYouTubeTrack("vidManualA", { durationSec: 200 });
+    const yt2 = makeYouTubeTrack("vidManualB", { durationSec: 200 });
+
+    usePlayerStore.setState({ crossfadeSeconds: 6, volume: 1 });
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1, [yt1, yt2], 0);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player1 = createdPlayers[0]!;
+    player1.getCurrentTime.mockReturnValue(20);
+    player1.getDuration.mockReturnValue(200);
+    act(() => {
+      player1.events.onReady?.({ target: player1 });
+      player1.events.onStateChange?.({ data: 1, target: player1 });
+    });
+
+    // User manually clicks Next mid-song (at 20s of 200s): outgoing player seeks to 194s outro
+    act(() => {
+      usePlayerStore.getState().nextTrack("manual");
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(player1.seekTo).toHaveBeenCalledWith(194, true);
+
+    const player2 = createdPlayers[1]!;
+    expect(player1.destroy).not.toHaveBeenCalled();
+
+    act(() => {
+      player2.events.onReady?.({ target: player2 });
+      player2.events.onStateChange?.({ data: 1, target: player2 });
+    });
+
+    // Mid-crossfade (after 3000ms of 6000ms outro blend), outgoing track is still fading out
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(player1.destroy).not.toHaveBeenCalled();
+
+    // Completes full 6000ms outro crossfade cleanly
+    act(() => {
+      vi.advanceTimersByTime(3100);
+    });
+    expect(player1.destroy).toHaveBeenCalledTimes(1);
+    expect(player2.setVolume.mock.calls.at(-1)?.[0]).toBe(100);
+  });
+
+  it("AudioEngineProvider hydrates snapshot, runs sleep timer toast, syncs auth preferences once per updated_at, and persists session", async () => {
+    const savedTrack = makeHtml5Track(UUID_1);
+    savePlayerSnapshot({
+      currentTrack: savedTrack,
+      queue: [savedTrack],
+      queueIndex: 0,
+      positionSec: 54,
+      shuffle: false,
+      repeatMode: "off",
+      volume: 0.6,
+      isMuted: false,
+      crossfadeSeconds: 2,
+      gaplessEnabled: true,
+      updatedAt: Date.now() - 1000,
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
+
+    render(
+      <ToastProvider>
+        <AudioEngineProvider />
+      </ToastProvider>,
+    );
+
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(UUID_1);
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(54);
+
+    // Authenticated preferences sync guarded by updated_at
+    act(() => {
+      useAuthStore.setState({
+        status: "authenticated",
+        user: {
+          id: "user-1",
+          email: "u@example.com",
+          role: "user",
+          status: "active",
+          emailVerifiedAt: "2026-01-01T00:00:00Z",
+        },
+        profile: null,
+        preferences: {
+          user_id: "user-1",
+          theme: "dark",
+          crossfade_seconds: 6,
+          gapless_enabled: false,
+          autoplay_enabled: false,
+          volume: 0.45,
+          is_muted: true,
+          preferred_genre_ids: [],
+          updated_at: "2026-11-30T10:00:00Z",
+        },
+      });
+    });
+
+    expect(usePlayerStore.getState().crossfadeSeconds).toBe(6);
+    expect(usePlayerStore.getState().gaplessEnabled).toBe(false);
+    expect(usePlayerStore.getState().autoplayEnabled).toBe(false);
+    expect(usePlayerStore.getState().volume).toBe(0.45);
+    expect(usePlayerStore.getState().isMuted).toBe(true);
+
+    // Local volume change should NOT be clobbered if preferences reference changes with same updated_at
+    act(() => {
+      usePlayerStore.getState().setVolume(0.75);
+      useAuthStore.setState({
+        preferences: {
+          ...useAuthStore.getState().preferences!,
+        },
+      });
+    });
+    expect(usePlayerStore.getState().volume).toBe(0.75);
+
+    // Sleep timer countdown pauses playback & shows neutral toast
+    act(() => {
+      usePlayerStore.setState({ status: "playing" });
+      usePlayerStore.getState().setSleepTimer(1);
+    });
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(usePlayerStore.getState().sleepTimerEndsAt).toBeNull();
+    expect(screen.getByText("Sleep timer paused playback")).toBeInTheDocument();
+
+    // Debounced server persistence + localStorage snapshot
+    act(() => {
+      vi.advanceTimersByTime(3500);
+    });
+    expect(window.localStorage.getItem(PLAYER_STORAGE_KEY)).toContain(UUID_1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/me/playback-session",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+
+  it("docks YouTube stage inside RightPanel slot when rightPanelVideoSlotRect is active", async () => {
+    const ytTrack = makeYouTubeTrack("vidDock12");
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(ytTrack);
+      useUIStore.getState().setRightPanelVideoSlotRect({
+        top: 64,
+        left: 960,
+        width: 304,
+        height: 220,
+      });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const stage = screen.getByTestId("youtube-embed-stage");
+    const viewport = screen.getByTestId("youtube-embed-viewport");
+    expect(stage).toHaveStyle({
+      position: "fixed",
+      top: "64px",
+      left: "960px",
+      width: "304px",
+      height: "220px",
+    });
+    expect(viewport).toHaveClass("h-full", "min-w-[260px]", "min-h-[200px]");
+  });
+
+  it("toggles play/pause on Spacebar globally while ignoring text inputs", () => {
+    const track = makeYouTubeTrack("vidSpace01");
+    usePlayerStore.getState().playTrack(track);
+    usePlayerStore.getState().setStatus("playing");
+
+    render(
+      <ToastProvider>
+        <input aria-label="Search input" type="text" />
+        <AudioEngineProvider />
+      </ToastProvider>,
+    );
+
+    // Space inside text input must NOT pause playback
+    const input = screen.getByLabelText("Search input");
+    fireEvent.keyDown(input, { key: " ", code: "Space" });
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    // Space outside inputs toggles pause -> play
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    expect(usePlayerStore.getState().status).toBe("paused");
+
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    expect(usePlayerStore.getState().status).toBe("playing");
+  });
+});

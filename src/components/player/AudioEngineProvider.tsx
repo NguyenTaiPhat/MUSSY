@@ -1,0 +1,641 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  FastForward,
+  Heart,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Rewind,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { YouTubeEmbedDeck } from "@/components/player/YouTubeEmbedDeck";
+import { useToast } from "@/components/ui/ToastProvider";
+import { getAudioEngine } from "@/lib/audio/audio-engine";
+import {
+  bindMediaSessionHandlers,
+  syncMediaSessionMetadata,
+  syncMediaSessionState,
+} from "@/lib/audio/media-session";
+import {
+  loadPlayerSnapshot,
+  savePlayerSnapshot,
+  toServerPlaybackSessionPayload,
+} from "@/lib/audio/player-persistence";
+import { useAuthStore } from "@/stores/auth-store";
+import { useLanguageStore } from "@/stores/language-store";
+import {
+  usePlaybackProgressStore,
+  usePlayerStore,
+  type PlayerState,
+} from "@/stores/player-store";
+import { useUserLibraryStore } from "@/stores/user-library-store";
+
+const SLEEP_CHECK_INTERVAL_MS = 1000;
+const PLAYING_PERSIST_INTERVAL_MS = 2000;
+const SERVER_SYNC_DEBOUNCE_MS = 2000;
+
+function hasPersistableStateChanged(
+  next: PlayerState,
+  prev: PlayerState,
+): boolean {
+  return (
+    next.currentTrack !== prev.currentTrack ||
+    next.queue !== prev.queue ||
+    next.queueIndex !== prev.queueIndex ||
+    next.shuffle !== prev.shuffle ||
+    next.repeatMode !== prev.repeatMode ||
+    next.volume !== prev.volume ||
+    next.isMuted !== prev.isMuted ||
+    next.crossfadeSeconds !== prev.crossfadeSeconds ||
+    next.gaplessEnabled !== prev.gaplessEnabled ||
+    next.status !== prev.status
+  );
+}
+
+function buildCurrentSnapshot() {
+  const player = usePlayerStore.getState();
+  const progress = usePlaybackProgressStore.getState();
+  return {
+    currentTrack: player.currentTrack,
+    queue: player.queue,
+    queueIndex: player.queueIndex,
+    positionSec: progress.currentTimeSec,
+    shuffle: player.shuffle,
+    repeatMode: player.repeatMode,
+    volume: player.volume,
+    isMuted: player.isMuted,
+    crossfadeSeconds: player.crossfadeSeconds,
+    gaplessEnabled: player.gaplessEnabled,
+    updatedAt: Date.now(),
+  };
+}
+
+/**
+ * Global client playback coordinator mounted once in RootLayout.
+ * Hydrates persisted playback state, starts MussyAudioEngine, binds OS Media Session,
+ * checks sleep timers, syncs preferences, and renders the persistent YouTube stage.
+ */
+export function AudioEngineProvider() {
+  const { toast } = useToast();
+  const authStatus = useAuthStore((s) => s.status);
+  const preferences = useAuthStore((s) => s.preferences);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const status = usePlayerStore((s) => s.status);
+
+  const lastAppliedPrefsUpdatedAtRef = useRef<string | null>(null);
+  const lastSyncedServerJsonRef = useRef<string | null>(null);
+  const serverSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasHydratedRef = useRef(false);
+  const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [hud, setHud] = useState<{
+    id: number;
+    icon:
+      | "play"
+      | "pause"
+      | "rewind"
+      | "forward"
+      | "vol"
+      | "mute"
+      | "next"
+      | "prev"
+      | "like"
+      | "expand"
+      | "collapse";
+    label: string;
+  } | null>(null);
+
+  const showHud = useCallback(
+    (
+      icon:
+        | "play"
+        | "pause"
+        | "rewind"
+        | "forward"
+        | "vol"
+        | "mute"
+        | "next"
+        | "prev"
+        | "like"
+        | "expand"
+        | "collapse",
+      label: string,
+    ) => {
+      if (hudTimerRef.current !== null) {
+        clearTimeout(hudTimerRef.current);
+      }
+      setHud({ id: Date.now(), icon, label });
+      hudTimerRef.current = setTimeout(() => {
+        hudTimerRef.current = null;
+        setHud(null);
+      }, 1150);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (hudTimerRef.current !== null) {
+        clearTimeout(hudTimerRef.current);
+      }
+    };
+  }, []);
+
+  // One-time mount: hydrate snapshot, start AudioEngine, bind MediaSession, sleep timer, and persistence
+  useEffect(() => {
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      useUserLibraryStore.getState().hydrate();
+      const snapshot = loadPlayerSnapshot();
+      if (snapshot) {
+        usePlayerStore.getState().hydrateSavedState(snapshot);
+        if (snapshot.currentTrack) {
+          usePlaybackProgressStore.getState().setProgress({
+            currentTimeSec: snapshot.positionSec,
+          });
+        }
+      }
+    }
+
+    const engine = getAudioEngine();
+    engine.start();
+
+    const unbindMediaSession = bindMediaSessionHandlers({
+      onPlay: () => {
+        const store = usePlayerStore.getState();
+        if (
+          store.status === "paused" ||
+          store.status === "idle" ||
+          store.status === "error"
+        ) {
+          store.togglePlayPause();
+        }
+      },
+      onPause: () => {
+        const store = usePlayerStore.getState();
+        if (
+          store.status === "playing" ||
+          store.status === "loading" ||
+          store.status === "buffering" ||
+          store.status === "retrying"
+        ) {
+          store.togglePlayPause();
+        }
+      },
+      onPrevious: () => {
+        const currentTimeSec =
+          usePlaybackProgressStore.getState().currentTimeSec;
+        usePlayerStore.getState().previousTrack(currentTimeSec);
+      },
+      onNext: () => {
+        usePlayerStore.getState().nextTrack("manual");
+      },
+      onSeekTo: (seekTimeSec) => {
+        usePlayerStore.getState().requestSeek(seekTimeSec);
+      },
+      onSeekBackward: (offsetSec) => {
+        const currentTimeSec =
+          usePlaybackProgressStore.getState().currentTimeSec;
+        usePlayerStore
+          .getState()
+          .requestSeek(Math.max(0, currentTimeSec - offsetSec));
+      },
+      onSeekForward: (offsetSec) => {
+        const { currentTimeSec, durationSec } =
+          usePlaybackProgressStore.getState();
+        const target =
+          durationSec > 0
+            ? Math.min(durationSec, currentTimeSec + offsetSec)
+            : currentTimeSec + offsetSec;
+        usePlayerStore.getState().requestSeek(target);
+      },
+    });
+
+    const scheduleServerSync = () => {
+      if (useAuthStore.getState().status !== "authenticated") {
+        return;
+      }
+
+      const player = usePlayerStore.getState();
+      const progress = usePlaybackProgressStore.getState();
+      const payload = toServerPlaybackSessionPayload({
+        currentTrack: player.currentTrack,
+        queue: player.queue,
+        queueIndex: player.queueIndex,
+        positionSec: progress.currentTimeSec,
+        shuffle: player.shuffle,
+        repeatMode: player.repeatMode,
+      });
+
+      if (
+        lastSyncedServerJsonRef.current === null &&
+        payload.current_track_id === null &&
+        payload.queue_track_ids.length === 0
+      ) {
+        return;
+      }
+
+      const serialized = JSON.stringify(payload);
+      if (serialized === lastSyncedServerJsonRef.current) {
+        return;
+      }
+
+      if (serverSyncTimerRef.current !== null) {
+        clearTimeout(serverSyncTimerRef.current);
+      }
+
+      serverSyncTimerRef.current = setTimeout(() => {
+        serverSyncTimerRef.current = null;
+        if (useAuthStore.getState().status !== "authenticated") {
+          return;
+        }
+        const latestPlayer = usePlayerStore.getState();
+        const latestProgress = usePlaybackProgressStore.getState();
+        const latestPayload = toServerPlaybackSessionPayload({
+          currentTrack: latestPlayer.currentTrack,
+          queue: latestPlayer.queue,
+          queueIndex: latestPlayer.queueIndex,
+          positionSec: latestProgress.currentTimeSec,
+          shuffle: latestPlayer.shuffle,
+          repeatMode: latestPlayer.repeatMode,
+        });
+        const latestJson = JSON.stringify(latestPayload);
+        if (latestJson === lastSyncedServerJsonRef.current) {
+          return;
+        }
+        lastSyncedServerJsonRef.current = latestJson;
+
+        void fetch("/api/me/playback-session", {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: latestJson,
+        }).catch(() => {
+          // Ignore background network failures for session sync
+        });
+      }, SERVER_SYNC_DEBOUNCE_MS);
+    };
+
+    const persistSnapshot = () => {
+      savePlayerSnapshot(buildCurrentSnapshot());
+      scheduleServerSync();
+    };
+
+    const unsubscribeStore = usePlayerStore.subscribe((next, prev) => {
+      if (hasPersistableStateChanged(next, prev)) {
+        persistSnapshot();
+      }
+    });
+
+    const sleepAndMediaInterval = setInterval(() => {
+      const store = usePlayerStore.getState();
+      const progress = usePlaybackProgressStore.getState();
+
+      if (
+        store.sleepTimerEndsAt !== null &&
+        Date.now() >= store.sleepTimerEndsAt
+      ) {
+        store.setSleepTimer(null);
+        if (
+          store.status === "playing" ||
+          store.status === "loading" ||
+          store.status === "buffering" ||
+          store.status === "retrying"
+        ) {
+          store.setStatus("paused");
+        }
+        toast({ title: "Sleep timer paused playback", tone: "neutral" });
+      }
+
+      if (store.status === "playing") {
+        syncMediaSessionState({
+          status: store.status,
+          durationSec: progress.durationSec,
+          positionSec: progress.currentTimeSec,
+        });
+      }
+    }, SLEEP_CHECK_INTERVAL_MS);
+
+    const playingPersistInterval = setInterval(() => {
+      if (usePlayerStore.getState().status === "playing") {
+        persistSnapshot();
+      }
+    }, PLAYING_PERSIST_INTERVAL_MS);
+
+    const handlePageHide = () => {
+      savePlayerSnapshot(buildCurrentSnapshot());
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("beforeunload", handlePageHide);
+
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("beforeunload", handlePageHide);
+      clearInterval(sleepAndMediaInterval);
+      clearInterval(playingPersistInterval);
+      if (serverSyncTimerRef.current !== null) {
+        clearTimeout(serverSyncTimerRef.current);
+        serverSyncTimerRef.current = null;
+      }
+      unsubscribeStore();
+      unbindMediaSession();
+      engine.destroy();
+    };
+  }, [toast]);
+
+  // Sync MediaSession metadata whenever active track changes
+  useEffect(() => {
+    syncMediaSessionMetadata(currentTrack);
+  }, [currentTrack]);
+
+  // Record track in local recently played when playback activates
+  useEffect(() => {
+    if (
+      currentTrack &&
+      (status === "playing" || status === "loading")
+    ) {
+      useUserLibraryStore.getState().recordRecentlyPlayed(currentTrack);
+    }
+  }, [currentTrack, status]);
+
+  // Sync MediaSession playbackState when status changes
+  useEffect(() => {
+    const progress = usePlaybackProgressStore.getState();
+    syncMediaSessionState({
+      status,
+      durationSec: progress.durationSec,
+      positionSec: progress.currentTimeSec,
+    });
+  }, [status, currentTrack?.id]);
+
+  // Sync authenticated preferences into player store once per preferences.updated_at
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !preferences) {
+      lastAppliedPrefsUpdatedAtRef.current = null;
+      return;
+    }
+
+    if (lastAppliedPrefsUpdatedAtRef.current === preferences.updated_at) {
+      return;
+    }
+    lastAppliedPrefsUpdatedAtRef.current = preferences.updated_at;
+
+    const store = usePlayerStore.getState();
+    store.setCrossfadeSeconds(preferences.crossfade_seconds);
+    store.setGaplessEnabled(preferences.gapless_enabled);
+    store.setAutoplayEnabled(preferences.autoplay_enabled);
+    store.setVolume(preferences.volume);
+    if (usePlayerStore.getState().isMuted !== preferences.is_muted) {
+      store.toggleMute();
+    }
+
+    // Trigger initial server sync if a local queue/track exists upon signing in
+    const payload = toServerPlaybackSessionPayload({
+      currentTrack: store.currentTrack,
+      queue: store.queue,
+      queueIndex: store.queueIndex,
+      positionSec: usePlaybackProgressStore.getState().currentTimeSec,
+      shuffle: store.shuffle,
+      repeatMode: store.repeatMode,
+    });
+    if (payload.current_track_id !== null || payload.queue_track_ids.length > 0) {
+      const serialized = JSON.stringify(payload);
+      if (serialized !== lastSyncedServerJsonRef.current) {
+        if (serverSyncTimerRef.current !== null) {
+          clearTimeout(serverSyncTimerRef.current);
+        }
+        serverSyncTimerRef.current = setTimeout(() => {
+          serverSyncTimerRef.current = null;
+          if (useAuthStore.getState().status !== "authenticated") return;
+          lastSyncedServerJsonRef.current = serialized;
+          void fetch("/api/me/playback-session", {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: serialized,
+          }).catch(() => {});
+        }, SERVER_SYNC_DEBOUNCE_MS);
+      }
+    }
+  }, [authStatus, preferences]);
+
+  // Global playback keyboard shortcuts + Mini HUD feedback
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const target = event.target;
+      let isRangeInput = false;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === "TEXTAREA" || tag === "SELECT") return;
+        if (tag === "INPUT") {
+          const inputType = (target as HTMLInputElement).type;
+          if (inputType !== "range") return;
+          isRangeInput = true;
+        }
+        if (
+          target.isContentEditable ||
+          target.getAttribute("role") === "textbox"
+        ) {
+          return;
+        }
+      }
+
+      const store = usePlayerStore.getState();
+      const progress = usePlaybackProgressStore.getState();
+      const isVi = useLanguageStore.getState().language === "vi";
+      const code = event.code;
+
+      // Space: Play / Pause
+      if ((code === "Space" || event.key === " ") && !event.shiftKey) {
+        if (event.repeat || !store.currentTrack) return;
+        event.preventDefault();
+        const willPause =
+          store.status === "playing" ||
+          store.status === "loading" ||
+          store.status === "buffering";
+        store.togglePlayPause();
+        showHud(
+          willPause ? "pause" : "play",
+          willPause
+            ? isVi
+              ? "Tạm dừng"
+              : "Paused"
+            : isVi
+              ? "Đang phát"
+              : "Playing",
+        );
+        return;
+      }
+
+      // Arrow keys: ignore when focus is on a range slider
+      if (isRangeInput) return;
+
+      if (code === "ArrowRight" || code === "ArrowLeft") {
+        if (!store.currentTrack) return;
+        event.preventDefault();
+        const delta = (event.shiftKey ? 15 : 5) * (code === "ArrowRight" ? 1 : -1);
+        const duration =
+          progress.durationSec > 0
+            ? progress.durationSec
+            : store.currentTrack.durationSec ?? 0;
+        const nextPos = Math.max(
+          0,
+          duration > 0
+            ? Math.min(duration, progress.currentTimeSec + delta)
+            : progress.currentTimeSec + delta,
+        );
+        store.requestSeek(nextPos);
+        showHud(
+          delta > 0 ? "forward" : "rewind",
+          `${delta > 0 ? "+" : ""}${delta}s`,
+        );
+        return;
+      }
+
+      if (code === "ArrowUp" || code === "ArrowDown") {
+        if (event.shiftKey) return;
+        event.preventDefault();
+        const step = code === "ArrowUp" ? 0.05 : -0.05;
+        const base = store.isMuted ? 0 : store.volume;
+        const nextVol = Math.round(Math.min(1, Math.max(0, base + step)) * 100) / 100;
+        store.setVolume(nextVol);
+        showHud(
+          nextVol === 0 ? "mute" : "vol",
+          `${Math.round(nextVol * 100)}%`,
+        );
+        return;
+      }
+
+      if (event.repeat || event.shiftKey) return;
+
+      if (code === "KeyM") {
+        event.preventDefault();
+        const nextMuted = !store.isMuted;
+        store.toggleMute();
+        showHud(
+          nextMuted ? "mute" : "vol",
+          nextMuted
+            ? isVi
+              ? "Đã tắt tiếng"
+              : "Muted"
+            : `${Math.round(store.volume * 100)}%`,
+        );
+        return;
+      }
+
+      if (code === "KeyN") {
+        if (!store.currentTrack) return;
+        event.preventDefault();
+        store.nextTrack("manual");
+        showHud("next", isVi ? "Bài tiếp" : "Next track");
+        return;
+      }
+
+      if (code === "KeyP") {
+        if (!store.currentTrack) return;
+        event.preventDefault();
+        store.previousTrack(progress.currentTimeSec);
+        showHud("prev", isVi ? "Bài trước" : "Previous track");
+        return;
+      }
+
+      if (code === "KeyL") {
+        if (!store.currentTrack) return;
+        event.preventDefault();
+        const lib = useUserLibraryStore.getState();
+        const wasLiked = lib.likedTracks.some(
+          (item) => item.id === store.currentTrack!.id,
+        );
+        lib.toggleLike(store.currentTrack);
+        showHud(
+          "like",
+          wasLiked
+            ? isVi
+              ? "Đã bỏ thích"
+              : "Removed like"
+            : isVi
+              ? "Đã thích"
+              : "Liked",
+        );
+        return;
+      }
+
+      if (code === "KeyF") {
+        if (!store.currentTrack) return;
+        event.preventDefault();
+        const nextOpen = !store.expandedOpen;
+        store.setExpandedOpen(nextOpen);
+        showHud(
+          nextOpen ? "expand" : "collapse",
+          nextOpen
+            ? isVi
+              ? "Trình phát lớn"
+              : "Expanded"
+            : isVi
+              ? "Thu gọn"
+              : "Collapsed",
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showHud]);
+
+  const HudIcon =
+    hud?.icon === "pause"
+      ? Pause
+      : hud?.icon === "play"
+        ? Play
+        : hud?.icon === "rewind"
+          ? Rewind
+          : hud?.icon === "forward"
+            ? FastForward
+            : hud?.icon === "mute"
+              ? VolumeX
+              : hud?.icon === "vol"
+                ? Volume2
+                : hud?.icon === "next"
+                  ? SkipForward
+                  : hud?.icon === "prev"
+                    ? SkipBack
+                    : hud?.icon === "like"
+                      ? Heart
+                      : hud?.icon === "expand"
+                        ? Maximize2
+                        : Minimize2;
+
+  return (
+    <>
+      <YouTubeEmbedDeck />
+      {hud ? (
+        <div
+          key={hud.id}
+          role="status"
+          aria-live="polite"
+          data-testid="player-shortcut-hud"
+          className="animate-toast-enter pointer-events-none fixed bottom-[132px] left-1/2 z-[60] inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/92 px-3.5 py-1.5 text-[12.5px] font-semibold text-[var(--text-primary)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.4)] backdrop-blur-2xl md:bottom-[92px]"
+        >
+          <HudIcon size={14} strokeWidth={2.2} className="text-[var(--accent)]" />
+          <span>{hud.label}</span>
+        </div>
+      ) : null}
+    </>
+  );
+}
