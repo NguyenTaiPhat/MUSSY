@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Captions,
   CheckCircle2,
   Download,
   Globe,
@@ -49,15 +48,6 @@ export function DesktopSettingsPage() {
   const widgetAlwaysOnTop = useDesktopStore((s) => s.widgetAlwaysOnTop);
   const setWidgetAlwaysOnTop = useDesktopStore((s) => s.setWidgetAlwaysOnTop);
   const toggleWidget = useDesktopStore((s) => s.toggleWidget);
-  const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
-  const miniLyricsAlwaysOnTop = useDesktopStore((s) => s.miniLyricsAlwaysOnTop);
-  const miniLyricsClickThrough = useDesktopStore(
-    (s) => s.miniLyricsClickThrough,
-  );
-  const miniLyricsFontSize = useDesktopStore((s) => s.miniLyricsFontSize);
-  const miniLyricsOpacity = useDesktopStore((s) => s.miniLyricsOpacity);
-  const setMiniLyricsSettings = useDesktopStore((s) => s.setMiniLyricsSettings);
-  const toggleMiniLyrics = useDesktopStore((s) => s.toggleMiniLyrics);
   const hotkeys = useDesktopStore((s) => s.hotkeys);
   const setHotkeys = useDesktopStore((s) => s.setHotkeys);
 
@@ -89,8 +79,8 @@ export function DesktopSettingsPage() {
         </h1>
         <p className="text-[13px] text-[var(--text-secondary)]">
           {isVi
-            ? "Quản lý đồng bộ YouTube Music, Widget màn hình, Mini Lyrics nổi, phím tắt toàn cục và cập nhật tự động."
-            : "Manage YouTube Music sync, Desktop Widget, Floating Mini Lyrics, global hotkeys, and auto-updates."}
+            ? "Quản lý đồng bộ YouTube Music, Desktop Widget, phím tắt toàn cục và cập nhật tự động."
+            : "Manage YouTube Music sync, Desktop Widget, global hotkeys, and auto-updates."}
         </p>
       </div>
 
@@ -362,134 +352,46 @@ export function DesktopSettingsPage() {
         </div>
       </section>
 
-      {/* 3. Desktop Widget & Mini Lyrics */}
+      {/* 3. Desktop Widget */}
       <section className="space-y-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5">
-        <div className="flex items-center gap-2.5">
-          <PictureInPicture2 size={18} className="text-[var(--accent)]" />
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-            {isVi
-              ? "Desktop Widget & Mini Lyrics nổi"
-              : "Desktop Widget & Floating Mini Lyrics"}
-          </h2>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-3 rounded-[12px] border border-[var(--border-hairline)] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <PictureInPicture2 size={18} className="text-[var(--accent)]" />
+            <div>
+              <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
                 Desktop Widget
-              </span>
-              <Button
-                variant={widgetOpen ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => void toggleWidget()}
-              >
-                {widgetOpen
-                  ? isVi
-                    ? "Đang bật"
-                    : "Visible"
-                  : isVi
-                    ? "Mở Widget"
-                    : "Show Widget"}
-              </Button>
-            </div>
-            <label className="flex cursor-pointer items-center justify-between text-[12px] text-[var(--text-secondary)]">
-              <span>{isVi ? "Luôn nổi trên cửa sổ khác" : "Always on top"}</span>
-              <input
-                type="checkbox"
-                checked={widgetAlwaysOnTop}
-                onChange={(e) => setWidgetAlwaysOnTop(e.target.checked)}
-                className="h-4 w-4 accent-[var(--accent)]"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-3 rounded-[12px] border border-[var(--border-hairline)] p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-primary)]">
-                <Captions size={14} className="text-[var(--accent)]" />
-                Mini Lyrics
-              </span>
-              <Button
-                variant={miniLyricsOpen ? "primary" : "secondary"}
-                size="sm"
-                onClick={() => void toggleMiniLyrics()}
-              >
-                {miniLyricsOpen
-                  ? isVi
-                    ? "Đang bật"
-                    : "Visible"
-                  : isVi
-                    ? "Mở Lyrics nổi"
-                    : "Show Lyrics"}
-              </Button>
-            </div>
-            <label className="flex cursor-pointer items-center justify-between text-[12px] text-[var(--text-secondary)]">
-              <span>{isVi ? "Luôn nổi (Always on top)" : "Always on top"}</span>
-              <input
-                type="checkbox"
-                checked={miniLyricsAlwaysOnTop}
-                onChange={(e) =>
-                  setMiniLyricsSettings({
-                    miniLyricsAlwaysOnTop: e.target.checked,
-                  })
-                }
-                className="h-4 w-4 accent-[var(--accent)]"
-              />
-            </label>
-            <label className="flex cursor-pointer items-center justify-between text-[12px] text-[var(--text-secondary)]">
-              <span>
-                {isVi ? "Xuyên chuột (Click-through)" : "Click-through lock"}
-              </span>
-              <input
-                type="checkbox"
-                checked={miniLyricsClickThrough}
-                onChange={(e) =>
-                  setMiniLyricsSettings({
-                    miniLyricsClickThrough: e.target.checked,
-                  })
-                }
-                className="h-4 w-4 accent-[var(--accent)]"
-              />
-            </label>
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
-                <span>{isVi ? "Cỡ chữ" : "Font size"}</span>
-                <span>{miniLyricsFontSize}px</span>
-              </div>
-              <input
-                type="range"
-                min={14}
-                max={32}
-                value={miniLyricsFontSize}
-                onChange={(e) =>
-                  setMiniLyricsSettings({
-                    miniLyricsFontSize: Number(e.target.value),
-                  })
-                }
-                className="w-full accent-[var(--accent)]"
-              />
-            </div>
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] text-[var(--text-muted)]">
-                <span>{isVi ? "Độ mờ nền" : "Opacity"}</span>
-                <span>{Math.round(miniLyricsOpacity * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={30}
-                max={100}
-                value={Math.round(miniLyricsOpacity * 100)}
-                onChange={(e) =>
-                  setMiniLyricsSettings({
-                    miniLyricsOpacity: Number(e.target.value) / 100,
-                  })
-                }
-                className="w-full accent-[var(--accent)]"
-              />
+              </h2>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                {isVi
+                  ? "Trình phát thu gọn nổi trên màn hình kèm lời bài hát và 3 kiểu giao diện."
+                  : "Floating mini-player with live lyrics and 3 switchable layouts."}
+              </p>
             </div>
           </div>
+          <Button
+            variant={widgetOpen ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => void toggleWidget()}
+          >
+            {widgetOpen
+              ? isVi
+                ? "Đang bật"
+                : "Visible"
+              : isVi
+                ? "Mở Widget"
+                : "Show Widget"}
+          </Button>
         </div>
+
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 text-[13px] text-[var(--text-primary)]">
+          <span>{isVi ? "Luôn nổi trên cửa sổ khác" : "Always on top"}</span>
+          <input
+            type="checkbox"
+            checked={widgetAlwaysOnTop}
+            onChange={(e) => setWidgetAlwaysOnTop(e.target.checked)}
+            className="h-4 w-4 accent-[var(--accent)]"
+          />
+        </label>
       </section>
 
       {/* 4. Global Hotkeys */}
@@ -527,10 +429,6 @@ export function DesktopSettingsPage() {
               ["nextTrack", isVi ? "Bài tiếp theo" : "Next track"],
               ["prevTrack", isVi ? "Bài trước đó" : "Previous track"],
               ["toggleWidget", isVi ? "Bật / Tắt Widget" : "Toggle Widget"],
-              [
-                "toggleMiniLyrics",
-                isVi ? "Bật / Tắt Mini Lyrics" : "Toggle Mini Lyrics",
-              ],
             ] as const
           ).map(([key, label]) => (
             <label
@@ -569,7 +467,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.6" : "Current version: v1.0.6"}
+              {isVi ? "Phiên bản hiện tại: v1.0.7" : "Current version: v1.0.7"}
             </p>
           </div>
 

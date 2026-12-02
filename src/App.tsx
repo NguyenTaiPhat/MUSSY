@@ -4,6 +4,7 @@ import { ArtistView } from "@/components/catalog/ArtistView";
 import { ImportLinkView } from "@/components/catalog/ImportLinkView";
 import { LibraryView } from "@/components/catalog/LibraryView";
 import { SearchExperience } from "@/components/catalog/SearchExperience";
+import { AppLaunchSplash } from "@/components/desktop/AppLaunchSplash";
 import { DesktopSyncBridge } from "@/components/desktop/DesktopSyncBridge";
 import { TitleBar } from "@/components/desktop/TitleBar";
 import { UpdateBanner } from "@/components/desktop/UpdateBanner";
@@ -41,6 +42,7 @@ function MainDesktopApp() {
   return (
     <ToastProvider>
       <ScrollToTop />
+      <AppLaunchSplash />
       <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-[var(--bg-canvas)]">
         <AmbientTrackBackdrop />
         <div className="relative z-10 flex min-h-dvh w-full flex-col">

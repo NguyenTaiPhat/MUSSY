@@ -9,6 +9,7 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Shuffle,
   SkipBack,
   SkipForward,
   X,
@@ -59,6 +60,7 @@ export function WidgetPage() {
       activeLyricLine: null,
       nextLyricLine: null,
       repeatMode: "off",
+      shuffle: false,
       theme: savedTheme,
     };
   });
@@ -99,6 +101,7 @@ export function WidgetPage() {
     state.status === "buffering";
   const repeatMode = state.repeatMode ?? "off";
   const isRepeatActive = repeatMode !== "off";
+  const isShuffleActive = Boolean(state.shuffle);
 
   const progressPct =
     state.durationSec > 0
@@ -518,6 +521,26 @@ export function WidgetPage() {
             >
               <SkipForward className="h-[54%] w-[54%]" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => void emitRemoteCommand({ action: "toggle_shuffle" })}
+              style={{
+                width: "clamp(24px, min(11vh, 10vw), 40px)",
+                height: "clamp(24px, min(11vh, 10vw), 40px)",
+              }}
+              className={cn(
+                "flex cursor-pointer items-center justify-center rounded-full transition-colors",
+                isShuffleActive
+                  ? "bg-[#ff6b3d]/18 text-[#ff6b3d]"
+                  : isLight
+                    ? "text-black/60 hover:bg-black/8 hover:text-black"
+                    : "text-white/70 hover:bg-white/12 hover:text-white",
+              )}
+              title={isShuffleActive ? "Tắt phát ngẫu nhiên" : "Phát ngẫu nhiên"}
+            >
+              <Shuffle className="h-[50%] w-[50%]" />
+            </button>
           </div>
 
           {/* Dedicated Synced Lyric Strip at bottom */}
@@ -747,7 +770,25 @@ export function WidgetPage() {
               </button>
             </div>
 
-            <div className="w-[clamp(28px,11vmin,42px)]" />
+            <button
+              type="button"
+              onClick={() => void emitRemoteCommand({ action: "toggle_shuffle" })}
+              style={{
+                width: "clamp(28px, 11vmin, 42px)",
+                height: "clamp(28px, 11vmin, 42px)",
+              }}
+              className={cn(
+                "flex cursor-pointer items-center justify-center rounded-full transition-colors",
+                isShuffleActive
+                  ? "bg-[#ff6b3d]/18 text-[#ff6b3d]"
+                  : isLight
+                    ? "text-black/55 hover:bg-black/8 hover:text-black"
+                    : "text-white/70 hover:bg-white/12 hover:text-white",
+              )}
+              title={isShuffleActive ? "Tắt phát ngẫu nhiên" : "Phát ngẫu nhiên"}
+            >
+              <Shuffle className="h-[50%] w-[50%]" />
+            </button>
           </div>
 
           {/* Dedicated Synced Lyrics Strip right below controls */}

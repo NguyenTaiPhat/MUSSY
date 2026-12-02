@@ -21,6 +21,7 @@ export function DesktopSyncBridge() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const status = usePlayerStore((s) => s.status);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
+  const shuffle = usePlayerStore((s) => s.shuffle);
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
   const durationSec = usePlaybackProgressStore((s) => s.durationSec);
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
@@ -79,6 +80,7 @@ export function DesktopSyncBridge() {
       activeLyricLine: lyricPreview.current,
       nextLyricLine: lyricPreview.next,
       repeatMode,
+      shuffle,
       theme,
       miniLyricsFontSize,
       miniLyricsOpacity,
@@ -93,6 +95,7 @@ export function DesktopSyncBridge() {
     lyricPreview.current,
     lyricPreview.next,
     repeatMode,
+    shuffle,
     theme,
     miniLyricsFontSize,
     miniLyricsOpacity,
@@ -140,6 +143,9 @@ export function DesktopSyncBridge() {
         case "cycle_repeat":
           store.cycleRepeatMode();
           break;
+        case "toggle_shuffle":
+          store.toggleShuffle();
+          break;
         case "volume_up":
           store.setVolume(Math.min(1, store.volume + 0.05));
           break;
@@ -182,6 +188,7 @@ export function DesktopSyncBridge() {
         activeLyricLine: lyricPreview.current,
         nextLyricLine: lyricPreview.next,
         repeatMode: store.repeatMode,
+        shuffle: store.shuffle,
         theme: useUIStore.getState().theme,
         miniLyricsFontSize: useDesktopStore.getState().miniLyricsFontSize,
         miniLyricsOpacity: useDesktopStore.getState().miniLyricsOpacity,

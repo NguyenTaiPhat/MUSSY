@@ -227,7 +227,6 @@ fn register_desktop_hotkeys(app: AppHandle, bindings: HotkeyBindings) -> Result<
     register_shortcut_action(&app, &bindings.next_track, "next");
     register_shortcut_action(&app, &bindings.prev_track, "prev");
     register_shortcut_action(&app, &bindings.toggle_widget, "toggle_widget");
-    register_shortcut_action(&app, &bindings.toggle_mini_lyrics, "toggle_mini_lyrics");
 
     Ok(())
 }
@@ -240,13 +239,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let sep1 = PredefinedMenuItem::separator(app)?;
     let widget_item =
         MenuItem::with_id(app, "widget", "Bật / Tắt Desktop Widget", true, None::<&str>)?;
-    let lyrics_item = MenuItem::with_id(
-        app,
-        "mini_lyrics",
-        "Bật / Tắt Mini Lyrics nổi",
-        true,
-        None::<&str>,
-    )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", "Thoát Mussy", true, None::<&str>)?;
 
@@ -259,7 +251,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &prev_item,
             &sep1,
             &widget_item,
-            &lyrics_item,
             &sep2,
             &quit_item,
         ],

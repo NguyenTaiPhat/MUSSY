@@ -1,5 +1,4 @@
 import {
-  Captions,
   Maximize2,
   Minus,
   PictureInPicture2,
@@ -23,12 +22,10 @@ import { useYtMusicStore } from "@/stores/ytmusic-store";
 export function TitleBar() {
   const { language } = useTranslation();
   const widgetOpen = useDesktopStore((s) => s.widgetOpen);
-  const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
   const updateAvailable = useDesktopStore(
     (s) => s.updateStatus === "available",
   );
   const toggleWidget = useDesktopStore((s) => s.toggleWidget);
-  const toggleMiniLyrics = useDesktopStore((s) => s.toggleMiniLyrics);
 
   const ytmStatus = useYtMusicStore((s) => s.status);
   const ytmAccount = useYtMusicStore((s) => s.account);
@@ -120,25 +117,6 @@ export function TitleBar() {
           )}
         >
           <PictureInPicture2 size={13} />
-        </button>
-
-        {/* Toggle Floating Mini Lyrics */}
-        <button
-          type="button"
-          onClick={() => void toggleMiniLyrics()}
-          title={
-            language === "vi"
-              ? "Bật/Tắt Mini Lyrics nổi (Ctrl+Alt+L)"
-              : "Toggle Floating Mini Lyrics (Ctrl+Alt+L)"
-          }
-          className={cn(
-            "inline-flex h-6 w-7 items-center justify-center rounded-md transition-colors",
-            miniLyricsOpen
-              ? "bg-[var(--accent)]/20 text-[var(--accent)]"
-              : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
-          )}
-        >
-          <Captions size={13} />
         </button>
 
         <Link
