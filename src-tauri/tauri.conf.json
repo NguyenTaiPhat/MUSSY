@@ -42,7 +42,9 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "Vietnamese"]
+        "languages": ["English", "Vietnamese"],
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp"
       }
     }
   },

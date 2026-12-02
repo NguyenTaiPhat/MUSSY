@@ -229,10 +229,16 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
       }
     } catch (err) {
       if (!silent) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isNotPublishedYet =
+          msg.includes("404") ||
+          msg.toLowerCase().includes("valid release json") ||
+          msg.toLowerCase().includes("could not fetch");
         set({
-          updateStatus: "error",
-          updateError:
-            err instanceof Error ? err.message : "Failed to check updates",
+          updateStatus: isNotPublishedYet ? "up_to_date" : "error",
+          updateError: isNotPublishedYet
+            ? null
+            : msg || "Không thể kiểm tra bản cập nhật.",
         });
       } else {
         set({ updateStatus: "idle" });
