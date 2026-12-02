@@ -398,6 +398,7 @@ pub fn run() {
             ytmusic::ytm_get_liked_songs,
             ytmusic::ytm_get_playlists,
             ytmusic::ytm_get_playlist_tracks,
+            ytmusic::ytm_get_album_tracks,
             ytmusic::ytm_get_history,
             ytmusic::ytm_set_like,
             ytmusic::ytm_get_artist,

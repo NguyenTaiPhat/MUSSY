@@ -600,15 +600,29 @@ async function handleArtistDetail(
 }
 
 async function handleArtistRelease(url: URL): Promise<Response> {
-  const title = (url.searchParams.get("title") ?? "").trim();
-  const artist = (url.searchParams.get("artist") ?? "").trim();
-  const query = `${title} ${artist}`.trim();
-  if (!query) return jsonResponse({ data: { tracks: [] } });
+  const browseId = (url.searchParams.get("browseId") ?? "").trim() || null;
+  const playlistId = (url.searchParams.get("playlistId") ?? "").trim() || null;
+  const albumTitle =
+    (
+      url.searchParams.get("albumTitle") ??
+      url.searchParams.get("title") ??
+      ""
+    ).trim() || null;
+  const artistName =
+    (
+      url.searchParams.get("artistName") ??
+      url.searchParams.get("artist") ??
+      ""
+    ).trim() || null;
+  const coverUrl = (url.searchParams.get("coverUrl") ?? "").trim() || null;
 
   if (isTauriRuntime()) {
-    const items = await safeInvoke<YtmTrackItem[]>("ytm_search", {
-      query,
-      limit: 15,
+    const items = await safeInvoke<YtmTrackItem[]>("ytm_get_album_tracks", {
+      browseId,
+      playlistId,
+      albumTitle,
+      artistName,
+      coverUrl,
     });
     if (items && items.length > 0) {
       return jsonResponse({

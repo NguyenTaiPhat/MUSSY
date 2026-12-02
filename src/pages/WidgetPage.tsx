@@ -355,9 +355,9 @@ export function WidgetPage() {
           </div>
         </div>
       ) : style === "vinyl" ? (
-        /* === STYLE 2: VINYL / ROTATING DISC (FLUID SCALING) === */
-        <div className="relative z-10 flex h-full flex-col justify-between gap-[clamp(8px,2.5vmin,18px)]">
-          <div className="flex items-center justify-between">
+        /* === STYLE 2: VINYL / ROTATING DISC (HEIGHT-SAFE FLUID SCALING) === */
+        <div className="relative z-10 flex h-full min-h-0 flex-col justify-between gap-[clamp(4px,1.8vh,16px)]">
+          <div className="flex shrink-0 items-center justify-between">
             <span
               data-tauri-drag-region
               className={cn(
@@ -370,23 +370,23 @@ export function WidgetPage() {
             {actionControls}
           </div>
 
-          {/* Rotating Vinyl Disc — fluidly scales with window size */}
+          {/* Rotating Vinyl Disc — fluidly scales to BOTH height and width so buttons never clip */}
           <button
             type="button"
             onClick={handleOpenApp}
             title="Nhấn để mở ứng dụng Mussy"
-            className="mx-auto flex w-full cursor-pointer flex-col items-center gap-[clamp(8px,2.6vmin,16px)] transition-transform hover:scale-[1.02]"
+            className="mx-auto flex min-h-0 w-full flex-1 cursor-pointer flex-col items-center justify-center gap-[clamp(4px,1.8vh,14px)] transition-transform hover:scale-[1.02]"
           >
             <div
               className={cn(
-                "relative overflow-hidden rounded-full border-4 shadow-lg",
+                "relative shrink-0 overflow-hidden rounded-full border-4 shadow-lg",
                 isLight
                   ? "border-black/12 bg-black/5"
                   : "border-white/18 bg-white/5",
               )}
               style={{
-                width: "clamp(96px, 44vmin, 230px)",
-                height: "clamp(96px, 44vmin, 230px)",
+                width: "clamp(54px, min(36vh, 44vw), 220px)",
+                height: "clamp(54px, min(36vh, 44vw), 220px)",
                 animation: "spin 18s linear infinite",
                 animationPlayState: isPlaying ? "running" : "paused",
               }}
@@ -413,15 +413,15 @@ export function WidgetPage() {
               />
             </div>
 
-            <div className="w-full max-w-[92%] text-center">
+            <div className="w-full max-w-[92%] shrink-0 text-center">
               <p
-                style={{ fontSize: "clamp(13px, 4.4vmin, 21px)" }}
+                style={{ fontSize: "clamp(11.5px, min(4.2vh, 4.4vw), 20px)" }}
                 className="truncate font-semibold leading-tight"
               >
                 {state.track?.title ?? "Mussy"}
               </p>
               <p
-                style={{ fontSize: "clamp(11px, 3.4vmin, 15px)" }}
+                style={{ fontSize: "clamp(10px, min(3.2vh, 3.4vw), 14.5px)" }}
                 className={cn(
                   "mt-0.5 truncate",
                   isLight ? "text-black/60" : "text-white/70",
@@ -433,13 +433,13 @@ export function WidgetPage() {
           </button>
 
           {/* Fluid Playback Controls (Repeat / Prev / Play / Next) */}
-          <div className="flex items-center justify-center gap-[clamp(10px,4vmin,24px)]">
+          <div className="flex shrink-0 items-center justify-center gap-[clamp(8px,3.5vw,24px)]">
             <button
               type="button"
               onClick={() => void emitRemoteCommand({ action: "cycle_repeat" })}
               style={{
-                width: "clamp(28px, 10vmin, 42px)",
-                height: "clamp(28px, 10vmin, 42px)",
+                width: "clamp(24px, min(11vh, 10vw), 40px)",
+                height: "clamp(24px, min(11vh, 10vw), 40px)",
               }}
               className={cn(
                 "flex cursor-pointer items-center justify-center rounded-full transition-colors",
@@ -462,8 +462,8 @@ export function WidgetPage() {
               type="button"
               onClick={() => void emitRemoteCommand({ action: "prev" })}
               style={{
-                width: "clamp(28px, 10vmin, 42px)",
-                height: "clamp(28px, 10vmin, 42px)",
+                width: "clamp(24px, min(11vh, 10vw), 40px)",
+                height: "clamp(24px, min(11vh, 10vw), 40px)",
               }}
               className={cn(
                 "flex cursor-pointer items-center justify-center rounded-full transition-colors",
@@ -480,8 +480,8 @@ export function WidgetPage() {
               type="button"
               onClick={() => void emitRemoteCommand({ action: "toggle_play" })}
               style={{
-                width: "clamp(36px, 13vmin, 56px)",
-                height: "clamp(36px, 13vmin, 56px)",
+                width: "clamp(30px, min(14vh, 13vw), 52px)",
+                height: "clamp(30px, min(14vh, 13vw), 52px)",
               }}
               className={cn(
                 "flex cursor-pointer items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 active:scale-95",
@@ -505,8 +505,8 @@ export function WidgetPage() {
               type="button"
               onClick={() => void emitRemoteCommand({ action: "next" })}
               style={{
-                width: "clamp(28px, 10vmin, 42px)",
-                height: "clamp(28px, 10vmin, 42px)",
+                width: "clamp(24px, min(11vh, 10vw), 40px)",
+                height: "clamp(24px, min(11vh, 10vw), 40px)",
               }}
               className={cn(
                 "flex cursor-pointer items-center justify-center rounded-full transition-colors",
@@ -524,12 +524,12 @@ export function WidgetPage() {
           {state.activeLyricLine ? (
             <div
               className={cn(
-                "rounded-[10px] px-3 py-[clamp(6px,2vmin,10px)] text-center",
+                "shrink-0 rounded-[10px] px-3 py-[clamp(4px,1.5vh,9px)] text-center",
                 isLight ? "bg-black/[0.04]" : "bg-white/[0.06]",
               )}
             >
               <p
-                style={{ fontSize: "clamp(11px, 3.4vmin, 16px)" }}
+                style={{ fontSize: "clamp(10.5px, min(3.2vh, 3.4vw), 15px)" }}
                 className={cn(
                   "truncate font-semibold",
                   isLight ? "text-[#d94d21]" : "text-[#ff8b66]",

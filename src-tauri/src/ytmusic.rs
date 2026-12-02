@@ -748,6 +748,123 @@ pub async fn ytm_get_playlists(app: AppHandle) -> Result<Vec<YtmPlaylistSummary>
 }
 
 #[tauri::command]
+pub async fn ytm_get_album_tracks(
+    app: AppHandle,
+    browse_id: Option<String>,
+    playlist_id: Option<String>,
+    album_title: Option<String>,
+    artist_name: Option<String>,
+    cover_url: Option<String>,
+) -> Result<Vec<YtmTrackItem>, String> {
+    let target_browse = browse_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .or_else(|| {
+            playlist_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|p| {
+                    if p.starts_with("VL") {
+                        p.to_string()
+                    } else {
+                        format!("VL{p}")
+                    }
+                })
+        });
+
+    let mut tracks = Vec::new();
+
+    if let Some(bid) = target_browse {
+        if let Ok(data) = innertube_post(&app, "browse", json!({ "browseId": bid }), true).await {
+            let header_cover = find_key_recursive(&data, "musicResponsiveHeaderRenderer")
+                .or_else(|| find_key_recursive(&data, "musicDetailHeaderRenderer"))
+                .and_then(|h| {
+                    h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+                        .and_then(|a| a.as_array())
+                        .and_then(|a| a.last())
+                        .and_then(|t| t.get("url"))
+                        .and_then(|u| u.as_str())
+                        .map(|s| s.to_string())
+                })
+                .or_else(|| cover_url.clone());
+
+            collect_tracks_recursive(&data, &mut tracks, 60);
+
+            for t in &mut tracks {
+                if t.cover_url.is_none() {
+                    t.cover_url = header_cover.clone();
+                }
+                if (t.artist_name.is_empty() || t.artist_name == "YouTube Music")
+                    && artist_name.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
+                {
+                    t.artist_name = artist_name.clone().unwrap();
+                }
+                if t.album_title.is_none() {
+                    t.album_title = album_title.clone();
+                }
+            }
+        }
+    }
+
+    // Fallback: search album title + artist if browse returned empty
+    if tracks.is_empty() {
+        let q = format!(
+            "{} {}",
+            album_title.as_deref().unwrap_or(""),
+            artist_name.as_deref().unwrap_or("")
+        )
+        .trim()
+        .to_string();
+        if !q.is_empty() {
+            if let Ok(data) = innertube_post(
+                &app,
+                "search",
+                json!({
+                    "query": q,
+                    "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAT"
+                }),
+                true,
+            )
+            .await
+            {
+                let mut raw = Vec::new();
+                collect_tracks_recursive(&data, &mut raw, 15);
+                let artist_norm = artist_name
+                    .as_deref()
+                    .map(normalize_match_key)
+                    .unwrap_or_default();
+                let title_norm = album_title
+                    .as_deref()
+                    .map(normalize_match_key)
+                    .unwrap_or_default();
+                for item in raw {
+                    let a_norm = normalize_match_key(&item.artist_name);
+                    let t_norm = normalize_match_key(&item.title);
+                    let alb_norm = item
+                        .album_title
+                        .as_deref()
+                        .map(normalize_match_key)
+                        .unwrap_or_default();
+                    let matches_artist =
+                        artist_norm.is_empty() || a_norm.contains(&artist_norm);
+                    let matches_release = title_norm.is_empty()
+                        || t_norm.contains(&title_norm)
+                        || alb_norm.contains(&title_norm);
+                    if matches_artist && matches_release {
+                        tracks.push(item);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(tracks)
+}
+
+#[tauri::command]
 pub async fn ytm_get_playlist_tracks(
     app: AppHandle,
     playlist_id: String,

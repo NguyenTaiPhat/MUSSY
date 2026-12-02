@@ -37,6 +37,7 @@ import { formatCollabText } from "@/lib/utils/artist-credits";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
+import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
 
@@ -158,9 +159,10 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
               const ENDED = YT.PlayerState?.ENDED ?? 0;
               if (e.data === PLAYING) {
                 if (revealTimer !== null) window.clearTimeout(revealTimer);
+                // Wait 4.8s after PLAYING so YouTube's centered || HUD completely fades out
                 revealTimer = window.setTimeout(() => {
                   if (active) setVisible(true);
-                }, 2200);
+                }, 4800);
               } else if (e.data === ENDED) {
                 setVisible(false);
                 try {
@@ -203,7 +205,7 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
         aspectRatio: "16 / 9",
       }}
       className={cn(
-        "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-[1.38] overflow-hidden transition-opacity duration-700 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0",
+        "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-[1.38] overflow-hidden transition-opacity duration-1000 ease-out [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0",
         visible ? "opacity-100" : "opacity-0",
       )}
     />
@@ -1169,7 +1171,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
               <button
                 key={video.id}
                 type="button"
-                onClick={() => playTrack(video, videos, idx)}
+                onClick={() => {
+                  playTrack(video, videos, idx);
+                  useUIStore.getState().setFloatingVideoHidden(false);
+                }}
                 className="mussy-focus-ring group flex w-[240px] shrink-0 flex-col gap-2 text-left sm:w-[270px]"
               >
                 <div className="relative aspect-video w-full overflow-hidden rounded-[14px] bg-[var(--bg-raised)] shadow-md">

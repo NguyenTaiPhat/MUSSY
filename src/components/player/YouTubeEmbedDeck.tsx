@@ -1116,13 +1116,14 @@ export function YouTubeEmbedDeck() {
   const stageStyle: React.CSSProperties | undefined = isOutsideHidden
     ? {
         position: "fixed",
-        top: "-9999px",
-        left: "-9999px",
-        width: "200px",
-        height: "200px",
+        right: "16px",
+        bottom: "96px",
+        width: "320px",
+        height: "234px",
         opacity: 0,
+        transform: "translateY(18px) scale(0.9)",
         pointerEvents: "none",
-        zIndex: 0,
+        zIndex: -1,
       }
     : expandedOpen && expandedVideoSlotRect
       ? {
@@ -1157,16 +1158,16 @@ export function YouTubeEmbedDeck() {
         aria-label="Official YouTube player stage"
         style={stageStyle}
         className={cn(
-          "group min-w-[260px] min-h-[200px] overflow-hidden bg-black transition-all duration-300 ease-[var(--ease-mussy)]",
+          "group min-w-[260px] min-h-[200px] overflow-hidden bg-black transition-[opacity,transform,width,height,top,left,border-radius] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
           isOutsideHidden
             ? "pointer-events-none opacity-0"
             : expandedOpen
               ? expandedVideoSlotRect
-                ? "pointer-events-auto z-[60]"
-                : "fixed top-20 left-1/2 z-[60] w-[calc(100vw-32px)] max-w-[420px] -translate-x-1/2 rounded-[20px] border border-white/10 shadow-2xl"
+                ? "pointer-events-auto z-[60] opacity-100 scale-100 translate-y-0"
+                : "fixed top-20 left-1/2 z-[60] w-[calc(100vw-32px)] max-w-[420px] -translate-x-1/2 rounded-[20px] border border-white/10 shadow-2xl opacity-100 scale-100"
               : isDockedInRightPanel
-                ? "pointer-events-auto z-[25]"
-                : "fixed right-4 bottom-[128px] z-30 w-[calc(100vw-32px)] max-w-[340px] sm:w-[320px] rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-xl md:bottom-[96px]",
+                ? "pointer-events-auto z-[25] opacity-100 scale-100 translate-y-0"
+                : "fixed right-4 bottom-[128px] z-30 w-[calc(100vw-32px)] max-w-[360px] sm:w-[340px] rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl opacity-100 scale-100 translate-y-0 md:bottom-[96px]",
           isMinimized && "hidden",
         )}
       >
