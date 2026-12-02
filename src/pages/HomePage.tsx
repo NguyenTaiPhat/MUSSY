@@ -22,7 +22,7 @@ export function HomePage() {
               <h2 className="text-[18px] font-semibold tracking-tight text-[var(--text-primary)]">
                 {section.title}
               </h2>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(164px,1fr))] gap-3">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(144px,1fr))] gap-3">
                 {section.tracks.slice(0, 12).map((track, idx) => (
                   <TrackCard
                     key={track.id}

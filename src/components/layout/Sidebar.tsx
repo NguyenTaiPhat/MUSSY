@@ -59,7 +59,7 @@ export function Sidebar() {
       aria-label="Primary sidebar"
       className={cn(
         "hidden md:sticky md:top-9 md:flex md:h-[calc(100dvh-2.25rem)] md:flex-col md:overflow-y-auto shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-rail)] backdrop-blur-xl p-4 md:pb-[100px] transition-[width] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)]",
-        collapsed ? "w-[72px]" : "w-[240px]",
+        collapsed ? "w-[72px]" : "w-[196px] lg:w-[228px] xl:w-[240px]",
       )}
     >
       <div

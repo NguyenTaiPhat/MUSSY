@@ -378,7 +378,7 @@ export function HomeView({
               {language === "vi" ? t.vietnameseArtists : t.globalArtists}
             </h2>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(164px,1fr))] gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(144px,1fr))] gap-3">
             {featuredArtists.map((artist, idx) => (
               <Link
                 key={artist.name}

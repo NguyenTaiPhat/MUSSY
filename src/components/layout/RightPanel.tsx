@@ -430,8 +430,8 @@ export function RightPanel() {
         }
       }}
       className={cn(
-        "fixed inset-x-0 top-16 bottom-[120px] z-20 flex flex-col overflow-hidden border-l border-[var(--border-hairline)] md:inset-x-auto md:right-0 md:bottom-[84px] md:w-[320px] lg:sticky lg:top-9 lg:right-auto lg:bottom-auto lg:z-auto lg:h-[calc(100dvh-2.25rem)] lg:shrink-0 lg:pb-[88px]",
-        open ? "animate-panel-enter" : "animate-panel-exit pointer-events-none lg:border-l-0",
+        "fixed inset-x-0 top-9 bottom-[120px] z-30 flex flex-col overflow-hidden border-l border-[var(--border-hairline)] backdrop-blur-2xl md:sticky md:inset-x-auto md:top-9 md:right-auto md:bottom-auto md:z-auto md:h-[calc(100dvh-2.25rem)] md:w-[268px] md:shrink-0 md:pb-[88px] lg:w-[300px] xl:w-[320px]",
+        open ? "animate-panel-enter" : "animate-panel-exit pointer-events-none md:border-l-0",
         immersiveTheme
           ? "bg-[var(--rp-bg)] p-0 text-[var(--rp-text)]"
           : "bg-[var(--bg-rail)] p-0",
@@ -439,7 +439,7 @@ export function RightPanel() {
     >
       <div
         className={cn(
-          "flex h-full w-full flex-col lg:w-[320px] lg:shrink-0",
+          "flex h-full w-full flex-col md:w-[268px] md:shrink-0 lg:w-[300px] xl:w-[320px]",
           !immersiveTheme && "p-4",
         )}
       >
