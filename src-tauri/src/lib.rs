@@ -94,7 +94,10 @@ fn toggle_floating_window(
         .shadow(false);
 
     if is_widget {
-        builder = builder.min_inner_size(240.0, 76.0);
+        builder = builder
+            .maximizable(false)
+            .min_inner_size(240.0, 76.0)
+            .max_inner_size(560.0, 420.0);
     }
 
     builder.build().map_err(|e| e.to_string())?;
@@ -120,6 +123,7 @@ async fn focus_main_window(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn resize_widget_window(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("widget") {
+        let _ = win.unmaximize();
         let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }));
     }
     Ok(())
