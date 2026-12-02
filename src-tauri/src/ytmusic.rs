@@ -792,34 +792,232 @@ pub async fn ytm_set_like(
     Ok(())
 }
 
-fn find_artist_browse_id(val: &Value) -> Option<String> {
+fn normalize_match_key(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+fn find_best_artist_in_search(val: &Value, query: &str) -> Option<YtmRelatedArtist> {
+    let mut candidates: Vec<YtmRelatedArtist> = Vec::new();
+    collect_artist_candidates_from_search(val, &mut candidates, 12);
+    if candidates.is_empty() {
+        return None;
+    }
+    let q_norm = normalize_match_key(query);
+    candidates.sort_by_key(|a| {
+        let n = normalize_match_key(&a.name);
+        if n == q_norm {
+            0
+        } else if n.starts_with(&q_norm) || q_norm.starts_with(&n) {
+            1
+        } else if n.contains(&q_norm) {
+            2
+        } else {
+            3
+        }
+    });
+    candidates.into_iter().next()
+}
+
+fn collect_artist_candidates_from_search(
+    val: &Value,
+    out: &mut Vec<YtmRelatedArtist>,
+    limit: usize,
+) {
+    if out.len() >= limit {
+        return;
+    }
     match val {
         Value::Object(map) => {
-            if let Some(bid) = val
-                .pointer("/navigationEndpoint/browseEndpoint/browseId")
-                .and_then(|v| v.as_str())
-            {
-                if bid.starts_with("UC") {
-                    return Some(bid.to_string());
+            // Top result card (musicCardShelfRenderer)
+            if let Some(card) = map.get("musicCardShelfRenderer") {
+                if let Some(bid) = card
+                    .pointer("/title/runs/0/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|v| v.as_str())
+                {
+                    if bid.starts_with("UC") {
+                        let name = card.get("title").map(runs_text).unwrap_or_default();
+                        if !name.is_empty() && !out.iter().any(|a| a.id == bid) {
+                            let subtitle =
+                                card.get("subtitle").map(runs_text).filter(|s| !s.is_empty());
+                            let avatar_url = best_thumbnail(card);
+                            out.push(YtmRelatedArtist {
+                                id: bid.to_string(),
+                                name,
+                                subtitle,
+                                avatar_url,
+                                browse_id: Some(bid.to_string()),
+                            });
+                        }
+                    }
                 }
             }
+
+            // Artist list row (musicResponsiveListItemRenderer with browseEndpoint UC...)
+            if let Some(row) = map.get("musicResponsiveListItemRenderer") {
+                if let Some(bid) = row
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|v| v.as_str())
+                {
+                    if bid.starts_with("UC") {
+                        let name = row
+                            .pointer("/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text")
+                            .map(runs_text)
+                            .unwrap_or_default();
+                        if !name.is_empty() && !out.iter().any(|a| a.id == bid) {
+                            let subtitle = row
+                                .pointer("/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text")
+                                .map(runs_text)
+                                .filter(|s| !s.is_empty());
+                            let avatar_url = best_thumbnail(row);
+                            out.push(YtmRelatedArtist {
+                                id: bid.to_string(),
+                                name,
+                                subtitle,
+                                avatar_url,
+                                browse_id: Some(bid.to_string()),
+                            });
+                        }
+                    }
+                }
+                // Also inspect artist runs inside song rows (for emerging artists without top card)
+                if let Some(runs) = row
+                    .pointer("/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text/runs")
+                    .and_then(|v| v.as_array())
+                {
+                    for run in runs {
+                        if let Some(bid) = run
+                            .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                            .and_then(|v| v.as_str())
+                        {
+                            if bid.starts_with("UC") {
+                                let name = run
+                                    .get("text")
+                                    .and_then(|t| t.as_str())
+                                    .unwrap_or("")
+                                    .trim()
+                                    .to_string();
+                                if !name.is_empty() && !out.iter().any(|a| a.id == bid) {
+                                    out.push(YtmRelatedArtist {
+                                        id: bid.to_string(),
+                                        name,
+                                        subtitle: Some("Nghệ sĩ".to_string()),
+                                        avatar_url: best_thumbnail(row),
+                                        browse_id: Some(bid.to_string()),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+
             for v in map.values() {
-                if let Some(found) = find_artist_browse_id(v) {
-                    return Some(found);
+                collect_artist_candidates_from_search(v, out, limit);
+                if out.len() >= limit {
+                    break;
                 }
             }
-            None
         }
         Value::Array(arr) => {
             for item in arr {
-                if let Some(found) = find_artist_browse_id(item) {
-                    return Some(found);
+                collect_artist_candidates_from_search(item, out, limit);
+                if out.len() >= limit {
+                    break;
                 }
             }
-            None
         }
-        _ => None,
+        _ => {}
     }
+}
+
+fn value_contains_browse_id(val: &Value, target_browse_id: &str) -> bool {
+    match val {
+        Value::Object(map) => {
+            if let Some(bid) = map.get("browseId").and_then(|v| v.as_str()) {
+                if bid == target_browse_id {
+                    return true;
+                }
+            }
+            map.values()
+                .any(|v| value_contains_browse_id(v, target_browse_id))
+        }
+        Value::Array(arr) => arr
+            .iter()
+            .any(|item| value_contains_browse_id(item, target_browse_id)),
+        _ => false,
+    }
+}
+
+fn collect_tracks_for_exact_artist(
+    val: &Value,
+    target_browse_id: &str,
+    out: &mut Vec<YtmTrackItem>,
+    limit: usize,
+) {
+    if out.len() >= limit {
+        return;
+    }
+    match val {
+        Value::Object(map) => {
+            if let Some(renderer) = map.get("musicResponsiveListItemRenderer") {
+                if value_contains_browse_id(renderer, target_browse_id) {
+                    if let Some(track) = parse_responsive_item(renderer) {
+                        if !out.iter().any(|t| t.video_id == track.video_id) {
+                            out.push(track);
+                        }
+                    }
+                }
+                return;
+            }
+            for v in map.values() {
+                collect_tracks_for_exact_artist(v, target_browse_id, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_tracks_for_exact_artist(item, target_browse_id, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+pub async fn ytm_search_artists(
+    app: AppHandle,
+    query: String,
+) -> Result<Vec<YtmRelatedArtist>, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let data = innertube_post(&app, "search", json!({ "query": trimmed }), true).await?;
+    let mut artists = Vec::new();
+    collect_artist_candidates_from_search(&data, &mut artists, 8);
+    let q_norm = normalize_match_key(trimmed);
+    artists.sort_by_key(|a| {
+        let n = normalize_match_key(&a.name);
+        if n == q_norm {
+            0
+        } else if n.starts_with(&q_norm) || q_norm.starts_with(&n) {
+            1
+        } else if n.contains(&q_norm) {
+            2
+        } else {
+            3
+        }
+    });
+    Ok(artists)
 }
 
 fn collect_artist_releases(
@@ -1045,17 +1243,15 @@ pub async fn ytm_get_artist(
     let browse_id = if trimmed.starts_with("UC") && trimmed.len() >= 18 {
         trimmed.to_string()
     } else {
-        let search_data = innertube_post(
+        // General search finds both major & indie/emerging YouTube Music artist channels reliably
+        let general_data = innertube_post(
             &app,
             "search",
-            json!({
-                "query": trimmed,
-                "params": "EgWKAQIgAWoMEAMQBBAJEAoQBRAT"
-            }),
+            json!({ "query": trimmed }),
             true,
         )
         .await?;
-        match find_artist_browse_id(&search_data) {
+        match find_best_artist_in_search(&general_data, trimmed).and_then(|a| a.browse_id) {
             Some(bid) => bid,
             None => return Ok(None),
         }
@@ -1141,24 +1337,31 @@ pub async fn ytm_get_artist(
         }
     }
 
-    if tracks.is_empty() {
-        collect_tracks_recursive(&data, &mut tracks, 25);
-    }
-
-    // Fallback: search real Music Videos (Videos filter) when artist browse has no Videos shelf
-    if videos.is_empty() {
-        if let Ok(mv_data) = innertube_post(
+    // Enrich with distributed official songs explicitly linked to this exact browse_id (never other artists!)
+    if tracks.len() < 10 {
+        if let Ok(song_search) = innertube_post(
             &app,
             "search",
             json!({
-                "query": format!("{name} official MV"),
-                "params": "EgWKAQIQAWoMEAMQBBAJEAoQBRAT"
+                "query": name,
+                "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAT"
             }),
             true,
         )
         .await
         {
-            collect_videos_from_shelf(&mv_data, &name, &mut videos, 10);
+            collect_tracks_for_exact_artist(&song_search, &browse_id, &mut tracks, 25);
+        }
+    }
+
+    // For indie/channel artists whose uploads live on the Video shelf rather than Songs shelf
+    if tracks.is_empty() && !videos.is_empty() {
+        tracks = videos.clone();
+    } else if !videos.is_empty() && tracks.len() < 5 {
+        for v in &videos {
+            if !tracks.iter().any(|t| t.video_id == v.video_id) {
+                tracks.push(v.clone());
+            }
         }
     }
 

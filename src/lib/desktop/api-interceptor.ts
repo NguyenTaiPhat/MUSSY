@@ -281,6 +281,26 @@ async function handleArtistSearch(
   const q = (url.searchParams.get("q") ?? "").trim();
   if (!q) return jsonResponse({ data: { artist: null, artists: [] } });
 
+  // 1. Primary: real YouTube Music artist search (returns exact UC... browseId & avatar!)
+  if (isTauriRuntime()) {
+    const ytmArtists = await safeInvoke<RustRelatedArtist[]>(
+      "ytm_search_artists",
+      { query: q },
+    );
+    if (ytmArtists && ytmArtists.length > 0) {
+      const mapped = ytmArtists.map((a) => ({
+        id: a.browseId ?? a.id,
+        name: a.name,
+        avatarUrl: a.avatarUrl,
+        bannerUrl: a.avatarUrl,
+        subtitle: a.subtitle ?? "Nghệ sĩ",
+        bio: null,
+        browseId: a.browseId ?? a.id,
+      }));
+      return jsonResponse({ data: { artist: mapped[0] ?? null, artists: mapped } });
+    }
+  }
+
   try {
     const [artistRes, albumRes] = await Promise.all([
       originalFetch(
@@ -527,7 +547,20 @@ async function handleArtistDetail(
       limit: 25,
     });
     if (items && items.length > 0) {
-      tracks = items.map(ytmItemToPlayerTrack);
+      const normKey = artistName
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+      const filtered = items.filter((item) => {
+        const aNorm = item.artistName
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]/g, "");
+        return normKey.length > 0 && aNorm.includes(normKey);
+      });
+      tracks = filtered.map(ytmItemToPlayerTrack);
       if (!avatarUrl) {
         avatarUrl = tracks[0]?.coverUrl ?? null;
       }

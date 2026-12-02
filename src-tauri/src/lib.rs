@@ -401,6 +401,7 @@ pub fn run() {
             ytmusic::ytm_get_history,
             ytmusic::ytm_set_like,
             ytmusic::ytm_get_artist,
+            ytmusic::ytm_search_artists,
             ytmusic::fetch_lyrics_remote,
             ytmusic::import_link_remote,
         ])
