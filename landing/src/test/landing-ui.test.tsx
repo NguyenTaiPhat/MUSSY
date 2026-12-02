@@ -4,7 +4,7 @@ import App from "@/App";
 import { CURATED_RELEASES } from "@/data/releases-fallback";
 import * as githubReleases from "@/lib/github-releases";
 
-describe("Mussy Landing Page UI & Interactions", () => {
+describe("Mussy Landing Page UI & Real Screenshot Showcase", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -18,34 +18,44 @@ describe("Mussy Landing Page UI & Interactions", () => {
     });
   });
 
+  it("renders real Mussy app screenshots with tab switcher and fullscreen lightbox", async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
+    });
+
+    const screenTabs = screen.getByRole("tablist", { name: /Mussy real app screenshots/i });
+    const playerTab = within(screenTabs).getByRole("tab", { name: "Trình phát & Lời" });
+    fireEvent.click(playerTab);
+    expect(playerTab).toHaveAttribute("aria-selected", "true");
+
+    const zoomBtn = screen.getByRole("button", { name: /^Phóng to$/i });
+    fireEvent.click(zoomBtn);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole("button", { name: /Đóng xem phóng to/i });
+    fireEvent.click(closeBtn);
+  });
+
   it("renders all 4 platforms with exact required statuses in Vietnamese", async () => {
     render(<App />);
     await waitFor(() => {
       expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
     });
 
-    const downloadSection = document.getElementById("download");
-    expect(downloadSection).not.toBeNull();
+    const downloadSection = document.getElementById("download") as HTMLElement;
+    expect(within(downloadSection).getByText("Windows 10 / 11")).toBeInTheDocument();
+    expect(within(downloadSection).getByText("Sẵn sàng")).toBeInTheDocument();
 
-    // Windows ready
-    expect(within(downloadSection!).getByText("Windows 10 / 11")).toBeInTheDocument();
-    expect(within(downloadSection!).getByText("Sẵn sàng")).toBeInTheDocument();
-
-    // macOS coming soon
-    const macCard = downloadSection!.querySelector('[data-platform="macos"]') as HTMLElement;
-    expect(macCard).not.toBeNull();
+    const macCard = downloadSection.querySelector('[data-platform="macos"]') as HTMLElement;
     expect(within(macCard).getByText("macOS")).toBeInTheDocument();
     expect(within(macCard).getByText("Đang ra mắt")).toBeInTheDocument();
 
-    // Android APK coming soon
-    const androidCard = downloadSection!.querySelector('[data-platform="android"]') as HTMLElement;
-    expect(androidCard).not.toBeNull();
+    const androidCard = downloadSection.querySelector('[data-platform="android"]') as HTMLElement;
     expect(within(androidCard).getByText("Android (APK)")).toBeInTheDocument();
     expect(within(androidCard).getByText("Đang ra mắt")).toBeInTheDocument();
 
-    // iOS not ready yet
-    const iosCard = downloadSection!.querySelector('[data-platform="ios"]') as HTMLElement;
-    expect(iosCard).not.toBeNull();
+    const iosCard = downloadSection.querySelector('[data-platform="ios"]') as HTMLElement;
     expect(within(iosCard).getByText("iOS")).toBeInTheDocument();
     expect(within(iosCard).getByText("Chưa sẵn sàng")).toBeInTheDocument();
   });
@@ -56,6 +66,9 @@ describe("Mussy Landing Page UI & Interactions", () => {
       .mockImplementation(() => {});
 
     render(<App />);
+    await waitFor(() => {
+      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
+    });
 
     const downloadSection = document.getElementById("download") as HTMLElement;
     const msiRadio = within(downloadSection).getByRole("radio", { name: /Gói \.msi/i });
@@ -71,35 +84,21 @@ describe("Mussy Landing Page UI & Interactions", () => {
       expect.stringContaining(".msi"),
       expect.stringContaining(".msi"),
     );
-
     expect(await screen.findByText(/Đã bắt đầu tải xuống/i)).toBeInTheDocument();
   });
 
-  it("switches between all 3 Desktop Widget modes and filters Changelog entries", async () => {
+  it("filters Changelog entries and toggles language (VI -> EN) and theme (dark -> light)", async () => {
     render(<App />);
     await waitFor(() => {
       expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
     });
-
-    const widgetTablist = screen.getByRole("tablist", { name: /Desktop widget styles/i });
-    const vinylTab = within(widgetTablist).getByRole("tab", { name: "Đĩa xoay" });
-    fireEvent.click(vinylTab);
-    expect(vinylTab).toHaveAttribute("aria-selected", "true");
 
     const changelogSection = document.getElementById("changelog") as HTMLElement;
     const fixTab = within(changelogSection).getByRole("tab", { name: "Sửa lỗi" });
     fireEvent.click(fixTab);
     expect(fixTab).toHaveAttribute("aria-selected", "true");
-    // v1.0.2 has no "fix" items so it should be filtered out, while v1.0.3 remains
-    expect(within(changelogSection).getByText("v1.0.3")).toBeInTheDocument();
+    expect(within(changelogSection).getByText("v1.0.4")).toBeInTheDocument();
     expect(within(changelogSection).queryByText("v1.0.2")).not.toBeInTheDocument();
-  });
-
-  it("toggles language (VI -> EN) and theme (dark -> light)", async () => {
-    render(<App />);
-    await waitFor(() => {
-      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
-    });
 
     const enBtn = screen.getByRole("button", { name: /^en$/i });
     fireEvent.click(enBtn);

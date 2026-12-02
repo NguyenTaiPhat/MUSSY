@@ -4,7 +4,7 @@ export const COPY = {
   vi: {
     nav: {
       overview: "Giới thiệu",
-      experience: "Trải nghiệm",
+      experience: "Giao diện",
       download: "Tải về",
       updates: "Cập nhật",
       changelog: "Changelog",
@@ -21,7 +21,7 @@ export const COPY = {
       description:
         "Mussy là ứng dụng nghe nhạc mã nguồn mở cho Windows xây dựng trên Tauri v2 & Rust. Đồng bộ trực tiếp YouTube Music, 3 chế độ Desktop Widget nổi, Mini Lyrics xuyên chuột và nền màu động theo từng bản nhạc.",
       primaryCta: "Tải ngay cho Windows",
-      secondaryCta: "Trải nghiệm ngay",
+      secondaryCta: "Xem giao diện thật",
       metaFormat: "Trình cài đặt .exe (NSIS)",
       metaRequirements: "Windows 10 / 11 (64-bit) · Miễn phí & Mã nguồn mở",
       highlights: [
@@ -30,66 +30,60 @@ export const COPY = {
         "Tự cập nhật có chữ ký số",
       ],
     },
-    stage: {
-      windowSubtitle: "Đang phát trực tiếp trên sân khấu mô phỏng",
-      listenPrompt: "Bấm Play để nghe âm thanh thực & xem phổ sóng 60fps",
-      playingStatus: "Đang phát âm thanh mẫu (CC0)",
-      pausedStatus: "Sẵn sàng phát âm thanh mẫu",
-      navHome: "Trang chủ",
-      navExplore: "Khám phá",
-      navLiked: "Đã thích",
-      navPlaylists: "Playlist",
-      shelfTitle: "Nghe nhanh từ thư viện studio",
-      ambientLabel: "Nền màu động",
-      syncedLyricsLabel: "Lời đồng bộ thời gian thực",
-      repeatOff: "Tắt lặp",
-      repeatAll: "Lặp danh sách",
-      repeatOne: "Lặp 1 bài",
-      muteHint: "Nhạc mẫu CC0 không bản quyền",
+    showcase: {
+      headingLead: "Giao diện thật,",
+      headingAccent: "chăm chút đến từng chi tiết.",
+      subtitle:
+        "Toàn bộ hình ảnh dưới đây được chụp trực tiếp từ ứng dụng Mussy Desktop trên Windows — mượt mà ở cả chế độ Tối lẫn Sáng.",
+      authenticNote: "Ảnh chụp trực tiếp từ ứng dụng Mussy Desktop (1280×820)",
+      zoomLabel: "Phóng to",
+      clickToExpand: "Bấm để xem toàn màn hình",
+      previewLight: "Xem bản Sáng",
+      previewDark: "Xem bản Tối",
+      prevScreen: "Màn hình trước",
+      nextScreen: "Màn hình tiếp theo",
+      closePreview: "Đóng xem phóng to",
+      row1: {
+        title: "Trình phát toàn màn hình & Lời bài hát đồng bộ",
+        description:
+          "Đắm chìm trong không gian nghe nhạc không xao nhãng: nền màu động lan tỏa tự nhiên từ ảnh bìa bài hát, lời bài hát đồng bộ nổi bật từng câu kèm thanh chỉnh độ trễ và chồng âm Crossfade mượt mà.",
+        bullets: [
+          "Nền màu động (Dynamic Ambient Backdrop) tự chuyển tông theo từng ảnh bìa",
+          "Lời bài hát đồng bộ thời gian thực, cho phép chỉnh lệch ±0.5s hoặc dán lời nhanh",
+          "Chồng âm (Crossfade) liền mạch giữa các bài và hẹn giờ tắt nhạc thông minh",
+        ],
+      },
+      row2: {
+        title: "Khám phá âm nhạc & Đồng bộ tài khoản YouTube Music",
+        description:
+          "Đăng nhập Google an toàn bằng cửa sổ bảo mật lưu cục bộ trong Windows Credential Manager để đồng bộ Trang chủ đề xuất, Bài hát đã thích, Playlist, Trang nghệ sĩ và nút Thích hai chiều.",
+        tabExplore: "Khám phá & BXH",
+        tabSettings: "Cài đặt & Tối ưu RAM",
+        bullets: [
+          "Kho thể loại & tâm trạng đa dạng kèm Bảng xếp hạng thịnh hành cập nhật liên tục",
+          "Dán trực tiếp đường dẫn YouTube để phát ngay hoặc thêm vào hàng chờ",
+          "Đóng cửa sổ tự thu gọn xuống System Tray giúp giải phóng RAM tối đa",
+        ],
+      },
+      desktopSuite: {
+        title: "Sinh ra cho thao tác trên Windows",
+        description:
+          "Mọi công cụ điều khiển nhanh đều được thiết kế gọn nhẹ để đồng hành cùng công việc hay giải trí của bạn.",
+        widgetTitle: "Desktop Widget nổi · 3 chế độ",
+        widgetBody:
+          "Chuyển nhanh giữa Thẻ đầy đủ, Thanh gọn và Đĩa xoay Vinyl. Tự đồng bộ Sáng/Tối, ghim luôn nổi (Always on Top) và hiển thị lời ngay dưới widget.",
+        lyricsTitle: "Mini Lyrics xuyên chuột (Click-through)",
+        lyricsBody:
+          "Hiển thị lời bài hát nổi trên mọi cửa sổ làm việc, tùy chỉnh cỡ chữ & độ mờ và tự ẩn hoàn toàn khi bài không có lời.",
+        hotkeysTitle: "Phím tắt toàn cục (Global Hotkeys)",
+        hotkeysBody:
+          "Điều khiển phát/dừng, chuyển bài, bật Widget hay Mini Lyrics ngay cả khi đang ở cửa sổ toàn màn hình.",
+        lightDarkTitle: "Chế độ Sáng / Tối & Song ngữ Việt – Anh",
+        lightDarkBody:
+          "Chuyển đổi giao diện Sáng / Tối và ngôn ngữ mượt mà chỉ với một lần bấm ngay trong phần Cài đặt.",
+      },
     },
     playground: {
-      headingLead: "Thiết kế để",
-      headingAccent: "chạm vào và cảm nhận.",
-      subtitle:
-        "Mọi tính năng cốt lõi của Mussy dưới đây đều đang chạy trực tiếp — hãy chuyển đổi Widget, chỉnh độ mờ Mini Lyrics hay bấm thử tổ hợp phím tắt toàn cục.",
-      widget: {
-        title: "Desktop Widget nổi · 3 chế độ",
-        description:
-          "Thu gọn Mussy thành thẻ nổi luôn ở trên mọi cửa sổ, tự đổi giao diện Sáng/Tối và đồng bộ nút Lặp lại mượt mà.",
-        modes: {
-          card: "Thẻ đầy đủ",
-          compact: "Thanh gọn",
-          vinyl: "Đĩa xoay",
-        },
-        pinned: "Đã ghim nổi",
-        unpinned: "Ghim nổi",
-        alwaysOnTop: "Always on Top",
-      },
-      lyrics: {
-        title: "Mini Lyrics xuyên chuột",
-        description:
-          "Hiển thị lời bài hát đồng bộ ngay trên màn hình làm việc. Khi khóa xuyên chuột, bạn thao tác tự do bên dưới mà không bị vướng.",
-        fontSize: "Cỡ chữ",
-        opacity: "Độ mờ",
-        clickThrough: "Xuyên chuột",
-        clickThroughOn: "Đang khóa xuyên chuột — thao tác xuyên qua lời",
-        clickThroughOff: "Tự do kéo thả vị trí lời trên màn hình",
-        autoHideNote: "Tự ẩn hoàn toàn khi bài không có lời đồng bộ",
-      },
-      hotkeys: {
-        title: "Phím tắt toàn cục (Global Hotkeys)",
-        description:
-          "Điều khiển nhạc ngay cả khi đang chơi game hay làm việc toàn màn hình. Bấm vào từng phím bên dưới để thử phản hồi trực tiếp.",
-        actions: {
-          playPause: "Phát / Tạm dừng",
-          next: "Bài tiếp theo",
-          prev: "Bài trước đó",
-          widget: "Đổi kiểu Widget",
-          lyrics: "Bật / Tắt lời",
-        },
-        lastTriggered: "Vừa kích hoạt",
-        readyPrompt: "Bấm bất kỳ tổ hợp phím nào để tương tác",
-      },
       efficiency: {
         title: "Lõi Tauri v2 + Rust biên dịch tối ưu",
         description:
@@ -256,7 +250,7 @@ export const COPY = {
   en: {
     nav: {
       overview: "Overview",
-      experience: "Experience",
+      experience: "Interface",
       download: "Download",
       updates: "Updates",
       changelog: "Changelog",
@@ -273,7 +267,7 @@ export const COPY = {
       description:
         "Mussy is an ultra-lightweight open-source Windows music app crafted with Tauri v2 & Rust. Native YouTube Music sync, 3 floating Desktop Widget styles, click-through Mini Lyrics, and Dynamic Ambient Backdrops.",
       primaryCta: "Download for Windows",
-      secondaryCta: "Try interactive demo",
+      secondaryCta: "Explore real UI",
       metaFormat: ".exe installer (NSIS)",
       metaRequirements: "Windows 10 / 11 (64-bit) · Free & Open Source",
       highlights: [
@@ -282,66 +276,60 @@ export const COPY = {
         "Signed in-app Auto-Updater",
       ],
     },
-    stage: {
-      windowSubtitle: "Interactive desktop preview stage",
-      listenPrompt: "Press Play for live CC0 studio audio & 60fps spectrum",
-      playingStatus: "Playing studio sample track (CC0)",
-      pausedStatus: "Ready to play sample audio",
-      navHome: "Home",
-      navExplore: "Explore",
-      navLiked: "Liked",
-      navPlaylists: "Playlists",
-      shelfTitle: "Quick picks from studio library",
-      ambientLabel: "Dynamic Ambient",
-      syncedLyricsLabel: "Real-time synced lyrics",
-      repeatOff: "Repeat off",
-      repeatAll: "Repeat all",
-      repeatOne: "Repeat one",
-      muteHint: "Royalty-free CC0 preview audio",
+    showcase: {
+      headingLead: "The real interface,",
+      headingAccent: "crafted to the last pixel.",
+      subtitle:
+        "Every preview below is captured straight from the real Mussy Desktop application on Windows — effortless across both Dark and Light modes.",
+      authenticNote: "Real capture directly from Mussy Desktop (1280×820)",
+      zoomLabel: "Inspect full size",
+      clickToExpand: "Click to view fullscreen",
+      previewLight: "Preview Light",
+      previewDark: "Preview Dark",
+      prevScreen: "Previous screen",
+      nextScreen: "Next screen",
+      closePreview: "Close fullscreen preview",
+      row1: {
+        title: "Fullscreen Cinema Player & Synced Lyrics",
+        description:
+          "Immerse yourself in a distraction-free listening room: Dynamic Ambient lighting blooms softly from album artwork, synchronized lyrics spotlight every line with offset tuning, and Crossfade blends tracks smoothly.",
+        bullets: [
+          "Dynamic Ambient Backdrop smoothly adapts interface lighting to every album cover",
+          "Real-time synchronized lyrics with ±0.5s offset calibration and instant paste support",
+          "Seamless Crossfade transitions paired with a built-in Sleep Timer",
+        ],
+      },
+      row2: {
+        title: "Curated Discovery & Native YouTube Music Sync",
+        description:
+          "Sign in securely via Google stored locally inside Windows Credential Manager to keep your Home recommendations, Liked songs, Playlists, Artist views, and Likes synced two-way.",
+        tabExplore: "Explore & Charts",
+        tabSettings: "Settings & RAM",
+        bullets: [
+          "Rich genre & mood collections alongside continuously updated trending charts",
+          "Paste any YouTube music link directly to play or queue immediately",
+          "Minimize cleanly to the Windows System Tray to free graphics & memory resources",
+        ],
+      },
+      desktopSuite: {
+        title: "Purpose-built for Windows flow",
+        description:
+          "Every companion control is engineered to stay featherlight alongside work, study, or full-screen gaming.",
+        widgetTitle: "Floating Desktop Widget · 3 Modes",
+        widgetBody:
+          "Switch seamlessly between Full Card, Compact Bar, and Vinyl Disc — synced to Dark/Light mode with Always-on-Top pinning and inline lyrics.",
+        lyricsTitle: "Click-through Mini Lyrics",
+        lyricsBody:
+          "Float synchronized lyrics across any app with customizable font size, opacity, click-through lock, and automatic hide when lyrics are unavailable.",
+        hotkeysTitle: "Global Hotkeys",
+        hotkeysBody:
+          "Control play/pause, skip tracks, toggle the Widget or Mini Lyrics even while inside full-screen applications.",
+        lightDarkTitle: "Dark / Light Themes & VI–EN Bilingual",
+        lightDarkBody:
+          "Switch effortlessly between matte studio Dark Mode, crisp Light Mode, and Vietnamese or English in a single click.",
+      },
     },
     playground: {
-      headingLead: "Crafted to be",
-      headingAccent: "touched and tested.",
-      subtitle:
-        "Every core Mussy interaction below is live in your browser — morph between all 3 Desktop Widgets, tune Mini Lyrics opacity, or fire Global Hotkeys.",
-      widget: {
-        title: "Floating Desktop Widget · 3 Modes",
-        description:
-          "Float Mussy cleanly above every window, seamlessly synced to Dark/Light mode with Always-on-Top pinning and Repeat controls.",
-        modes: {
-          card: "Full Card",
-          compact: "Compact Bar",
-          vinyl: "Vinyl Disc",
-        },
-        pinned: "Pinned",
-        unpinned: "Pin on top",
-        alwaysOnTop: "Always on Top",
-      },
-      lyrics: {
-        title: "Click-through Mini Lyrics",
-        description:
-          "Synchronized lyrics floating directly above your workspace. Lock Click-through mode to interact right underneath without obstruction.",
-        fontSize: "Font size",
-        opacity: "Opacity",
-        clickThrough: "Click-through",
-        clickThroughOn: "Click-through locked — pointer passes underneath",
-        clickThroughOff: "Unlocked — freely drag lyrics anywhere on screen",
-        autoHideNote: "Automatically hides when a track has no synced lyrics",
-      },
-      hotkeys: {
-        title: "Global Hotkeys",
-        description:
-          "Control playback from full-screen games or focused work apps. Click any keycap below to trigger real playback changes.",
-        actions: {
-          playPause: "Play / Pause",
-          next: "Next track",
-          prev: "Previous track",
-          widget: "Cycle Widget mode",
-          lyrics: "Toggle Lyrics",
-        },
-        lastTriggered: "Triggered",
-        readyPrompt: "Press any shortcut keycap to test live response",
-      },
       efficiency: {
         title: "Optimized Tauri v2 + Rust Core",
         description:

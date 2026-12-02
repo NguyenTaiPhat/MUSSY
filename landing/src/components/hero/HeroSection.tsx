@@ -1,9 +1,9 @@
 import { motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, Check, Download } from "lucide-react";
-import { InteractiveAppStage } from "@/components/hero/InteractiveAppStage";
+import { AppShowcaseStage } from "@/components/hero/AppShowcaseStage";
 import { MagneticButton } from "@/components/ui/MagneticButton";
 import { WindowsIcon } from "@/components/ui/PlatformIcons";
-import { useDemoPlayer } from "@/hooks/useDemoPlayer";
+import type { AppScreenId } from "@/data/app-screens";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useTheme } from "@/hooks/useTheme";
 import { formatBytes } from "@/lib/format";
@@ -12,15 +12,19 @@ import type { ReleaseEntry } from "@/types/release";
 interface HeroSectionProps {
   latest: ReleaseEntry;
   onDownloadWindowsExe: () => void;
+  onOpenLightbox: (id: AppScreenId, isLightHome?: boolean) => void;
 }
 
-export function HeroSection({ latest, onDownloadWindowsExe }: HeroSectionProps) {
+export function HeroSection({
+  latest,
+  onDownloadWindowsExe,
+  onOpenLightbox,
+}: HeroSectionProps) {
   const { t } = useLanguage();
   const { theme } = useTheme();
-  const { currentTrack } = useDemoPlayer();
 
   const ambientBackdrop =
-    theme === "dark" ? currentTrack.ambientDark : currentTrack.ambientLight;
+    theme === "dark" ? "rgba(255, 107, 61, 0.18)" : "rgba(232, 85, 39, 0.11)";
   const exeSize = formatBytes(latest.assets.exe?.sizeBytes);
 
   return (
@@ -28,13 +32,13 @@ export function HeroSection({ latest, onDownloadWindowsExe }: HeroSectionProps) 
       id="overview"
       className="relative overflow-hidden px-5 pt-28 pb-20 sm:px-6 sm:pt-36 sm:pb-28"
     >
-      {/* Ambient top lighting responsive to active track */}
+      {/* Subtle Studio Top Glow */}
       <div
         aria-hidden="true"
         style={{
           background: `radial-gradient(58% 48% at 50% 6%, ${ambientBackdrop}, transparent 72%)`,
         }}
-        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] transition-all duration-1000"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] transition-all duration-700"
       />
 
       <div className="relative z-10 mx-auto max-w-6xl">
@@ -109,7 +113,7 @@ export function HeroSection({ latest, onDownloadWindowsExe }: HeroSectionProps) 
 
             <a
               href="#experience"
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3.5 text-sm font-semibold text-[var(--text-primary)] no-underline transition-colors hover:bg-[var(--bg-raised)]"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 text-[13.5px] font-semibold text-[var(--text-primary)] no-underline transition-colors hover:bg-[var(--bg-raised)] sm:py-3.5 sm:text-sm"
             >
               <span>{t.hero.secondaryCta}</span>
               <ArrowDownRight size={15} />
@@ -137,13 +141,13 @@ export function HeroSection({ latest, onDownloadWindowsExe }: HeroSectionProps) 
           </motion.div>
         </div>
 
-        {/* Live Interactive Mussy Desktop Window */}
+        {/* Authentic Mussy Desktop App Real Screenshot Showcase */}
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.7, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
         >
-          <InteractiveAppStage />
+          <AppShowcaseStage onOpenLightbox={onOpenLightbox} />
         </motion.div>
       </div>
     </section>

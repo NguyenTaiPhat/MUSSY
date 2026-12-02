@@ -10,10 +10,11 @@ import { DownloadHub } from "@/components/download/DownloadHub";
 import { HeroSection } from "@/components/hero/HeroSection";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
-import { FeaturePlayground } from "@/components/playground/FeaturePlayground";
+import { FeatureShowcase } from "@/components/showcase/FeatureShowcase";
 import { VietQrModal } from "@/components/support/VietQrModal";
+import { ScreenshotLightbox } from "@/components/ui/ScreenshotLightbox";
 import { ScrollProgressRail } from "@/components/ui/ScrollProgressRail";
-import { DemoPlayerProvider } from "@/hooks/useDemoPlayer";
+import type { AppScreenId } from "@/data/app-screens";
 import { LanguageProvider } from "@/hooks/useLanguage";
 import { useReleases } from "@/hooks/useReleases";
 import { ThemeProvider } from "@/hooks/useTheme";
@@ -24,6 +25,10 @@ function LandingShell() {
   const { releases, latest, source } = useReleases();
   const [activeDownload, setActiveDownload] = useState<ActiveDownloadInfo | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [lightboxState, setLightboxState] = useState<{
+    id: AppScreenId | null;
+    forceLightHome?: boolean;
+  }>({ id: null });
 
   const handleDownloadAsset = useCallback((release: ReleaseEntry, asset: ReleaseAsset) => {
     triggerDirectDownload(asset.url, asset.name);
@@ -42,6 +47,10 @@ function LandingShell() {
     }
   }, [handleDownloadAsset, latest]);
 
+  const handleOpenLightbox = useCallback((id: AppScreenId, isLightHome?: boolean) => {
+    setLightboxState({ id, forceLightHome: isLightHome });
+  }, []);
+
   useEffect(() => {
     if (!activeDownload) return;
     const timer = window.setTimeout(() => setActiveDownload(null), 12000);
@@ -54,8 +63,12 @@ function LandingShell() {
       <Navbar latestTag={latest.tag} onQuickDownload={handleQuickDownload} />
 
       <main>
-        <HeroSection latest={latest} onDownloadWindowsExe={handleQuickDownload} />
-        <FeaturePlayground />
+        <HeroSection
+          latest={latest}
+          onDownloadWindowsExe={handleQuickDownload}
+          onOpenLightbox={handleOpenLightbox}
+        />
+        <FeatureShowcase onOpenLightbox={handleOpenLightbox} />
         <DownloadHub
           latest={latest}
           source={source}
@@ -75,6 +88,13 @@ function LandingShell() {
         onDismiss={() => setActiveDownload(null)}
       />
 
+      <ScreenshotLightbox
+        activeScreenId={lightboxState.id}
+        forceLightHome={lightboxState.forceLightHome}
+        onSelectScreen={(id) => setLightboxState({ id })}
+        onClose={() => setLightboxState({ id: null })}
+      />
+
       <VietQrModal open={supportOpen} onClose={() => setSupportOpen(false)} />
     </div>
   );
@@ -85,9 +105,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
         <LanguageProvider>
-          <DemoPlayerProvider>
-            <LandingShell />
-          </DemoPlayerProvider>
+          <LandingShell />
         </LanguageProvider>
       </ThemeProvider>
     </MotionConfig>

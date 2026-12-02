@@ -9,6 +9,75 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
   {
+    version: "1.0.4",
+    tag: "v1.0.4",
+    publishedAt: "2026-12-02T13:05:00Z",
+    title: {
+      vi: "Official MV Hero Video Backdrop cho Trang Nghệ sĩ & Tự động dự phòng",
+      en: "Real Official MV Hero Video Backdrop on Artist Pages with Auto-Fallback",
+    },
+    summary: {
+      vi: "Tự động chọn Official MV chuẩn của nghệ sĩ làm nền video điện ảnh ở trang Nghệ sĩ kèm cơ chế dự phòng mượt mà khi không có video khả dụng, đồng thời tinh gọn thẻ Ủng hộ.",
+      en: "Automatically picks official music videos for Artist hero cinema backdrops with graceful auto-fallback and removes duplicate actions inside the Support card.",
+    },
+    highlights: [
+      {
+        vi: "Ưu tiên chọn Official MV thật làm video nền điện ảnh trang Nghệ sĩ",
+        en: "Picks real Official MVs for cinematic Artist hero video backdrops",
+      },
+      {
+        vi: "Cơ chế tự động chuyển dự phòng mượt khi video không khả dụng",
+        en: "Graceful automatic fallback when a video backdrop is unavailable",
+      },
+      {
+        vi: "Tinh gọn nút lặp lại trong thẻ Ủng hộ tác giả",
+        en: "Cleaned up duplicate Open Source button inside the Support card",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Tự động chọn Official MV thật của nghệ sĩ làm nền video cho phần Cinema Hero trên trang Nghệ sĩ.",
+          en: "Automatically selects real Official MVs for the Artist page cinema hero backdrop.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Bổ sung cơ chế tự động dự phòng mượt mà khi nguồn video không phát được.",
+          en: "Added automatic fallback handling when an artist hero video cannot play.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Loại bỏ nút Mã nguồn mở bị lặp bên trong thẻ Ủng hộ tác giả giúp bố cục gọn gàng hơn.",
+          en: "Removed the duplicate Open Source button inside the Support card.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.4`,
+    assets: {
+      exe: {
+        name: "Mussy_1.0.4_x64-setup.exe",
+        url: `${GITHUB_RELEASES_URL}/download/v1.0.4/Mussy_1.0.4_x64-setup.exe`,
+        sizeBytes: null,
+        downloadCount: 0,
+        format: "exe",
+      },
+      msi: {
+        name: "Mussy_1.0.4_x64_en-US.msi",
+        url: `${GITHUB_RELEASES_URL}/download/v1.0.4/Mussy_1.0.4_x64_en-US.msi`,
+        sizeBytes: null,
+        downloadCount: 0,
+        format: "msi",
+      },
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
     version: "1.0.3",
     tag: "v1.0.3",
     publishedAt: "2026-12-02T12:28:39Z",
@@ -82,7 +151,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
       },
     },
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.2",

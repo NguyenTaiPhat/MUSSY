@@ -67,20 +67,20 @@ describe("github-releases parser & fetcher", () => {
     expect(v103?.changes.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("prepends unseen newer versions (e.g. v1.0.4) automatically as latest", () => {
+  it("prepends unseen newer versions (e.g. v1.0.5) automatically as latest", () => {
     const mockApi: GitHubReleaseApiItem[] = [
       {
-        tag_name: "v1.0.4",
-        name: "Mussy v1.0.4 — Audio Equalizer",
+        tag_name: "v1.0.5",
+        name: "Mussy v1.0.5 — Audio Equalizer",
         body: "- Added 10-band studio equalizer\n- Fixed tray icon tooltip on Windows 11",
-        html_url: "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/v1.0.4",
+        html_url: "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/v1.0.5",
         published_at: "2026-12-10T09:00:00Z",
         draft: false,
         prerelease: false,
         assets: [
           {
-            name: "Mussy_1.0.4_x64-setup.exe",
-            browser_download_url: "https://example.com/Mussy_1.0.4_x64-setup.exe",
+            name: "Mussy_1.0.5_x64-setup.exe",
+            browser_download_url: "https://example.com/Mussy_1.0.5_x64-setup.exe",
             size: 10_100_000,
             download_count: 14,
           },
@@ -90,12 +90,12 @@ describe("github-releases parser & fetcher", () => {
 
     const parsed = parseGitHubReleases(mockApi, CURATED_RELEASES);
 
-    expect(parsed[0]?.tag).toBe("v1.0.4");
+    expect(parsed[0]?.tag).toBe("v1.0.5");
     expect(parsed[0]?.isLatest).toBe(true);
     expect(parsed[0]?.isLiveAutoDetected).toBe(true);
     expect(parsed[0]?.changes).toHaveLength(2);
-    expect(parsed[0]?.assets.exe?.url).toBe("https://example.com/Mussy_1.0.4_x64-setup.exe");
-    expect(parsed[1]?.tag).toBe("v1.0.3");
+    expect(parsed[0]?.assets.exe?.url).toBe("https://example.com/Mussy_1.0.5_x64-setup.exe");
+    expect(parsed[1]?.tag).toBe("v1.0.4");
     expect(parsed[1]?.isLatest).toBe(false);
   });
 
@@ -109,6 +109,6 @@ describe("github-releases parser & fetcher", () => {
 
     expect(result.source).toBe("fallback");
     expect(result.releases).toHaveLength(CURATED_RELEASES.length);
-    expect(result.releases[0]?.tag).toBe("v1.0.3");
+    expect(result.releases[0]?.tag).toBe("v1.0.4");
   });
 });
