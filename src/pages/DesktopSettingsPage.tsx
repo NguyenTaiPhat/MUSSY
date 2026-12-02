@@ -3,14 +3,17 @@ import {
   Captions,
   CheckCircle2,
   Download,
+  Globe,
   Keyboard,
   LogIn,
   LogOut,
   Monitor,
+  Moon,
   Music2,
   PictureInPicture2,
   RefreshCw,
   RotateCcw,
+  Sun,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { YouTubeMusicLogo } from "@/components/brand/YouTubeMusicLogo";
@@ -226,31 +229,134 @@ export function DesktopSettingsPage() {
             />
           </label>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
-            <span className="text-[13px] font-medium text-[var(--text-primary)]">
-              {isVi ? "Giao diện & Ngôn ngữ" : "Appearance & Language"}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              >
+          {/* Separate Animated Theme Row (Sun / Moon icons) */}
+          <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+            <div>
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                {isVi ? "Giao diện" : "Appearance"}
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
                 {theme === "dark"
                   ? isVi
-                    ? "Tối (Dark)"
-                    : "Dark"
+                    ? "Chế độ Tối"
+                    : "Dark Mode"
                   : isVi
-                    ? "Sáng (Light)"
-                    : "Light"}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setLanguage(isVi ? "en" : "vi")}
+                    ? "Chế độ Sáng"
+                    : "Light Mode"}
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label={isVi ? "Chuyển chế độ sáng tối" : "Switch theme"}
+              className="relative grid h-9 w-[88px] grid-cols-2 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)]/80 p-1"
+            >
+              {/* Animated sliding thumb */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1 left-1 h-7 w-[38px] rounded-full bg-[var(--bg-card)] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform:
+                    theme === "dark" ? "translateX(40px)" : "translateX(0px)",
+                }}
+              />
+              <button
+                type="button"
+                aria-label={isVi ? "Chế độ Sáng" : "Light Mode"}
+                title={isVi ? "Chế độ Sáng" : "Light Mode"}
+                onClick={() => setTheme("light")}
+                className="relative z-10 flex h-7 w-full cursor-pointer items-center justify-center rounded-full transition-colors"
               >
-                {isVi ? "Tiếng Việt" : "English"}
-              </Button>
+                <Sun
+                  size={15}
+                  className={
+                    theme === "light"
+                      ? "rotate-0 scale-110 text-[#ff6b3d] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                      : "-rotate-45 scale-90 text-[var(--text-muted)] transition-all duration-300"
+                  }
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={isVi ? "Chế độ Tối" : "Dark Mode"}
+                title={isVi ? "Chế độ Tối" : "Dark Mode"}
+                onClick={() => setTheme("dark")}
+                className="relative z-10 flex h-7 w-full cursor-pointer items-center justify-center rounded-full transition-colors"
+              >
+                <Moon
+                  size={15}
+                  className={
+                    theme === "dark"
+                      ? "rotate-0 scale-110 text-[#ff6b3d] transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                      : "rotate-45 scale-90 text-[var(--text-muted)] transition-all duration-300"
+                  }
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* Separate Animated Language Row (VI / EN sliding pill) */}
+          <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <Globe size={16} className="text-[var(--text-muted)]" />
+              <div>
+                <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                  {isVi ? "Ngôn ngữ" : "Language"}
+                </p>
+                <p className="text-[11.5px] text-[var(--text-secondary)]">
+                  {isVi ? "Tiếng Việt" : "English"}
+                </p>
+              </div>
+            </div>
+
+            <div
+              role="group"
+              aria-label={isVi ? "Chuyển ngôn ngữ" : "Switch language"}
+              className="relative grid h-9 w-[88px] grid-cols-2 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)]/80 p-1"
+            >
+              {/* Animated sliding thumb */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1 left-1 h-7 w-[38px] rounded-full bg-[var(--bg-card)] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform:
+                    language === "en" ? "translateX(40px)" : "translateX(0px)",
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Tiếng Việt"
+                title="Tiếng Việt"
+                onClick={() => setLanguage("vi")}
+                className="relative z-10 flex h-7 w-full cursor-pointer items-center justify-center rounded-full text-[11.5px] font-bold tracking-wide transition-all duration-300"
+              >
+                <span
+                  className={
+                    language === "vi"
+                      ? "scale-105 text-[#ff6b3d] transition-transform duration-300"
+                      : "scale-95 text-[var(--text-muted)] transition-transform duration-300"
+                  }
+                >
+                  VI
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="English"
+                title="English"
+                onClick={() => setLanguage("en")}
+                className="relative z-10 flex h-7 w-full cursor-pointer items-center justify-center rounded-full text-[11.5px] font-bold tracking-wide transition-all duration-300"
+              >
+                <span
+                  className={
+                    language === "en"
+                      ? "scale-105 text-[#ff6b3d] transition-transform duration-300"
+                      : "scale-95 text-[var(--text-muted)] transition-transform duration-300"
+                  }
+                >
+                  EN
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -463,7 +569,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.1" : "Current version: v1.0.1"}
+              {isVi ? "Phiên bản hiện tại: v1.0.2" : "Current version: v1.0.2"}
             </p>
           </div>
 

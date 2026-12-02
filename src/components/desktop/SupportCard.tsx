@@ -169,70 +169,36 @@ export function SupportCard() {
 
   return (
     <div className="space-y-5">
-      {/* About Mussy Introduction Card */}
-      <section className="space-y-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]">
-              <MussyLogo compact className="[&_svg]:h-8 [&_svg]:w-8" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
-                  Mussy
-                </h2>
-                <span className="rounded-full bg-[#ff6b3d]/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#ff6b3d]">
-                  v1.0.1
-                </span>
-              </div>
-              <p className="text-[12.5px] text-[var(--text-secondary)]">
-                {isVi
-                  ? "Ứng dụng nghe nhạc Windows siêu nhẹ, tối ưu RAM & đồng bộ trực tiếp YouTube Music."
-                  : "Lightweight Windows music player with live YouTube Music sync & desktop widgets."}
-              </p>
-            </div>
+      {/* Clean Minimal About Card */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 py-4">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]">
+            <MussyLogo compact className="[&_svg]:h-7 [&_svg]:w-7" />
           </div>
-
-          <div className="text-right text-[11.5px] text-[var(--text-muted)]">
-            <p className="font-medium text-[var(--text-primary)]">
-              {isVi ? "Tác giả: Nguyễn Tài Phát" : "Author: Nguyen Tai Phat"}
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-[16px] font-bold tracking-tight text-[var(--text-primary)]">
+                Mussy
+              </h2>
+              <span className="rounded-full bg-[#ff6b3d]/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#ff6b3d]">
+                v1.0.2
+              </span>
+            </div>
+            <p className="text-[12.5px] text-[var(--text-secondary)]">
+              {isVi
+                ? "Trình phát nhạc tối giản, đồng bộ trực tiếp YouTube Music."
+                : "Minimal music player with live YouTube Music sync."}
             </p>
-            <p>Tauri v2 · React · Rust · Open Source</p>
           </div>
         </div>
 
-        <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-          {isVi
-            ? "Mussy được xây dựng hướng tới trải nghiệm nghe nhạc mượt mà, tối giản và tiết kiệm tài nguyên nhất trên Windows. Ứng dụng sử dụng lõi Rust kết hợp WebView2 giúp dung lượng cài đặt nhỏ gọn, tiêu thụ ít RAM khi chạy ngầm dưới khay hệ thống, đồng thời mang đến nền màu động theo ảnh bìa bài hát ở cả chế độ Sáng và Tối."
-            : "Mussy is crafted for a fast, distraction-free, resource-efficient listening experience on Windows. Built with Rust and WebView2, it stays tiny on disk and light on RAM in the System Tray while delivering dynamic cover-art ambient backgrounds in both Light and Dark themes."}
-        </p>
-
-        <div className="flex flex-wrap gap-1.5">
-          {(isVi
-            ? [
-                "Đồng bộ YouTube Music",
-                "Desktop Widget 3 kiểu",
-                "Mini Lyrics xuyên chuột",
-                "Nền màu động theo nhạc",
-                "System Tray & Phím tắt toàn cục",
-                "Tự động cập nhật",
-              ]
-            : [
-                "YouTube Music Sync",
-                "3-Style Desktop Widget",
-                "Click-through Mini Lyrics",
-                "Dynamic Ambient Backdrop",
-                "System Tray & Global Hotkeys",
-                "Auto-Updater",
-              ]
-          ).map((feature) => (
-            <span
-              key={feature}
-              className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)]/70 px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]"
-            >
-              {feature}
-            </span>
-          ))}
+        <div className="text-left sm:text-right">
+          <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+            {isVi ? "Nguyễn Tài Phát" : "Nguyen Tai Phat"}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {isVi ? "Tác giả · Mã nguồn mở" : "Author · Open Source"}
+          </p>
         </div>
       </section>
 

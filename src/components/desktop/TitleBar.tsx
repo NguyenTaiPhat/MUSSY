@@ -24,6 +24,9 @@ export function TitleBar() {
   const { language } = useTranslation();
   const widgetOpen = useDesktopStore((s) => s.widgetOpen);
   const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
+  const updateAvailable = useDesktopStore(
+    (s) => s.updateStatus === "available",
+  );
   const toggleWidget = useDesktopStore((s) => s.toggleWidget);
   const toggleMiniLyrics = useDesktopStore((s) => s.toggleMiniLyrics);
 
@@ -140,10 +143,21 @@ export function TitleBar() {
 
         <Link
           href="/settings"
-          title={language === "vi" ? "Cài đặt ứng dụng" : "Desktop Settings"}
-          className="hidden h-6 items-center rounded-md px-2 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)] sm:inline-flex"
+          title={
+            updateAvailable
+              ? language === "vi"
+                ? "Có bản cập nhật mới — Mở Cài đặt"
+                : "New update available — Open Settings"
+              : language === "vi"
+                ? "Cài đặt ứng dụng"
+                : "Desktop Settings"
+          }
+          className="relative hidden h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)] sm:inline-flex"
         >
-          {language === "vi" ? "Cài đặt" : "Settings"}
+          <span>{language === "vi" ? "Cài đặt" : "Settings"}</span>
+          {updateAvailable ? (
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#ff6b3d]" />
+          ) : null}
         </Link>
 
         {/* Windows Native Caption Buttons */}

@@ -6,6 +6,7 @@ import { LibraryView } from "@/components/catalog/LibraryView";
 import { SearchExperience } from "@/components/catalog/SearchExperience";
 import { DesktopSyncBridge } from "@/components/desktop/DesktopSyncBridge";
 import { TitleBar } from "@/components/desktop/TitleBar";
+import { UpdateBanner } from "@/components/desktop/UpdateBanner";
 import { AppShell } from "@/components/layout/AppShell";
 import { PlayerDock } from "@/components/layout/PlayerDock";
 import { AudioEngineProvider } from "@/components/player/AudioEngineProvider";
@@ -73,6 +74,7 @@ function MainDesktopApp() {
           </AppShell>
         </div>
         <DesktopSyncBridge />
+        <UpdateBanner />
         <AudioEngineProvider />
         <PlayerDock />
       </div>
