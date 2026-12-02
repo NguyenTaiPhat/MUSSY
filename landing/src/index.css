@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-void: #09090b;
+  --bg-canvas: #0f0f12;
+  --bg-surface: #16161a;
+  --bg-raised: #1f1f24;
+  --bg-glass: rgba(15, 15, 18, 0.78);
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f3f3f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #767680;
+  --cta-bg: #f3f3f5;
+  --cta-ink: #0f0f12;
+  --accent: #ff6b3d;
+  --accent-soft: rgba(255, 107, 61, 0.14);
+  --accent-ink: #12110f;
+  --status-ready: #4cc38a;
+  --status-ready-soft: rgba(76, 195, 138, 0.14);
+  --status-soon: #f5a623;
+  --status-soon-soft: rgba(245, 166, 35, 0.14);
+  --status-unavailable: #85858f;
+  --status-unavailable-soft: rgba(133, 133, 143, 0.14);
+  --spotlight-rgb: 255, 255, 255;
+  --shadow-stage: 0 36px 90px -24px rgba(0, 0, 0, 0.78), 0 12px 32px -12px rgba(0, 0, 0, 0.52);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-void: #f2f2f5;
+  --bg-canvas: #fafafb;
+  --bg-surface: #ffffff;
+  --bg-raised: #f3f3f6;
+  --bg-glass: rgba(250, 250, 251, 0.84);
+  --border-hairline: rgba(17, 17, 20, 0.09);
+  --border-strong: rgba(17, 17, 20, 0.18);
+  --text-primary: #141417;
+  --text-secondary: #52525b;
+  --text-muted: #6e6e78;
+  --cta-bg: #141417;
+  --cta-ink: #fafafb;
+  --accent: #e85527;
+  --accent-soft: rgba(232, 85, 39, 0.12);
+  --accent-ink: #ffffff;
+  --status-ready: #15803d;
+  --status-ready-soft: rgba(21, 128, 61, 0.12);
+  --status-soon: #b45309;
+  --status-soon-soft: rgba(180, 83, 9, 0.12);
+  --status-unavailable: #6e6e78;
+  --status-unavailable-soft: rgba(110, 110, 120, 0.12);
+  --spotlight-rgb: 20, 20, 23;
+  --shadow-stage: 0 32px 72px -24px rgba(17, 17, 20, 0.16), 0 10px 28px -12px rgba(17, 17, 20, 0.08);
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+    transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+}
+
+/* Custom subtle studio scrollbar */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-void);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: 2px solid var(--bg-void);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.font-editorial {
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-style: italic;
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spotlight surface sheen driven by CSS vars (zero React re-renders) */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  transition: border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spotlight-card:hover {
+  border-color: var(--border-strong);
+}
+
+.spotlight-card::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: radial-gradient(
+    420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(var(--spotlight-rgb), 0.055),
+    transparent 62%
+  );
+  z-index: 1;
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+/* Custom tactile range slider */
+input[type="range"].studio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--border-strong);
+  cursor: pointer;
+}
+
+input[type="range"].studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+input[type="range"].studio-range::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+input[type="range"].studio-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Slow vinyl rotation */
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-vinyl {
+  animation: vinyl-spin 11s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-vinyl {
+    animation: none;
+  }
+}

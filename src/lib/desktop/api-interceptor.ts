@@ -363,16 +363,27 @@ interface RustArtistRelease {
   browseId: string | null;
 }
 
+interface RustRelatedArtist {
+  id: string;
+  name: string;
+  subtitle: string | null;
+  avatarUrl: string | null;
+  browseId: string | null;
+}
+
 interface RustArtistDetail {
   browseId: string;
   name: string;
   avatarUrl: string | null;
   bannerUrl: string | null;
   subscriberCount: string | null;
+  heroVideoId: string | null;
   bio: string | null;
   tracks: YtmTrackItem[];
+  videos: YtmTrackItem[];
   albums: RustArtistRelease[];
   singles: RustArtistRelease[];
+  relatedArtists: RustRelatedArtist[];
 }
 
 async function handleArtistDetail(
@@ -390,8 +401,10 @@ async function handleArtistDetail(
     );
     if (ytmArtist && ytmArtist.name) {
       const mappedTracks = ytmArtist.tracks.map(ytmItemToPlayerTrack);
+      const mappedVideos = (ytmArtist.videos ?? []).map(ytmItemToPlayerTrack);
       const heroVideoId =
-        mappedTracks.find((t) => Boolean(t.externalVideoId))?.externalVideoId ??
+        ytmArtist.heroVideoId ??
+        mappedVideos.find((v) => Boolean(v.externalVideoId))?.externalVideoId ??
         null;
       return jsonResponse({
         data: {
@@ -427,8 +440,8 @@ async function handleArtistDetail(
             browseId: r.browseId,
             playlistId: null,
           })),
-          videos: mappedTracks.filter((t) => Boolean(t.externalVideoId)).slice(0, 8),
-          relatedArtists: [],
+          videos: mappedVideos,
+          relatedArtists: ytmArtist.relatedArtists ?? [],
         },
       });
     }

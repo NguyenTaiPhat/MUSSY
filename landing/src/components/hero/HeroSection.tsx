@@ -1,0 +1,151 @@
+import { motion } from "framer-motion";
+import { ArrowDownRight, ArrowUpRight, Check, Download } from "lucide-react";
+import { InteractiveAppStage } from "@/components/hero/InteractiveAppStage";
+import { MagneticButton } from "@/components/ui/MagneticButton";
+import { WindowsIcon } from "@/components/ui/PlatformIcons";
+import { useDemoPlayer } from "@/hooks/useDemoPlayer";
+import { useLanguage } from "@/hooks/useLanguage";
+import { useTheme } from "@/hooks/useTheme";
+import { formatBytes } from "@/lib/format";
+import type { ReleaseEntry } from "@/types/release";
+
+interface HeroSectionProps {
+  latest: ReleaseEntry;
+  onDownloadWindowsExe: () => void;
+}
+
+export function HeroSection({ latest, onDownloadWindowsExe }: HeroSectionProps) {
+  const { t } = useLanguage();
+  const { theme } = useTheme();
+  const { currentTrack } = useDemoPlayer();
+
+  const ambientBackdrop =
+    theme === "dark" ? currentTrack.ambientDark : currentTrack.ambientLight;
+  const exeSize = formatBytes(latest.assets.exe?.sizeBytes);
+
+  return (
+    <section
+      id="overview"
+      className="relative overflow-hidden px-5 pt-28 pb-20 sm:px-6 sm:pt-36 sm:pb-28"
+    >
+      {/* Ambient top lighting responsive to active track */}
+      <div
+        aria-hidden="true"
+        style={{
+          background: `radial-gradient(58% 48% at 50% 6%, ${ambientBackdrop}, transparent 72%)`,
+        }}
+        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] transition-all duration-1000"
+      />
+
+      <div className="relative z-10 mx-auto max-w-6xl">
+        <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
+          {/* Actionable latest release pill */}
+          <motion.a
+            href="#changelog"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="group inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] no-underline transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-ready)]" />
+            <span>{t.hero.latestTagPrefix}</span>
+            <span className="font-mono-code font-semibold text-[var(--text-primary)]">
+              {latest.tag}
+            </span>
+            <span className="text-[var(--border-strong)]">·</span>
+            <span className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)]">
+              {t.hero.seeChanges}
+              <ArrowUpRight
+                size={13}
+                className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              />
+            </span>
+          </motion.a>
+
+          {/* Editorial Headline */}
+          <motion.h1
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-7 text-balance text-[2.5rem] leading-[1.06] font-extrabold tracking-[-0.035em] text-[var(--text-primary)] sm:text-[3.75rem] lg:text-[4.5rem]"
+          >
+            {t.hero.headlineLead}{" "}
+            <span className="font-editorial font-normal text-[var(--accent)]">
+              {t.hero.headlineAccent}
+            </span>
+          </motion.h1>
+
+          <motion.p
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-6 max-w-2xl text-pretty text-base leading-relaxed text-[var(--text-secondary)] sm:text-[17.5px]"
+          >
+            {t.hero.description}
+          </motion.p>
+
+          {/* Primary Actions */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-8 flex flex-wrap items-center justify-center gap-3.5"
+          >
+            <MagneticButton
+              type="button"
+              onClick={onDownloadWindowsExe}
+              className="group inline-flex items-center gap-3 rounded-full bg-[var(--cta-bg)] px-6 py-3.5 text-sm font-semibold text-[var(--cta-ink)] shadow-[0_14px_34px_-14px_rgba(255,107,61,0.35)] transition-all hover:opacity-95"
+            >
+              <WindowsIcon size={16} />
+              <span>{t.hero.primaryCta}</span>
+              <span className="font-mono-code rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-medium dark:bg-black/15">
+                {latest.tag} · {exeSize}
+              </span>
+              <Download
+                size={15}
+                className="transition-transform duration-200 group-hover:translate-y-0.5"
+              />
+            </MagneticButton>
+
+            <a
+              href="#experience"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3.5 text-sm font-semibold text-[var(--text-primary)] no-underline transition-colors hover:bg-[var(--bg-raised)]"
+            >
+              <span>{t.hero.secondaryCta}</span>
+              <ArrowDownRight size={15} />
+            </a>
+          </motion.div>
+
+          {/* Requirements & Key Highlights */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, delay: 0.25 }}
+            className="mt-6 flex flex-col items-center gap-3"
+          >
+            <p className="font-mono-code text-[11.5px] text-[var(--text-muted)]">
+              {t.hero.metaFormat} · {t.hero.metaRequirements}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[var(--text-secondary)]">
+              {t.hero.highlights.map((item) => (
+                <span key={item} className="inline-flex items-center gap-1.5">
+                  <Check size={13} className="text-[var(--accent)]" strokeWidth={2.2} />
+                  <span>{item}</span>
+                </span>
+              ))}
+            </div>
+          </motion.div>
+        </div>
+
+        {/* Live Interactive Mussy Desktop Window */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <InteractiveAppStage />
+        </motion.div>
+      </div>
+    </section>
+  );
+}

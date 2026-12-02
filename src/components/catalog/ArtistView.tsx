@@ -90,14 +90,24 @@ export interface ArtistViewProps {
  * `playlist=` (which triggers YouTube's centered Prev/Pause/Next overlay) and
  * fading in only after PLAYING + initial YouTube HUD fade-out.
  */
-function ArtistHeroVideoBackdrop({ videoId }: { videoId: string }) {
+function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
+  const [candidateIdx, setCandidateIdx] = useState(0);
+
+  const activeVideoId = videoIds[candidateIdx] ?? null;
 
   useEffect(() => {
+    setCandidateIdx(0);
+    setVisible(false);
+  }, [videoIds.join(",")]);
+
+  useEffect(() => {
+    if (!activeVideoId) return;
     let active = true;
     let player: YTPlayerInstance | null = null;
     let revealTimer: number | null = null;
+    setVisible(false);
 
     const mount = async () => {
       try {
@@ -112,7 +122,7 @@ function ArtistHeroVideoBackdrop({ videoId }: { videoId: string }) {
         player = new YT.Player(targetEl, {
           width: "100%",
           height: "100%",
-          videoId,
+          videoId: activeVideoId,
           playerVars: {
             playsinline: 1,
             controls: 0,
@@ -122,6 +132,7 @@ function ArtistHeroVideoBackdrop({ videoId }: { videoId: string }) {
             modestbranding: 1,
             iv_load_policy: 3,
             autohide: 1,
+            start: 18,
           },
           events: {
             onReady: (e) => {
@@ -134,26 +145,31 @@ function ArtistHeroVideoBackdrop({ videoId }: { videoId: string }) {
                 // Ignore autoplay block
               }
             },
+            onError: () => {
+              if (!active) return;
+              // Skip embed-blocked MVs automatically to the next real MV
+              setCandidateIdx((prev) =>
+                prev + 1 < videoIds.length ? prev + 1 : prev,
+              );
+            },
             onStateChange: (e) => {
               if (!active) return;
               const PLAYING = YT.PlayerState?.PLAYING ?? 1;
               const ENDED = YT.PlayerState?.ENDED ?? 0;
               if (e.data === PLAYING) {
                 if (revealTimer !== null) window.clearTimeout(revealTimer);
-                // Wait 4s after PLAYING so YouTube's centered pause/title HUD completely fades out
                 revealTimer = window.setTimeout(() => {
                   if (active) setVisible(true);
-                }, 4000);
+                }, 2200);
               } else if (e.data === ENDED) {
                 setVisible(false);
                 try {
-                  e.target.seekTo(0, true);
+                  e.target.seekTo(18, true);
                   e.target.playVideo();
                 } catch {
                   // Ignore loop error
                 }
               } else {
-                // Hide video during buffering/paused so YouTube's centered || icon never shows
                 if (revealTimer !== null) window.clearTimeout(revealTimer);
                 setVisible(false);
               }
@@ -176,7 +192,7 @@ function ArtistHeroVideoBackdrop({ videoId }: { videoId: string }) {
         // Ignore cleanup error
       }
     };
-  }, [videoId]);
+  }, [activeVideoId, videoIds.length]);
 
   return (
     <div
@@ -471,7 +487,15 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   const safeAvatar = sanitizeMediaUrl(artist.avatarUrl);
   const heroImageUrl = safeBanner ?? safeAvatar;
   const showHeroImage = Boolean(heroImageUrl && failedHeroUrl !== heroImageUrl);
-  const hasHeroVideo = Boolean(artist.heroVideoId);
+  const heroVideoCandidates = Array.from(
+    new Set(
+      [
+        artist.heroVideoId,
+        ...videos.map((v) => v.externalVideoId),
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  );
+  const hasHeroVideo = heroVideoCandidates.length > 0;
   const showHeroVideo = heroMode === "video" && hasHeroVideo;
 
   return (
@@ -498,10 +522,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
             </div>
           )}
 
-          {showHeroVideo && artist.heroVideoId ? (
+          {showHeroVideo && heroVideoCandidates.length > 0 ? (
             <ArtistHeroVideoBackdrop
-              key={artist.heroVideoId}
-              videoId={artist.heroVideoId}
+              key={heroVideoCandidates[0]}
+              videoIds={heroVideoCandidates}
             />
           ) : null}
 

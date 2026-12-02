@@ -82,16 +82,29 @@ pub struct YtmArtistRelease {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct YtmRelatedArtist {
+    pub id: String,
+    pub name: String,
+    pub subtitle: Option<String>,
+    pub avatar_url: Option<String>,
+    pub browse_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct YtmArtistDetail {
     pub browse_id: String,
     pub name: String,
     pub avatar_url: Option<String>,
     pub banner_url: Option<String>,
     pub subscriber_count: Option<String>,
+    pub hero_video_id: Option<String>,
     pub bio: Option<String>,
     pub tracks: Vec<YtmTrackItem>,
+    pub videos: Vec<YtmTrackItem>,
     pub albums: Vec<YtmArtistRelease>,
     pub singles: Vec<YtmArtistRelease>,
+    pub related_artists: Vec<YtmRelatedArtist>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -879,6 +892,146 @@ fn collect_artist_releases(
     }
 }
 
+fn extract_music_video_type(val: &Value) -> Option<&str> {
+    val.pointer("/navigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
+        .or_else(|| {
+            val.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
+        })
+        .or_else(|| {
+            val.pointer("/thumbnailOverlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
+        })
+        .and_then(|v| v.as_str())
+}
+
+fn collect_videos_from_shelf(val: &Value, artist_name: &str, out: &mut Vec<YtmTrackItem>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match val {
+        Value::Object(map) => {
+            if let Some(r) = map.get("musicTwoRowItemRenderer") {
+                let video_type = extract_music_video_type(r).unwrap_or("");
+                if video_type != "MUSIC_VIDEO_TYPE_ATV" {
+                    if let Some(mut item) = parse_two_row_item(r) {
+                        if item.artist_name == "YouTube Music" && !artist_name.is_empty() {
+                            item.artist_name = artist_name.to_string();
+                        }
+                        if !out.iter().any(|v| v.video_id == item.video_id) {
+                            out.push(item);
+                        }
+                    }
+                }
+                return;
+            }
+            if let Some(r) = map.get("musicResponsiveListItemRenderer") {
+                let video_type = extract_music_video_type(r).unwrap_or("");
+                if video_type != "MUSIC_VIDEO_TYPE_ATV" {
+                    if let Some(mut item) = parse_responsive_item(r) {
+                        if item.artist_name == "YouTube Music" && !artist_name.is_empty() {
+                            item.artist_name = artist_name.to_string();
+                        }
+                        if !out.iter().any(|v| v.video_id == item.video_id) {
+                            out.push(item);
+                        }
+                    }
+                }
+                return;
+            }
+            for v in map.values() {
+                collect_videos_from_shelf(v, artist_name, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_videos_from_shelf(item, artist_name, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_related_artists(val: &Value, out: &mut Vec<YtmRelatedArtist>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match val {
+        Value::Object(map) => {
+            if let Some(r) = map.get("musicTwoRowItemRenderer") {
+                if let Some(bid) = r
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|v| v.as_str())
+                {
+                    if bid.starts_with("UC") {
+                        let name = r.get("title").map(runs_text).unwrap_or_default();
+                        if !name.is_empty() && !out.iter().any(|a| a.id == bid) {
+                            let subtitle = r.get("subtitle").map(runs_text).filter(|s| !s.is_empty());
+                            let avatar_url = r
+                                .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail/thumbnails")
+                                .and_then(|a| a.as_array())
+                                .and_then(|a| a.last())
+                                .and_then(|t| t.get("url"))
+                                .and_then(|u| u.as_str())
+                                .map(|s| s.to_string());
+                            out.push(YtmRelatedArtist {
+                                id: bid.to_string(),
+                                name,
+                                subtitle,
+                                avatar_url,
+                                browse_id: Some(bid.to_string()),
+                            });
+                        }
+                    }
+                }
+                return;
+            }
+            for v in map.values() {
+                collect_related_artists(v, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                collect_related_artists(item, out, limit);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn score_mv_candidate(item: &YtmTrackItem) -> i32 {
+    let lower = item.title.to_lowercase();
+    let mut score = 0;
+    if lower.contains("official mv")
+        || lower.contains("official music video")
+        || lower.contains("m/v")
+        || lower.contains("(mv)")
+        || lower.contains("| mv")
+    {
+        score += 30;
+    }
+    if lower.contains("trailer")
+        || lower.contains("teaser")
+        || lower.contains("audio")
+        || lower.contains("lyric")
+        || lower.contains("behind the scenes")
+        || lower.contains("making")
+    {
+        score -= 25;
+    }
+    score
+}
+
 #[tauri::command]
 pub async fn ytm_get_artist(
     app: AppHandle,
@@ -954,11 +1107,65 @@ pub async fn ytm_get_artist(
         .or_else(|| banner_url.clone());
 
     let mut tracks = Vec::new();
-    collect_tracks_recursive(&data, &mut tracks, 30);
-
+    let mut videos = Vec::new();
     let mut albums = Vec::new();
     let mut singles = Vec::new();
-    collect_artist_releases(&data, &mut albums, &mut singles);
+    let mut related_artists = Vec::new();
+
+    if let Some(sections) = data
+        .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
+        .and_then(|v| v.as_array())
+    {
+        for sec in sections {
+            if let Some(shelf) = sec.get("musicShelfRenderer") {
+                collect_tracks_recursive(shelf, &mut tracks, 25);
+            } else if let Some(carousel) = sec.get("musicCarouselShelfRenderer") {
+                let shelf_title = carousel
+                    .pointer("/header/musicCarouselShelfBasicHeaderRenderer/title")
+                    .map(runs_text)
+                    .unwrap_or_default()
+                    .to_lowercase();
+
+                if shelf_title.contains("video") {
+                    collect_videos_from_shelf(carousel, &name, &mut videos, 16);
+                } else if shelf_title.contains("fans")
+                    || shelf_title.contains("người hâm mộ")
+                    || shelf_title.contains("nghệ sĩ")
+                    || shelf_title.contains("related")
+                {
+                    collect_related_artists(carousel, &mut related_artists, 12);
+                } else {
+                    collect_artist_releases(carousel, &mut albums, &mut singles);
+                }
+            }
+        }
+    }
+
+    if tracks.is_empty() {
+        collect_tracks_recursive(&data, &mut tracks, 25);
+    }
+
+    // Fallback: search real Music Videos (Videos filter) when artist browse has no Videos shelf
+    if videos.is_empty() {
+        if let Ok(mv_data) = innertube_post(
+            &app,
+            "search",
+            json!({
+                "query": format!("{name} official MV"),
+                "params": "EgWKAQIQAWoMEAMQBBAJEAoQBRAT"
+            }),
+            true,
+        )
+        .await
+        {
+            collect_videos_from_shelf(&mv_data, &name, &mut videos, 10);
+        }
+    }
+
+    // Prioritize real Official MVs over trailers/teasers/lyric videos
+    videos.sort_by(|a, b| score_mv_candidate(b).cmp(&score_mv_candidate(a)));
+
+    let hero_video_id = videos.first().map(|v| v.video_id.clone());
 
     Ok(Some(YtmArtistDetail {
         browse_id,
@@ -966,10 +1173,13 @@ pub async fn ytm_get_artist(
         avatar_url,
         banner_url,
         subscriber_count,
+        hero_video_id,
         bio,
         tracks,
+        videos,
         albums,
         singles,
+        related_artists,
     }))
 }
 
