@@ -109,7 +109,9 @@ function parseReleaseBodyToChanges(body: string | null): ReleaseChangeItem[] {
     ];
   }
 
-  const lines = body
+  const cleanedBody = body.replace(/`([^`]+)`/g, "$1");
+
+  const lines = cleanedBody
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => /^([-*•]|\d+\.)\s+/.test(line))
@@ -117,7 +119,7 @@ function parseReleaseBodyToChanges(body: string | null): ReleaseChangeItem[] {
     .filter(Boolean);
 
   if (lines.length === 0) {
-    const compact = body.replace(/\s+/g, " ").trim().slice(0, 220);
+    const compact = cleanedBody.replace(/\s+/g, " ").trim().slice(0, 220);
     return [
       {
         category: inferCategory(compact),

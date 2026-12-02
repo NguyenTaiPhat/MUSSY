@@ -66,15 +66,15 @@ export function EfficiencyGauge() {
 
             <div className="space-y-1.5">
               {/* Mussy bar */}
-              <div className="flex items-center gap-2.5">
-                <span className="w-28 shrink-0 text-[11px] font-medium text-[var(--text-secondary)]">
+              <div className="flex items-center gap-3">
+                <span className="w-36 shrink-0 text-[11px] font-medium text-[var(--text-secondary)] sm:w-40">
                   {t.playground.efficiency.mussyLabel}
                 </span>
                 <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-canvas)]">
                   <motion.div
                     initial={{ scaleX: 0 }}
                     whileInView={{ scaleX: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
+                    viewport={{ once: true, amount: "some" }}
                     transition={{
                       duration: 0.75,
                       delay: idx * 0.08,
@@ -90,15 +90,15 @@ export function EfficiencyGauge() {
               </div>
 
               {/* Typical Electron bar */}
-              <div className="flex items-center gap-2.5">
-                <span className="w-28 shrink-0 text-[11px] text-[var(--text-muted)]">
+              <div className="flex items-center gap-3">
+                <span className="w-36 shrink-0 text-[11px] text-[var(--text-muted)] sm:w-40">
                   {t.playground.efficiency.electronLabel}
                 </span>
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--bg-canvas)]">
                   <motion.div
                     initial={{ scaleX: 0 }}
                     whileInView={{ scaleX: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
+                    viewport={{ once: true, amount: "some" }}
                     transition={{
                       duration: 0.85,
                       delay: idx * 0.08 + 0.08,

@@ -135,7 +135,7 @@ export const COPY = {
         arch: "Apple Silicon (M1–M4) & Intel",
         status: "Đang ra mắt",
         description:
-          "Bản Universal `.dmg` xây dựng gốc trên Tauri v2 cho macOS đang trong giai đoạn hoàn thiện trình điều khiển Media & thanh menu bar.",
+          "Bản Universal .dmg xây dựng gốc trên Tauri v2 cho macOS đang trong giai đoạn hoàn thiện trình điều khiển Media & thanh menu bar.",
         progressLabel: "Tiến độ phát triển",
         progressPct: 72,
         watchCta: "Theo dõi phát hành macOS",
@@ -145,7 +145,7 @@ export const COPY = {
         arch: "Android 10+ · Tệp cài đặt APK độc lập",
         status: "Đang ra mắt",
         description:
-          "Phiên bản di động Android phân phối trực tiếp dạng tệp `.apk` nhẹ, hỗ trợ phát nhạc nền mượt và đồng bộ thư viện YouTube Music.",
+          "Phiên bản di động Android phân phối trực tiếp dạng tệp .apk nhẹ, hỗ trợ phát nhạc nền mượt và đồng bộ thư viện YouTube Music.",
         progressLabel: "Tiến độ phát triển",
         progressPct: 60,
         watchCta: "Theo dõi phát hành APK",
@@ -387,7 +387,7 @@ export const COPY = {
         arch: "Apple Silicon (M1–M4) & Intel",
         status: "Coming Soon",
         description:
-          "Native Universal `.dmg` Tauri v2 build for macOS is actively in development with menu bar controls and native media key integration.",
+          "Native Universal .dmg Tauri v2 build for macOS is actively in development with menu bar controls and native media key integration.",
         progressLabel: "Development progress",
         progressPct: 72,
         watchCta: "Watch macOS release",
@@ -397,7 +397,7 @@ export const COPY = {
         arch: "Android 10+ · Direct standalone APK",
         status: "Coming Soon",
         description:
-          "Lightweight standalone Android `.apk` build is underway with battery-friendly background playback and YouTube Music library sync.",
+          "Lightweight standalone Android .apk build is underway with battery-friendly background playback and YouTube Music library sync.",
         progressLabel: "Development progress",
         progressPct: 60,
         watchCta: "Watch APK release",
@@ -441,7 +441,7 @@ export const COPY = {
           status: "Coming Soon",
           tone: "soon" as const,
           detail:
-            "Direct `.apk` distribution featuring lightweight background playback, synced lyrics, and Google library sync.",
+            "Direct .apk distribution featuring lightweight background playback, synced lyrics, and Google library sync.",
         },
         {
           title: "Studio 10-Band EQ & Headphone Presets",

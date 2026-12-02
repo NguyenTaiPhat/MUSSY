@@ -94,16 +94,16 @@ export function HeroSection({ latest, onDownloadWindowsExe }: HeroSectionProps) 
             <MagneticButton
               type="button"
               onClick={onDownloadWindowsExe}
-              className="group inline-flex items-center gap-3 rounded-full bg-[var(--cta-bg)] px-6 py-3.5 text-sm font-semibold text-[var(--cta-ink)] shadow-[0_14px_34px_-14px_rgba(255,107,61,0.35)] transition-all hover:opacity-95"
+              className="group inline-flex items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--cta-bg)] px-5 py-3 text-[13.5px] font-semibold text-[var(--cta-ink)] shadow-[0_14px_34px_-14px_rgba(255,107,61,0.35)] transition-all hover:opacity-95 sm:gap-3 sm:px-6 sm:py-3.5 sm:text-sm"
             >
-              <WindowsIcon size={16} />
+              <WindowsIcon size={16} className="shrink-0" />
               <span>{t.hero.primaryCta}</span>
-              <span className="font-mono-code rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-medium dark:bg-black/15">
+              <span className="font-mono-code shrink-0 whitespace-nowrap rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-medium">
                 {latest.tag} · {exeSize}
               </span>
               <Download
                 size={15}
-                className="transition-transform duration-200 group-hover:translate-y-0.5"
+                className="shrink-0 transition-transform duration-200 group-hover:translate-y-0.5"
               />
             </MagneticButton>
 

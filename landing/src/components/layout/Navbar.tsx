@@ -56,12 +56,12 @@ export function Navbar({ latestTag, onQuickDownload }: NavbarProps) {
           </span>
         </a>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {links.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="rounded-lg px-3 py-1.5 text-[13.5px] font-medium text-[var(--text-secondary)] no-underline transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+              className="whitespace-nowrap rounded-lg px-3 py-1.5 text-[13.5px] font-medium text-[var(--text-secondary)] no-underline transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
             >
               {item.label}
             </a>
@@ -127,7 +127,7 @@ export function Navbar({ latestTag, onQuickDownload }: NavbarProps) {
           <button
             type="button"
             onClick={onQuickDownload}
-            className="hidden cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-semibold text-[var(--accent-ink)] transition-transform duration-150 hover:brightness-110 active:scale-[0.97] sm:inline-flex"
+            className="hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-semibold text-[var(--accent-ink)] transition-transform duration-150 hover:brightness-110 active:scale-[0.97] sm:inline-flex"
           >
             <Download size={14} strokeWidth={2} />
             <span>{t.nav.downloadNow}</span>
@@ -139,7 +139,7 @@ export function Navbar({ latestTag, onQuickDownload }: NavbarProps) {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? t.nav.closeMenu : t.nav.openMenu}
             aria-expanded={mobileOpen}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] md:hidden"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] lg:hidden"
           >
             {mobileOpen ? <X size={16} /> : <Menu size={16} />}
           </button>
@@ -153,7 +153,7 @@ export function Navbar({ latestTag, onQuickDownload }: NavbarProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto mt-2 max-w-6xl rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-2xl md:hidden"
+            className="mx-auto mt-2 max-w-6xl rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-2xl lg:hidden"
           >
             <div className="flex flex-col gap-1">
               {links.map((item) => (

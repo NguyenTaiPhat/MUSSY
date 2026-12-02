@@ -51,10 +51,10 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0.92, y: 12 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            viewport={{ once: true, amount: "some" }}
+            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
             className="max-w-2xl"
           >
             <h2 className="text-balance text-3xl font-extrabold tracking-[-0.03em] text-[var(--text-primary)] sm:text-[2.75rem] sm:leading-[1.1]">
@@ -134,12 +134,12 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
               {filteredReleases.map((release, idx) => (
                 <motion.article
                   key={release.tag}
-                  initial={{ opacity: 0, y: 18 }}
+                  initial={{ opacity: 0.92, y: 12 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
+                  viewport={{ once: true, amount: "some" }}
                   transition={{
-                    duration: 0.45,
-                    delay: Math.min(idx * 0.05, 0.2),
+                    duration: 0.4,
+                    delay: Math.min(idx * 0.04, 0.16),
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   className="relative rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 transition-colors hover:border-[var(--border-strong)] sm:p-7"

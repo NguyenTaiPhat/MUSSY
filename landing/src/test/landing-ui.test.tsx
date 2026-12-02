@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import { CURATED_RELEASES } from "@/data/releases-fallback";
 import * as githubReleases from "@/lib/github-releases";
 
 describe("Mussy Landing Page UI & Interactions", () => {
@@ -11,7 +12,7 @@ describe("Mussy Landing Page UI & Interactions", () => {
     document.documentElement.lang = "vi";
 
     vi.spyOn(githubReleases, "fetchMussyReleases").mockResolvedValue({
-      releases: (await import("@/data/releases-fallback")).CURATED_RELEASES,
+      releases: CURATED_RELEASES,
       source: "fallback",
       syncedAt: null,
     });
@@ -19,6 +20,9 @@ describe("Mussy Landing Page UI & Interactions", () => {
 
   it("renders all 4 platforms with exact required statuses in Vietnamese", async () => {
     render(<App />);
+    await waitFor(() => {
+      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
+    });
 
     const downloadSection = document.getElementById("download");
     expect(downloadSection).not.toBeNull();
@@ -71,8 +75,11 @@ describe("Mussy Landing Page UI & Interactions", () => {
     expect(await screen.findByText(/Đã bắt đầu tải xuống/i)).toBeInTheDocument();
   });
 
-  it("switches between all 3 Desktop Widget modes and filters Changelog entries", () => {
+  it("switches between all 3 Desktop Widget modes and filters Changelog entries", async () => {
     render(<App />);
+    await waitFor(() => {
+      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
+    });
 
     const widgetTablist = screen.getByRole("tablist", { name: /Desktop widget styles/i });
     const vinylTab = within(widgetTablist).getByRole("tab", { name: "Đĩa xoay" });
@@ -88,8 +95,11 @@ describe("Mussy Landing Page UI & Interactions", () => {
     expect(within(changelogSection).queryByText("v1.0.2")).not.toBeInTheDocument();
   });
 
-  it("toggles language (VI -> EN) and theme (dark -> light)", () => {
+  it("toggles language (VI -> EN) and theme (dark -> light)", async () => {
     render(<App />);
+    await waitFor(() => {
+      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
+    });
 
     const enBtn = screen.getByRole("button", { name: /^en$/i });
     fireEvent.click(enBtn);
