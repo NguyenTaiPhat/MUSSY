@@ -20,6 +20,7 @@ import { useYtMusicStore } from "@/stores/ytmusic-store";
 export function DesktopSyncBridge() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const status = usePlayerStore((s) => s.status);
+  const repeatMode = usePlayerStore((s) => s.repeatMode);
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
   const durationSec = usePlaybackProgressStore((s) => s.durationSec);
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
@@ -77,6 +78,7 @@ export function DesktopSyncBridge() {
       isLiked,
       activeLyricLine: lyricPreview.current,
       nextLyricLine: lyricPreview.next,
+      repeatMode,
       theme,
       miniLyricsFontSize,
       miniLyricsOpacity,
@@ -90,6 +92,7 @@ export function DesktopSyncBridge() {
     likedTracks,
     lyricPreview.current,
     lyricPreview.next,
+    repeatMode,
     theme,
     miniLyricsFontSize,
     miniLyricsOpacity,
@@ -134,6 +137,9 @@ export function DesktopSyncBridge() {
               .syncLikeToYtMusic(store.currentTrack, !wasLiked);
           }
           break;
+        case "cycle_repeat":
+          store.cycleRepeatMode();
+          break;
         case "volume_up":
           store.setVolume(Math.min(1, store.volume + 0.05));
           break;
@@ -175,6 +181,7 @@ export function DesktopSyncBridge() {
         isLiked: track ? lib.likedTracks.some((t) => t.id === track.id) : false,
         activeLyricLine: lyricPreview.current,
         nextLyricLine: lyricPreview.next,
+        repeatMode: store.repeatMode,
         theme: useUIStore.getState().theme,
         miniLyricsFontSize: useDesktopStore.getState().miniLyricsFontSize,
         miniLyricsOpacity: useDesktopStore.getState().miniLyricsOpacity,

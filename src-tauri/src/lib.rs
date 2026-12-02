@@ -97,7 +97,7 @@ fn toggle_floating_window(
         builder = builder
             .maximizable(false)
             .min_inner_size(240.0, 76.0)
-            .max_inner_size(560.0, 420.0);
+            .max_inner_size(680.0, 680.0);
     }
 
     builder.build().map_err(|e| e.to_string())?;

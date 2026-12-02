@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Heart,
   LayoutGrid,
   Move,
   Music2,
@@ -8,6 +7,8 @@ import {
   Pin,
   PinOff,
   Play,
+  Repeat,
+  Repeat1,
   SkipBack,
   SkipForward,
   X,
@@ -35,7 +36,7 @@ const STYLE_PRESETS: Record<
 > = {
   card: { width: 348, height: 204, label: "Thẻ đầy đủ" },
   compact: { width: 368, height: 86, label: "Thanh gọn" },
-  vinyl: { width: 264, height: 310, label: "Đĩa xoay" },
+  vinyl: { width: 280, height: 320, label: "Đĩa xoay" },
 };
 
 const STYLE_ORDER: WidgetStyle[] = ["card", "compact", "vinyl"];
@@ -57,6 +58,7 @@ export function WidgetPage() {
       isLiked: false,
       activeLyricLine: null,
       nextLyricLine: null,
+      repeatMode: "off",
       theme: savedTheme,
     };
   });
@@ -66,7 +68,9 @@ export function WidgetPage() {
 
   const [style, setStyle] = useState<WidgetStyle>(() => {
     try {
-      const saved = localStorage.getItem(WIDGET_STYLE_KEY) as WidgetStyle | null;
+      const saved = localStorage.getItem(
+        WIDGET_STYLE_KEY,
+      ) as WidgetStyle | null;
       if (saved && saved in STYLE_PRESETS) return saved;
     } catch {
       // ignore
@@ -93,6 +97,8 @@ export function WidgetPage() {
     state.status === "playing" ||
     state.status === "loading" ||
     state.status === "buffering";
+  const repeatMode = state.repeatMode ?? "off";
+  const isRepeatActive = repeatMode !== "off";
 
   const progressPct =
     state.durationSec > 0
@@ -131,6 +137,13 @@ export function WidgetPage() {
       ? "text-black/50 hover:bg-black/8 hover:text-black"
       : "text-white/60 hover:bg-white/12 hover:text-white",
   );
+
+  const repeatTitle =
+    repeatMode === "one"
+      ? "Đang lặp lại 1 bài (bấm để tắt)"
+      : repeatMode === "all"
+        ? "Đang lặp danh sách (bấm để lặp 1 bài)"
+        : "Nghe lại / Lặp lại";
 
   const actionControls = (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -175,7 +188,7 @@ export function WidgetPage() {
     <div
       className={cn(
         "relative flex h-screen w-screen select-none flex-col justify-between overflow-hidden rounded-[20px] border backdrop-blur-2xl transition-colors duration-300",
-        style === "compact" ? "px-3 py-2.5" : "p-3.5",
+        style === "compact" ? "px-3 py-2.5" : "p-[clamp(12px,4vmin,22px)]",
         isLight
           ? "border-black/12 bg-[#fafafc]/86 text-[#141417]"
           : "border-white/15 bg-[#121318]/88 text-white",
@@ -218,8 +231,12 @@ export function WidgetPage() {
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left transition-opacity hover:opacity-85"
             >
               <div
+                style={{
+                  width: "clamp(36px, 46vh, 58px)",
+                  height: "clamp(36px, 46vh, 58px)",
+                }}
                 className={cn(
-                  "h-10 w-10 shrink-0 overflow-hidden rounded-[10px] border",
+                  "shrink-0 overflow-hidden rounded-[10px] border",
                   isLight
                     ? "border-black/10 bg-black/5"
                     : "border-white/15 bg-white/5",
@@ -239,12 +256,16 @@ export function WidgetPage() {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[12.5px] font-semibold leading-tight">
+                <p
+                  style={{ fontSize: "clamp(12px, 14vh, 16px)" }}
+                  className="truncate font-semibold leading-tight"
+                >
                   {state.track?.title ?? "Mussy"}
                 </p>
                 <p
+                  style={{ fontSize: "clamp(10.5px, 12vh, 13.5px)" }}
                   className={cn(
-                    "truncate text-[11px]",
+                    "truncate",
                     state.activeLyricLine
                       ? isLight
                         ? "font-medium text-[#d94d21]"
@@ -273,8 +294,12 @@ export function WidgetPage() {
               <button
                 type="button"
                 onClick={() => void emitRemoteCommand({ action: "toggle_play" })}
+                style={{
+                  width: "clamp(28px, 34vh, 40px)",
+                  height: "clamp(28px, 34vh, 40px)",
+                }}
                 className={cn(
-                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full shadow transition-transform hover:scale-105 active:scale-95",
+                  "flex cursor-pointer items-center justify-center rounded-full shadow transition-transform hover:scale-105 active:scale-95",
                   isLight
                     ? "bg-[#141417] text-white"
                     : "bg-white text-[#111114]",
@@ -282,10 +307,10 @@ export function WidgetPage() {
                 title={isPlaying ? "Tạm dừng" : "Phát"}
               >
                 {isPlaying ? (
-                  <Pause size={12} fill="currentColor" />
+                  <Pause size={13} fill="currentColor" />
                 ) : (
                   <Play
-                    size={12}
+                    size={13}
                     fill="currentColor"
                     className="translate-x-[0.5px]"
                   />
@@ -330,8 +355,8 @@ export function WidgetPage() {
           </div>
         </div>
       ) : style === "vinyl" ? (
-        /* === STYLE 2: VINYL / ROTATING DISC === */
-        <div className="relative z-10 flex h-full flex-col justify-between gap-2">
+        /* === STYLE 2: VINYL / ROTATING DISC (FLUID SCALING) === */
+        <div className="relative z-10 flex h-full flex-col justify-between gap-[clamp(8px,2.5vmin,18px)]">
           <div className="flex items-center justify-between">
             <span
               data-tauri-drag-region
@@ -345,19 +370,23 @@ export function WidgetPage() {
             {actionControls}
           </div>
 
-          {/* Rotating Vinyl Disc — click to return to main app */}
+          {/* Rotating Vinyl Disc — fluidly scales with window size */}
           <button
             type="button"
             onClick={handleOpenApp}
             title="Nhấn để mở ứng dụng Mussy"
-            className="mx-auto flex flex-col items-center gap-2 cursor-pointer transition-transform hover:scale-[1.02]"
+            className="mx-auto flex w-full cursor-pointer flex-col items-center gap-[clamp(8px,2.6vmin,16px)] transition-transform hover:scale-[1.02]"
           >
             <div
               className={cn(
-                "relative h-28 w-28 overflow-hidden rounded-full border-4 shadow-lg",
-                isLight ? "border-black/12 bg-black/5" : "border-white/18 bg-white/5",
+                "relative overflow-hidden rounded-full border-4 shadow-lg",
+                isLight
+                  ? "border-black/12 bg-black/5"
+                  : "border-white/18 bg-white/5",
               )}
               style={{
+                width: "clamp(96px, 44vmin, 230px)",
+                height: "clamp(96px, 44vmin, 230px)",
                 animation: "spin 18s linear infinite",
                 animationPlayState: isPlaying ? "running" : "paused",
               }}
@@ -371,12 +400,12 @@ export function WidgetPage() {
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center opacity-40">
-                  <Music2 size={28} />
+                  <Music2 className="h-[30%] w-[30%]" />
                 </div>
               )}
               <span
                 className={cn(
-                  "absolute top-1/2 left-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2",
+                  "absolute top-1/2 left-1/2 h-[18%] w-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2",
                   isLight
                     ? "border-white/80 bg-[#f4f4f6]"
                     : "border-white/25 bg-[#141418]",
@@ -384,13 +413,17 @@ export function WidgetPage() {
               />
             </div>
 
-            <div className="w-full max-w-[225px] text-center">
-              <p className="truncate text-[13px] font-semibold leading-tight">
+            <div className="w-full max-w-[92%] text-center">
+              <p
+                style={{ fontSize: "clamp(13px, 4.4vmin, 21px)" }}
+                className="truncate font-semibold leading-tight"
+              >
                 {state.track?.title ?? "Mussy"}
               </p>
               <p
+                style={{ fontSize: "clamp(11px, 3.4vmin, 15px)" }}
                 className={cn(
-                  "truncate text-[11px]",
+                  "mt-0.5 truncate",
                   isLight ? "text-black/60" : "text-white/70",
                 )}
               >
@@ -399,32 +432,59 @@ export function WidgetPage() {
             </div>
           </button>
 
-          {/* Controls */}
-          <div className="flex items-center justify-center gap-3">
+          {/* Fluid Playback Controls (Repeat / Prev / Play / Next) */}
+          <div className="flex items-center justify-center gap-[clamp(10px,4vmin,24px)]">
             <button
               type="button"
-              onClick={() => void emitRemoteCommand({ action: "toggle_like" })}
-              className={iconBtnClass}
-              title="Thích"
+              onClick={() => void emitRemoteCommand({ action: "cycle_repeat" })}
+              style={{
+                width: "clamp(28px, 10vmin, 42px)",
+                height: "clamp(28px, 10vmin, 42px)",
+              }}
+              className={cn(
+                "flex cursor-pointer items-center justify-center rounded-full transition-colors",
+                isRepeatActive
+                  ? "bg-[#ff6b3d]/18 text-[#ff6b3d]"
+                  : isLight
+                    ? "text-black/60 hover:bg-black/8 hover:text-black"
+                    : "text-white/70 hover:bg-white/12 hover:text-white",
+              )}
+              title={repeatTitle}
             >
-              <Heart
-                size={14}
-                className={state.isLiked ? "fill-[#ff6b3d] text-[#ff6b3d]" : ""}
-              />
+              {repeatMode === "one" ? (
+                <Repeat1 className="h-[52%] w-[52%]" />
+              ) : (
+                <Repeat className="h-[52%] w-[52%]" />
+              )}
             </button>
+
             <button
               type="button"
               onClick={() => void emitRemoteCommand({ action: "prev" })}
-              className={iconBtnClass}
+              style={{
+                width: "clamp(28px, 10vmin, 42px)",
+                height: "clamp(28px, 10vmin, 42px)",
+              }}
+              className={cn(
+                "flex cursor-pointer items-center justify-center rounded-full transition-colors",
+                isLight
+                  ? "text-black/75 hover:bg-black/8 hover:text-black"
+                  : "text-white/80 hover:bg-white/12 hover:text-white",
+              )}
               title="Bài trước"
             >
-              <SkipBack size={15} />
+              <SkipBack className="h-[54%] w-[54%]" />
             </button>
+
             <button
               type="button"
               onClick={() => void emitRemoteCommand({ action: "toggle_play" })}
+              style={{
+                width: "clamp(36px, 13vmin, 56px)",
+                height: "clamp(36px, 13vmin, 56px)",
+              }}
               className={cn(
-                "flex h-9 w-9 cursor-pointer items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 active:scale-95",
+                "flex cursor-pointer items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 active:scale-95",
                 isLight
                   ? "bg-[#141417] text-white"
                   : "bg-white text-[#111114]",
@@ -432,22 +492,31 @@ export function WidgetPage() {
               title={isPlaying ? "Tạm dừng" : "Phát"}
             >
               {isPlaying ? (
-                <Pause size={15} fill="currentColor" />
+                <Pause className="h-[44%] w-[44%]" fill="currentColor" />
               ) : (
                 <Play
-                  size={15}
+                  className="h-[44%] w-[44%] translate-x-[1px]"
                   fill="currentColor"
-                  className="translate-x-[1px]"
                 />
               )}
             </button>
+
             <button
               type="button"
               onClick={() => void emitRemoteCommand({ action: "next" })}
-              className={iconBtnClass}
+              style={{
+                width: "clamp(28px, 10vmin, 42px)",
+                height: "clamp(28px, 10vmin, 42px)",
+              }}
+              className={cn(
+                "flex cursor-pointer items-center justify-center rounded-full transition-colors",
+                isLight
+                  ? "text-black/75 hover:bg-black/8 hover:text-black"
+                  : "text-white/80 hover:bg-white/12 hover:text-white",
+              )}
               title="Bài tiếp"
             >
-              <SkipForward size={15} />
+              <SkipForward className="h-[54%] w-[54%]" />
             </button>
           </div>
 
@@ -455,13 +524,14 @@ export function WidgetPage() {
           {state.activeLyricLine ? (
             <div
               className={cn(
-                "rounded-[10px] px-2.5 py-1.5 text-center",
+                "rounded-[10px] px-3 py-[clamp(6px,2vmin,10px)] text-center",
                 isLight ? "bg-black/[0.04]" : "bg-white/[0.06]",
               )}
             >
               <p
+                style={{ fontSize: "clamp(11px, 3.4vmin, 16px)" }}
                 className={cn(
-                  "truncate text-[11px] font-semibold",
+                  "truncate font-semibold",
                   isLight ? "text-[#d94d21]" : "text-[#ff8b66]",
                 )}
               >
@@ -471,19 +541,23 @@ export function WidgetPage() {
           ) : null}
         </div>
       ) : (
-        /* === STYLE 3 (DEFAULT): FULL CARD WITH LYRICS BELOW === */
-        <div className="relative z-10 flex h-full flex-col justify-between gap-2">
+        /* === STYLE 3 (DEFAULT): FULL CARD WITH FLUID SCALING & LYRICS BELOW === */
+        <div className="relative z-10 flex h-full flex-col justify-between gap-[clamp(8px,2.5vmin,16px)]">
           {/* Top Row: Clickable Track Info -> opens Main App + Action Controls */}
           <div className="flex items-start gap-2.5">
             <button
               type="button"
               onClick={handleOpenApp}
               title="Nhấn để mở lại ứng dụng Mussy"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left transition-opacity hover:opacity-85"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-[clamp(10px,3vmin,16px)] text-left transition-opacity hover:opacity-85"
             >
               <div
+                style={{
+                  width: "clamp(48px, 22vmin, 92px)",
+                  height: "clamp(48px, 22vmin, 92px)",
+                }}
                 className={cn(
-                  "relative h-[50px] w-[50px] shrink-0 overflow-hidden rounded-[12px] border shadow-sm",
+                  "relative shrink-0 overflow-hidden rounded-[12px] border shadow-sm",
                   isLight
                     ? "border-black/10 bg-black/5"
                     : "border-white/15 bg-white/5",
@@ -503,7 +577,7 @@ export function WidgetPage() {
                       isLight ? "text-black/35" : "text-white/40",
                     )}
                   >
-                    <Music2 size={20} />
+                    <Music2 className="h-[40%] w-[40%]" />
                   </div>
                 )}
               </div>
@@ -523,13 +597,17 @@ export function WidgetPage() {
                       />
                     </span>
                   ) : null}
-                  <p className="truncate text-[13.5px] font-semibold leading-tight">
+                  <p
+                    style={{ fontSize: "clamp(13px, 5vmin, 19px)" }}
+                    className="truncate font-semibold leading-tight"
+                  >
                     {state.track?.title ?? "Mussy"}
                   </p>
                 </div>
                 <p
+                  style={{ fontSize: "clamp(11px, 3.8vmin, 15px)" }}
                   className={cn(
-                    "mt-0.5 truncate text-[11.5px]",
+                    "mt-0.5 truncate",
                     isLight ? "text-black/60" : "text-white/70",
                   )}
                 >
@@ -545,7 +623,7 @@ export function WidgetPage() {
           <div className="space-y-1">
             <div
               className={cn(
-                "group relative h-1.5 w-full cursor-pointer rounded-full",
+                "group relative h-[clamp(5px,1.8vmin,8px)] w-full cursor-pointer rounded-full",
                 isLight ? "bg-black/12" : "bg-white/16",
               )}
               onClick={(e) => {
@@ -565,12 +643,13 @@ export function WidgetPage() {
                 className="relative h-full rounded-full bg-[#ff6b3d] transition-[width] duration-150"
                 style={{ width: `${progressPct}%` }}
               >
-                <span className="absolute top-1/2 right-0 h-2.5 w-2.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff6b3d] opacity-0 shadow transition-opacity group-hover:opacity-100" />
+                <span className="absolute top-1/2 right-0 h-3 w-3 translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff6b3d] opacity-0 shadow transition-opacity group-hover:opacity-100" />
               </div>
             </div>
             <div
+              style={{ fontSize: "clamp(10px, 3vmin, 12.5px)" }}
               className={cn(
-                "flex justify-between font-mono text-[10px]",
+                "flex justify-between font-mono",
                 isLight ? "text-black/45" : "text-white/50",
               )}
             >
@@ -579,46 +658,61 @@ export function WidgetPage() {
             </div>
           </div>
 
-          {/* Playback Controls */}
+          {/* Fluid Playback Controls (Repeat + Prev / Play / Next) */}
           <div className="flex items-center justify-between px-1">
             <button
               type="button"
-              onClick={() => void emitRemoteCommand({ action: "toggle_like" })}
+              onClick={() => void emitRemoteCommand({ action: "cycle_repeat" })}
+              style={{
+                width: "clamp(28px, 11vmin, 42px)",
+                height: "clamp(28px, 11vmin, 42px)",
+              }}
               className={cn(
-                "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors",
-                isLight
-                  ? "text-black/55 hover:bg-black/8 hover:text-black"
-                  : "text-white/70 hover:bg-white/12 hover:text-white",
+                "flex cursor-pointer items-center justify-center rounded-full transition-colors",
+                isRepeatActive
+                  ? "bg-[#ff6b3d]/18 text-[#ff6b3d]"
+                  : isLight
+                    ? "text-black/55 hover:bg-black/8 hover:text-black"
+                    : "text-white/70 hover:bg-white/12 hover:text-white",
               )}
-              title="Thích"
+              title={repeatTitle}
             >
-              <Heart
-                size={14}
-                className={state.isLiked ? "fill-[#ff6b3d] text-[#ff6b3d]" : ""}
-              />
+              {repeatMode === "one" ? (
+                <Repeat1 className="h-[52%] w-[52%]" />
+              ) : (
+                <Repeat className="h-[52%] w-[52%]" />
+              )}
             </button>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-[clamp(10px,4vmin,22px)]">
               <button
                 type="button"
                 onClick={() => void emitRemoteCommand({ action: "prev" })}
+                style={{
+                  width: "clamp(28px, 11vmin, 42px)",
+                  height: "clamp(28px, 11vmin, 42px)",
+                }}
                 className={cn(
-                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                  "flex cursor-pointer items-center justify-center rounded-full transition-colors",
                   isLight
                     ? "text-black/75 hover:bg-black/8 hover:text-black"
                     : "text-white/80 hover:bg-white/12 hover:text-white",
                 )}
                 title="Bài trước"
               >
-                <SkipBack size={15} />
+                <SkipBack className="h-[54%] w-[54%]" />
               </button>
               <button
                 type="button"
                 onClick={() =>
                   void emitRemoteCommand({ action: "toggle_play" })
                 }
+                style={{
+                  width: "clamp(36px, 15vmin, 54px)",
+                  height: "clamp(36px, 15vmin, 54px)",
+                }}
                 className={cn(
-                  "flex h-9 w-9 cursor-pointer items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 active:scale-95",
+                  "flex cursor-pointer items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 active:scale-95",
                   isLight
                     ? "bg-[#141417] text-white"
                     : "bg-white text-[#111114]",
@@ -626,46 +720,50 @@ export function WidgetPage() {
                 title={isPlaying ? "Tạm dừng" : "Phát"}
               >
                 {isPlaying ? (
-                  <Pause size={15} fill="currentColor" />
+                  <Pause className="h-[44%] w-[44%]" fill="currentColor" />
                 ) : (
                   <Play
-                    size={15}
+                    className="h-[44%] w-[44%] translate-x-[1px]"
                     fill="currentColor"
-                    className="translate-x-[1px]"
                   />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => void emitRemoteCommand({ action: "next" })}
+                style={{
+                  width: "clamp(28px, 11vmin, 42px)",
+                  height: "clamp(28px, 11vmin, 42px)",
+                }}
                 className={cn(
-                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                  "flex cursor-pointer items-center justify-center rounded-full transition-colors",
                   isLight
                     ? "text-black/75 hover:bg-black/8 hover:text-black"
                     : "text-white/80 hover:bg-white/12 hover:text-white",
                 )}
                 title="Bài tiếp"
               >
-                <SkipForward size={15} />
+                <SkipForward className="h-[54%] w-[54%]" />
               </button>
             </div>
 
-            <div className="w-7" />
+            <div className="w-[clamp(28px,11vmin,42px)]" />
           </div>
 
           {/* Dedicated Synced Lyrics Strip right below controls */}
           {state.activeLyricLine ? (
             <div
               className={cn(
-                "rounded-[10px] border px-2.5 py-1.5 text-center",
+                "rounded-[10px] border px-2.5 py-[clamp(5px,1.8vmin,9px)] text-center",
                 isLight
                   ? "border-black/6 bg-black/[0.04]"
                   : "border-white/8 bg-white/[0.06]",
               )}
             >
               <p
+                style={{ fontSize: "clamp(11px, 3.8vmin, 15px)" }}
                 className={cn(
-                  "truncate text-[11.5px] font-semibold leading-snug",
+                  "truncate font-semibold leading-snug",
                   isLight ? "text-[#d94d21]" : "text-[#ff8b66]",
                 )}
               >
@@ -673,8 +771,9 @@ export function WidgetPage() {
               </p>
               {state.nextLyricLine ? (
                 <p
+                  style={{ fontSize: "clamp(10px, 3vmin, 13px)" }}
                   className={cn(
-                    "truncate text-[10px] leading-tight",
+                    "truncate leading-tight",
                     isLight ? "text-black/45" : "text-white/50",
                   )}
                 >

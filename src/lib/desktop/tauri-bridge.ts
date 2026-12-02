@@ -40,6 +40,7 @@ export interface PlaybackSyncPayload {
   isLiked: boolean;
   activeLyricLine: string | null;
   nextLyricLine: string | null;
+  repeatMode?: "off" | "all" | "one";
   theme?: "dark" | "light";
   miniLyricsFontSize?: number;
   miniLyricsOpacity?: number;
@@ -52,6 +53,7 @@ export interface RemoteCommandPayload {
     | "prev"
     | "seek"
     | "toggle_like"
+    | "cycle_repeat"
     | "volume_up"
     | "volume_down"
     | "toggle_mute";

@@ -182,7 +182,7 @@ export function SupportCard() {
                   Mussy
                 </h2>
                 <span className="rounded-full bg-[#ff6b3d]/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#ff6b3d]">
-                  v1.0.0
+                  v1.0.1
                 </span>
               </div>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
