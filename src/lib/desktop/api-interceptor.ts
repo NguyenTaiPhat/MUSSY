@@ -389,6 +389,10 @@ async function handleArtistDetail(
       { idOrName: decoded },
     );
     if (ytmArtist && ytmArtist.name) {
+      const mappedTracks = ytmArtist.tracks.map(ytmItemToPlayerTrack);
+      const heroVideoId =
+        mappedTracks.find((t) => Boolean(t.externalVideoId))?.externalVideoId ??
+        null;
       return jsonResponse({
         data: {
           artist: {
@@ -398,10 +402,11 @@ async function handleArtistDetail(
             bannerUrl: ytmArtist.bannerUrl,
             subtitle: ytmArtist.subscriberCount ?? "Nghệ sĩ",
             subscriberCount: ytmArtist.subscriberCount,
+            heroVideoId,
             bio: ytmArtist.bio,
             browseId: ytmArtist.browseId,
           },
-          tracks: ytmArtist.tracks.map(ytmItemToPlayerTrack),
+          tracks: mappedTracks,
           albums: ytmArtist.albums.map((r) => ({
             id: r.id,
             title: r.title,
@@ -422,7 +427,7 @@ async function handleArtistDetail(
             browseId: r.browseId,
             playlistId: null,
           })),
-          videos: [],
+          videos: mappedTracks.filter((t) => Boolean(t.externalVideoId)).slice(0, 8),
           relatedArtists: [],
         },
       });

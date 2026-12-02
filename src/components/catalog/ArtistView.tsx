@@ -476,10 +476,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
 
   return (
     <div className="space-y-10 pb-8">
-      {/* Cinematic Full-Bleed Artist Hero (Image or Muted Looping Video Backdrop) */}
+      {/* Cinematic Artist Hero Card (Image or Muted Looping Video Backdrop) */}
       <section
         aria-label="Artist profile banner"
-        className="relative -mx-4 -mt-6 flex h-[370px] flex-col justify-between overflow-hidden sm:-mx-6 sm:h-[430px] lg:-mx-8 lg:h-[470px]"
+        className="relative flex h-[340px] flex-col justify-between overflow-hidden rounded-[22px] border border-[var(--border-hairline)] shadow-lg sm:h-[400px] lg:h-[440px]"
       >
         {/* Background Layer: Photo or Video */}
         <div className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden bg-[var(--bg-raised)]">
@@ -505,12 +505,12 @@ export function ArtistView({ artistId }: ArtistViewProps) {
             />
           ) : null}
 
-          {/* Seamless top vignette + bottom canvas melt */}
+          {/* Cinematic dark scrim (clean in both Light & Dark themes) */}
           <div
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(to bottom, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.08) 32%, color-mix(in srgb, var(--bg-canvas) 62%, transparent) 72%, var(--bg-canvas) 100%)",
+                "linear-gradient(to bottom, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0.10) 36%, rgba(0,0,0,0.68) 76%, rgba(0,0,0,0.88) 100%)",
             }}
           />
         </div>
@@ -610,10 +610,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         {/* Lower-Center Artist Identity & 3-Circle Action Cluster */}
         <div className="relative z-10 flex flex-col items-center gap-3 px-4 pb-6 text-center">
           <div className="space-y-1">
-            <h1 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] drop-shadow-[0_2px_16px_rgba(0,0,0,0.45)] sm:text-5xl">
+            <h1 className="text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.55)] sm:text-5xl">
               {artist.name}
             </h1>
-            <p className="text-[13.5px] font-medium text-[var(--text-secondary)]">
+            <p className="text-[13.5px] font-medium text-white/80">
               {artist.subscriberCount
                 ? /người đăng ký|subscriber/i.test(artist.subscriberCount)
                   ? artist.subscriberCount

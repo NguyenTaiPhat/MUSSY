@@ -1,5 +1,5 @@
-import { Suspense } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Suspense, useEffect } from "react";
+import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ArtistView } from "@/components/catalog/ArtistView";
 import { ImportLinkView } from "@/components/catalog/ImportLinkView";
 import { LibraryView } from "@/components/catalog/LibraryView";
@@ -24,6 +24,14 @@ import { LikedPage } from "@/pages/LikedPage";
 import { MiniLyricsPage } from "@/pages/MiniLyricsPage";
 import { WidgetPage } from "@/pages/WidgetPage";
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
+  return null;
+}
+
 function ArtistRouteWrapper() {
   const { id } = useParams();
   return <ArtistView artistId={id ?? ""} />;
@@ -32,6 +40,7 @@ function ArtistRouteWrapper() {
 function MainDesktopApp() {
   return (
     <ToastProvider>
+      <ScrollToTop />
       <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-[var(--bg-canvas)]">
         <AmbientTrackBackdrop />
         <div className="relative z-10 flex min-h-dvh w-full flex-col">
