@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { Check, Copy, ExternalLink, Heart } from "lucide-react";
+import { Check, Copy, Heart } from "lucide-react";
 import { MussyLogo } from "@/components/brand/MussyLogo";
-import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { cn } from "@/lib/utils/cn";
 import { buildVietQrPayload } from "@/lib/utils/vietqr";
 import { useTranslation } from "@/stores/language-store";
@@ -11,7 +10,6 @@ const TPBANK_BIN = "970423";
 const ACCOUNT_NUMBER = "10005025333";
 const ACCOUNT_DISPLAY = "1000 5025 333";
 const ACCOUNT_HOLDER = "NGUYEN TAI PHAT";
-const GITHUB_REPO_URL = "https://github.com/NguyenTaiPhat/MUSSY";
 
 const QUICK_AMOUNTS = [
   { value: 0, labelVi: "Tùy ý", labelEn: "Any" },
@@ -19,21 +17,6 @@ const QUICK_AMOUNTS = [
   { value: 50000, labelVi: "50k", labelEn: "50k" },
   { value: 100000, labelVi: "100k", labelEn: "100k" },
 ];
-
-function GitHubIcon({ size = 16 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path d="M12 0.5C5.37 0.5 0 5.87 0 12.5C0 17.8 3.44 22.3 8.21 23.89C8.81 24 9.03 23.63 9.03 23.31C9.03 23.03 9.02 22.09 9.01 21.09C5.67 21.82 4.97 19.67 4.97 19.67C4.42 18.29 3.63 17.92 3.63 17.92C2.54 17.17 3.71 17.19 3.71 17.19C4.92 17.27 5.55 18.43 5.55 18.43C6.62 20.27 8.37 19.74 9.06 19.43C9.17 18.65 9.48 18.12 9.82 17.82C7.16 17.52 4.36 16.49 4.36 11.9C4.36 10.59 4.83 9.52 5.6 8.68C5.48 8.38 5.06 7.15 5.72 5.49C5.72 5.49 6.73 5.17 9.02 6.72C9.98 6.45 11 6.32 12.01 6.32C13.02 6.32 14.04 6.45 15 6.72C17.29 5.17 18.29 5.49 18.29 5.49C18.95 7.15 18.54 8.38 18.42 8.68C19.19 9.52 19.65 10.59 19.65 11.9C19.65 16.5 16.85 17.51 14.18 17.81C14.61 18.18 14.99 18.91 14.99 20.03C14.99 21.64 14.98 22.93 14.98 23.31C14.98 23.63 15.2 24.01 15.81 23.89C20.57 22.3 24 17.8 24 12.5C24 5.87 18.63 0.5 12 0.5Z" />
-    </svg>
-  );
-}
 
 function isFinderZone(r: number, c: number, size: number): boolean {
   const topLeft = r < 7 && c < 7;
@@ -154,19 +137,6 @@ export function SupportCard() {
     }
   };
 
-  const handleOpenGitHub = async () => {
-    if (isTauriRuntime()) {
-      try {
-        const { openUrl } = await import("@tauri-apps/plugin-opener");
-        await openUrl(GITHUB_REPO_URL);
-        return;
-      } catch {
-        // fallback below
-      }
-    }
-    window.open(GITHUB_REPO_URL, "_blank", "noopener,noreferrer");
-  };
-
   return (
     <div className="space-y-5">
       {/* Clean Minimal About Card */}
@@ -202,35 +172,20 @@ export function SupportCard() {
         </div>
       </section>
 
-      {/* Support Author & Open Source Card */}
+      {/* Support Author Card */}
       <section className="space-y-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Heart size={18} className="fill-[#ff6b3d] text-[#ff6b3d]" />
-          <div>
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-              {isVi
-                ? "Ủng hộ tác giả & Mã nguồn mở"
-                : "Support the Author & Open Source"}
-            </h2>
-            <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi
-                ? "Mussy hoàn toàn miễn phí & mã nguồn mở. Tiếp sức tác giả duy trì và phát triển thêm tính năng mới!"
-                : "Mussy is free and open-source. Support the author to keep building new features!"}
-            </p>
-          </div>
+      <div className="flex items-center gap-2.5">
+        <Heart size={18} className="fill-[#ff6b3d] text-[#ff6b3d]" />
+        <div>
+          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            {isVi ? "Ủng hộ tác giả" : "Support the Author"}
+          </h2>
+          <p className="text-[12px] text-[var(--text-secondary)]">
+            {isVi
+              ? "Mussy hoàn toàn miễn phí. Tiếp sức tác giả duy trì và phát triển thêm tính năng mới!"
+              : "Mussy is completely free. Support the author to keep building new features!"}
+          </p>
         </div>
-
-        {/* GitHub Open Source Button */}
-        <button
-          type="button"
-          onClick={() => void handleOpenGitHub()}
-          className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
-        >
-          <GitHubIcon size={15} />
-          <span>{isVi ? "Mã nguồn mở (GitHub)" : "Open Source (GitHub)"}</span>
-          <ExternalLink size={12} className="opacity-65" />
-        </button>
       </div>
 
       {/* Custom Mussy VietQR Studio Card */}
