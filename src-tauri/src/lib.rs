@@ -335,6 +335,19 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Keep WebView2 media & audio pipelines unthrottled when minimized, hidden to tray,
+    // or occluded behind other windows — applied uniformly across all windows so they
+    // share the same data directory cleanly.
+    #[cfg(target_os = "windows")]
+    {
+        if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+            );
+        }
+    }
+
     tauri::Builder::default()
         .manage(DesktopState {
             close_to_tray: AtomicBool::new(true),

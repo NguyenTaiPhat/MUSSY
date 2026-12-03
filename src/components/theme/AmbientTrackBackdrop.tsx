@@ -51,8 +51,8 @@ export function AmbientTrackBackdrop() {
 
   const isLight = theme === "light";
   const filterStyle = isLight
-    ? "blur(80px) saturate(1.85) brightness(1.12)"
-    : "blur(80px) saturate(1.9) brightness(0.86)";
+    ? "blur(44px) saturate(1.85) brightness(1.12)"
+    : "blur(44px) saturate(1.9) brightness(0.86)";
   const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
 
   const renderDriftImages = (src: string) => {
@@ -69,28 +69,16 @@ export function AmbientTrackBackdrop() {
     }
 
     return (
-      <>
-        <img
-          src={src}
-          alt=""
-          referrerPolicy="no-referrer"
-          className={cn(
-            "absolute -inset-[16%] h-[132%] w-[132%] max-w-none object-cover ambient-subtle-a",
-            pausedClass,
-          )}
-          style={{ filter: filterStyle }}
-        />
-        <img
-          src={src}
-          alt=""
-          referrerPolicy="no-referrer"
-          className={cn(
-            "absolute -inset-[16%] h-[132%] w-[132%] max-w-none object-cover ambient-subtle-b",
-            pausedClass,
-          )}
-          style={{ filter: filterStyle, opacity: 0.45 }}
-        />
-      </>
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        className={cn(
+          "absolute -inset-[12%] h-[124%] w-[124%] max-w-none object-cover ambient-subtle-a",
+          pausedClass,
+        )}
+        style={{ filter: filterStyle }}
+      />
     );
   };
 

@@ -145,6 +145,14 @@ export function AmbientCoverCrossfade({
         />
       );
     }
+    if (drift === "subtle") {
+      return (
+        <div
+          className={cn(className, driftAClass, pausedClass)}
+          style={{ backgroundImage: `url("${url}")` }}
+        />
+      );
+    }
     return (
       <>
         <div

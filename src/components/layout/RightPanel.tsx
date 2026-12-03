@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
+  Clapperboard,
   Disc3,
   Heart,
   ListMusic,
@@ -55,19 +56,23 @@ function NowPlayingTabContent({
   const expandedOpen = usePlayerStore((s) => s.expandedOpen);
   const setExpandedOpen = usePlayerStore((s) => s.setExpandedOpen);
   const floatingVideoHidden = useUIStore((s) => s.floatingVideoHidden);
+  const setFloatingVideoHidden = useUIStore((s) => s.setFloatingVideoHidden);
   const setRightPanelVideoSlotRect = useUIStore(
     (s) => s.setRightPanelVideoSlotRect,
   );
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
+  const isVi = language === "vi";
   const lyricPreview = useActiveSyncedLyricPreview(currentTrack);
   const rightVideoSlotRef = useRef<HTMLDivElement | null>(null);
 
-  const showDockedVideo = Boolean(
+  const isYouTubeTrack = Boolean(
     currentTrack?.audioSourceType === "youtube_embed" &&
-      !floatingVideoHidden &&
-      !expandedOpen,
+      currentTrack.externalVideoId,
+  );
+  const showDockedVideo = Boolean(
+    isYouTubeTrack && !floatingVideoHidden && !expandedOpen,
   );
 
   useEffect(() => {
@@ -92,6 +97,7 @@ function NowPlayingTabContent({
 
     updateRect();
     const rafId = requestAnimationFrame(updateRect);
+    const settleTimer = window.setTimeout(updateRect, 280);
     const handleEvent = () => requestAnimationFrame(updateRect);
     window.addEventListener("resize", handleEvent);
     window.addEventListener("scroll", handleEvent, true);
@@ -104,6 +110,7 @@ function NowPlayingTabContent({
 
     return () => {
       cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
       window.removeEventListener("resize", handleEvent);
       window.removeEventListener("scroll", handleEvent, true);
       observer?.disconnect();
@@ -145,7 +152,7 @@ function NowPlayingTabContent({
           <div
             ref={rightVideoSlotRef}
             data-testid="right-panel-video-slot"
-            className="relative aspect-video w-full overflow-hidden rounded-[16px] border border-[var(--rp-border)] bg-black/75 shadow-xl"
+            className="relative aspect-video min-h-[200px] w-full overflow-hidden rounded-[16px] border border-[var(--rp-border)] bg-black/75 shadow-xl"
           >
             {safeCover ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -178,6 +185,19 @@ function NowPlayingTabContent({
                   </div>
                 }
               />
+
+              {isYouTubeTrack ? (
+                <button
+                  type="button"
+                  aria-label={isVi ? "Chuyển sang xem video" : "Switch to video"}
+                  title={isVi ? "Xem video" : "Watch video"}
+                  onClick={() => setFloatingVideoHidden(false)}
+                  className="mussy-focus-ring absolute top-3 left-3 z-30 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2.5 text-[11.5px] font-semibold text-white/90 opacity-85 backdrop-blur-md transition-[background-color,color,opacity,transform] duration-[var(--duration-quick)] hover:bg-black/70 hover:text-white hover:opacity-100 active:scale-95"
+                >
+                  <Clapperboard size={12} strokeWidth={2.1} className="text-[var(--accent)]" />
+                  <span>Video</span>
+                </button>
+              ) : null}
 
               <button
                 type="button"
@@ -453,7 +473,7 @@ export function RightPanel() {
               drift="subtle"
               pauseWhenExpanded
               opacityClassName="opacity-[var(--rp-cover-opacity)]"
-              className="absolute -inset-[24%] scale-125 bg-cover bg-center blur-[56px] saturate-150"
+              className="absolute -inset-[20%] scale-125 bg-cover bg-center blur-[40px] saturate-150"
             />
             <div
               className="absolute inset-0"

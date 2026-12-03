@@ -480,7 +480,8 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   if (loading) {
     return (
       <ArtistProfileSkeleton
-        label={isVi ? "Đang tải nghệ sĩ..." : "Loading artist..."}
+        onBack={() => router.back()}
+        backLabel={t.back}
       />
     );
   }

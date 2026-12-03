@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   emitPlaybackSync,
   isTauriRuntime,
@@ -17,7 +17,11 @@ import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import { useYtMusicStore } from "@/stores/ytmusic-store";
 
-export function DesktopSyncBridge() {
+/**
+ * Only mounted while the floating Widget (or Mini Lyrics) window is actually visible.
+ * Avoids 4Hz React re-renders and 4Hz Tauri Rust IPC spam during normal listening.
+ */
+function FloatingWindowSync() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const status = usePlayerStore((s) => s.status);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
@@ -30,32 +34,9 @@ export function DesktopSyncBridge() {
   const miniLyricsOpacity = useDesktopStore((s) => s.miniLyricsOpacity);
   const lyricPreview = useActiveSyncedLyricPreview(currentTrack);
 
-  // Hydrate desktop settings, check YT Music status, and silently check for updates on boot
-  useEffect(() => {
-    void useDesktopStore.getState().hydrate();
-    void useYtMusicStore.getState().checkStatus();
-    const updateTimer = setTimeout(() => {
-      if (useDesktopStore.getState().autoUpdateEnabled) {
-        void useDesktopStore.getState().checkForUpdates(true);
-      }
-    }, 4500);
-    return () => clearTimeout(updateTimer);
-  }, []);
+  const lyricPreviewRef = useRef(lyricPreview);
+  lyricPreviewRef.current = lyricPreview;
 
-  // Update Windows System Tray tooltip when active track changes
-  useEffect(() => {
-    if (!isTauriRuntime()) return;
-    if (currentTrack) {
-      const prefix = status === "playing" ? "▶ " : "⏸ ";
-      void updateTrayTooltip(
-        `${prefix}${currentTrack.title} — ${currentTrack.artistName}`,
-      );
-    } else {
-      void updateTrayTooltip("Mussy — Windows Music Player");
-    }
-  }, [currentTrack, status]);
-
-  // Broadcast live playback + lyric snapshot to Floating Widget & Mini Lyrics windows
   useEffect(() => {
     if (!isTauriRuntime()) return;
     const isLiked = currentTrack
@@ -89,7 +70,7 @@ export function DesktopSyncBridge() {
   }, [
     currentTrack,
     status,
-    Math.floor(currentTimeSec * 4),
+    Math.floor(currentTimeSec * 2),
     durationSec,
     likedTracks,
     lyricPreview.current,
@@ -101,11 +82,97 @@ export function DesktopSyncBridge() {
     miniLyricsOpacity,
   ]);
 
-  // Listen to remote commands from Tray, Global Hotkeys, Floating Widget, and YT Music login
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    let unlistenCmd: (() => void) | null = null;
+    let disposed = false;
     let unlistenReq: (() => void) | null = null;
+
+    void listenEvent("mussy:request-sync", () => {
+      const store = usePlayerStore.getState();
+      const progress = usePlaybackProgressStore.getState();
+      const lib = useUserLibraryStore.getState();
+      const track = store.currentTrack;
+      void emitPlaybackSync({
+        track: track
+          ? {
+              id: track.id,
+              title: track.title,
+              artistName: track.artistName,
+              coverUrl: track.coverUrl,
+              durationSec:
+                progress.durationSec > 0
+                  ? progress.durationSec
+                  : track.durationSec,
+            }
+          : null,
+        status: store.status,
+        currentTimeSec: progress.currentTimeSec,
+        durationSec:
+          progress.durationSec > 0
+            ? progress.durationSec
+            : (track?.durationSec ?? 0),
+        isLiked: track ? lib.likedTracks.some((t) => t.id === track.id) : false,
+        activeLyricLine: lyricPreviewRef.current.current,
+        nextLyricLine: lyricPreviewRef.current.next,
+        repeatMode: store.repeatMode,
+        shuffle: store.shuffle,
+        theme: useUIStore.getState().theme,
+        miniLyricsFontSize: useDesktopStore.getState().miniLyricsFontSize,
+        miniLyricsOpacity: useDesktopStore.getState().miniLyricsOpacity,
+      });
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlistenReq = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      unlistenReq?.();
+    };
+  }, []);
+
+  return null;
+}
+
+export function DesktopSyncBridge() {
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const status = usePlayerStore((s) => s.status);
+  const widgetOpen = useDesktopStore((s) => s.widgetOpen);
+  const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
+
+  // Hydrate desktop settings, check YT Music status, and silently check for updates on boot
+  useEffect(() => {
+    void useDesktopStore.getState().hydrate();
+    void useYtMusicStore.getState().checkStatus();
+    const updateTimer = setTimeout(() => {
+      if (useDesktopStore.getState().autoUpdateEnabled) {
+        void useDesktopStore.getState().checkForUpdates(true);
+      }
+    }, 4500);
+    return () => clearTimeout(updateTimer);
+  }, []);
+
+  // Update Windows System Tray tooltip when active track changes
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    if (currentTrack) {
+      const prefix = status === "playing" ? "▶ " : "⏸ ";
+      void updateTrayTooltip(
+        `${prefix}${currentTrack.title} — ${currentTrack.artistName}`,
+      );
+    } else {
+      void updateTrayTooltip("Mussy — Windows Music Player");
+    }
+  }, [currentTrack, status]);
+
+  // Register global Tauri listeners ONCE on mount with leak-safe async cleanup
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let disposed = false;
+    let unlistenCmd: (() => void) | null = null;
     let unlistenAuth: (() => void) | null = null;
     let unlistenWinState: (() => void) | null = null;
 
@@ -157,50 +224,15 @@ export function DesktopSyncBridge() {
           break;
       }
     }).then((fn) => {
-      unlistenCmd = fn;
-    });
-
-    void listenEvent("mussy:request-sync", () => {
-      const store = usePlayerStore.getState();
-      const progress = usePlaybackProgressStore.getState();
-      const lib = useUserLibraryStore.getState();
-      const track = store.currentTrack;
-      void emitPlaybackSync({
-        track: track
-          ? {
-              id: track.id,
-              title: track.title,
-              artistName: track.artistName,
-              coverUrl: track.coverUrl,
-              durationSec:
-                progress.durationSec > 0
-                  ? progress.durationSec
-                  : track.durationSec,
-            }
-          : null,
-        status: store.status,
-        currentTimeSec: progress.currentTimeSec,
-        durationSec:
-          progress.durationSec > 0
-            ? progress.durationSec
-            : (track?.durationSec ?? 0),
-        isLiked: track ? lib.likedTracks.some((t) => t.id === track.id) : false,
-        activeLyricLine: lyricPreview.current,
-        nextLyricLine: lyricPreview.next,
-        repeatMode: store.repeatMode,
-        shuffle: store.shuffle,
-        theme: useUIStore.getState().theme,
-        miniLyricsFontSize: useDesktopStore.getState().miniLyricsFontSize,
-        miniLyricsOpacity: useDesktopStore.getState().miniLyricsOpacity,
-      });
-    }).then((fn) => {
-      unlistenReq = fn;
+      if (disposed) fn();
+      else unlistenCmd = fn;
     });
 
     void listenEvent("ytm:auth-changed", () => {
       void useYtMusicStore.getState().checkStatus();
     }).then((fn) => {
-      unlistenAuth = fn;
+      if (disposed) fn();
+      else unlistenAuth = fn;
     });
 
     void listenEvent<{ widgetOpen: boolean; miniLyricsOpen: boolean }>(
@@ -212,16 +244,17 @@ export function DesktopSyncBridge() {
         });
       },
     ).then((fn) => {
-      unlistenWinState = fn;
+      if (disposed) fn();
+      else unlistenWinState = fn;
     });
 
     return () => {
+      disposed = true;
       unlistenCmd?.();
-      unlistenReq?.();
       unlistenAuth?.();
       unlistenWinState?.();
     };
-  }, [lyricPreview.current, lyricPreview.next]);
+  }, []);
 
-  return null;
+  return widgetOpen || miniLyricsOpen ? <FloatingWindowSync /> : null;
 }

@@ -21,6 +21,7 @@ interface UIState {
   expandedVideoSlotRect: VideoSlotRect | null;
   rightPanelVideoSlotRect: VideoSlotRect | null;
   floatingVideoHidden: boolean;
+  videoCinemaMode: boolean;
   toggleSidebar: () => void;
   setRightPanelOpen: (open: boolean) => void;
   openRightPanelTab: (tab: RightPanelTab) => void;
@@ -32,6 +33,8 @@ interface UIState {
   setRightPanelVideoSlotRect: (rect: VideoSlotRect | null) => void;
   setFloatingVideoHidden: (hidden: boolean) => void;
   toggleFloatingVideo: () => void;
+  setVideoCinemaMode: (cinema: boolean) => void;
+  toggleVideoCinemaMode: () => void;
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -43,6 +46,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   expandedVideoSlotRect: null,
   rightPanelVideoSlotRect: null,
   floatingVideoHidden: true,
+  videoCinemaMode: false,
   toggleSidebar: () =>
     set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setRightPanelOpen: (open) => set({ rightPanelOpen: open }),
@@ -95,7 +99,17 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   setExpandedVideoSlotRect: (rect) => set({ expandedVideoSlotRect: rect }),
   setRightPanelVideoSlotRect: (rect) => set({ rightPanelVideoSlotRect: rect }),
-  setFloatingVideoHidden: (hidden) => set({ floatingVideoHidden: hidden }),
+  setFloatingVideoHidden: (hidden) =>
+    set((state) => ({
+      floatingVideoHidden: hidden,
+      videoCinemaMode: hidden ? false : state.videoCinemaMode,
+    })),
   toggleFloatingVideo: () =>
-    set((state) => ({ floatingVideoHidden: !state.floatingVideoHidden })),
+    set((state) => ({
+      floatingVideoHidden: !state.floatingVideoHidden,
+      videoCinemaMode: !state.floatingVideoHidden ? false : state.videoCinemaMode,
+    })),
+  setVideoCinemaMode: (cinema) => set({ videoCinemaMode: cinema }),
+  toggleVideoCinemaMode: () =>
+    set((state) => ({ videoCinemaMode: !state.videoCinemaMode })),
 }));

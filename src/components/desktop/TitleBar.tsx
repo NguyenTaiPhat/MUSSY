@@ -36,7 +36,7 @@ export function TitleBar() {
   const inTauri = isTauriRuntime();
 
   return (
-    <header className="sticky top-0 z-50 flex h-9 w-full select-none items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-rail)] px-2.5 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 flex h-9 w-full select-none items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-rail)] px-2.5">
       {/* Left: App Brand (draggable) */}
       <div
         data-tauri-drag-region

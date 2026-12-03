@@ -210,8 +210,8 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     expect(stage).toBeVisible();
     expect(stage).not.toHaveClass("hidden");
     expect(stage.style.display).not.toBe("none");
-    expect(stage).toHaveClass("min-w-[260px]", "min-h-[200px]");
-    expect(viewport).toHaveClass("min-w-[260px]", "min-h-[200px]", "h-[200px]");
+    expect(stage).toHaveClass("min-w-[260px]", "min-h-[200px]", "aspect-video");
+    expect(viewport).toHaveClass("min-w-[260px]", "min-h-[200px]", "h-full");
 
     const player = createdPlayers[0]!;
     act(() => {
@@ -679,5 +679,84 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
 
     fireEvent.keyDown(window, { key: " ", code: "Space" });
     expect(usePlayerStore.getState().status).toBe("playing");
+  });
+
+  it("debounces brief YouTube buffering and never re-calls playVideo or setVolume(0) mid-buffer", async () => {
+    const track = makeYouTubeTrack("vidBuf001");
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(track);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const player = createdPlayers[0]!;
+    act(() => {
+      player.events.onReady?.({ target: player });
+      player.events.onStateChange?.({ data: 1, target: player }); // PLAYING
+    });
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    player.playVideo.mockClear();
+    player.setVolume.mockClear();
+
+    // Brief 200ms chunk buffer should stay "playing" without touching player controls
+    act(() => {
+      player.events.onStateChange?.({ data: 3, target: player }); // BUFFERING
+      vi.advanceTimersByTime(200);
+      player.events.onStateChange?.({ data: 1, target: player }); // back to PLAYING
+    });
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(player.playVideo).not.toHaveBeenCalled();
+    expect(player.setVolume).not.toHaveBeenCalled();
+
+    // Prolonged >500ms buffering transitions UI to "buffering" without re-kicking playVideo/setVolume(0)
+    act(() => {
+      player.events.onStateChange?.({ data: 3, target: player }); // BUFFERING
+      vi.advanceTimersByTime(550);
+    });
+    expect(usePlayerStore.getState().status).toBe("buffering");
+    expect(player.playVideo).not.toHaveBeenCalled();
+    expect(player.setVolume).not.toHaveBeenCalled();
+
+    // Recovering back to PLAYING also never kicks playVideo or zeroes volume
+    act(() => {
+      player.events.onStateChange?.({ data: 1, target: player });
+    });
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(player.playVideo).not.toHaveBeenCalled();
+    expect(player.setVolume).not.toHaveBeenCalled();
+  });
+
+  it("opens expanded Cinema mode from Floating PiP and toggles Cinema on double-click", async () => {
+    const track = makeYouTubeTrack("vidCine01");
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(track);
+      usePlayerStore.getState().setStatus("playing");
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Double-clicking the floating PiP surface opens ExpandedPlayer in Cinema mode
+    const surface = screen.getByRole("button", { name: "Pause video" });
+    fireEvent.doubleClick(surface);
+    expect(usePlayerStore.getState().expandedOpen).toBe(true);
+    expect(useUIStore.getState().videoCinemaMode).toBe(true);
+
+    // Double-clicking again inside ExpandedPlayer switches back to split (lyrics/queue) mode
+    fireEvent.doubleClick(surface);
+    expect(useUIStore.getState().videoCinemaMode).toBe(false);
+
+    // Hiding video automatically resets cinema mode
+    act(() => {
+      useUIStore.getState().setVideoCinemaMode(true);
+      useUIStore.getState().setFloatingVideoHidden(true);
+    });
+    expect(useUIStore.getState().videoCinemaMode).toBe(false);
   });
 });

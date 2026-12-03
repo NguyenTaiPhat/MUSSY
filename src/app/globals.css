@@ -1513,48 +1513,48 @@ textarea,
   }
 }
 
-/* --- Frosted Glass Shimmer Skeletons + Cross-Blur Content Reveal + Hero Choreography --- */
+/* --- Borderless Luminous Glass Shimmer + Cross-Blur Content Reveal + Hero Choreography --- */
 @keyframes mussyGlassSheen {
   0% {
-    transform: translate3d(-120%, 0, 0) skewX(-16deg);
+    transform: translate3d(-130%, 0, 0);
   }
   100% {
-    transform: translate3d(220%, 0, 0) skewX(-16deg);
+    transform: translate3d(230%, 0, 0);
   }
 }
 
 .mussy-shimmer {
   position: relative;
   overflow: hidden;
-  background: color-mix(in srgb, var(--bg-raised) 58%, transparent);
+  background: rgba(255, 255, 255, 0.065);
 }
 
 [data-theme="light"] .mussy-shimmer {
-  background: color-mix(in srgb, var(--bg-raised) 74%, rgba(23, 23, 23, 0.05));
+  background: rgba(23, 23, 23, 0.065);
 }
 
 .mussy-shimmer::after {
   content: "";
   position: absolute;
   inset: 0;
-  width: 55%;
+  width: 60%;
   pointer-events: none;
   background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.085) 50%,
-    transparent 100%
+    105deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.1) 50%,
+    transparent 85%
   );
-  animation: mussyGlassSheen 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: mussyGlassSheen 1.75s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
 }
 
 [data-theme="light"] .mussy-shimmer::after {
   background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.62) 50%,
-    transparent 100%
+    105deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 85%
   );
 }
 

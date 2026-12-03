@@ -37,7 +37,7 @@ import {
 import { useUserLibraryStore } from "@/stores/user-library-store";
 
 const SLEEP_CHECK_INTERVAL_MS = 1000;
-const PLAYING_PERSIST_INTERVAL_MS = 2000;
+const PLAYING_PERSIST_INTERVAL_MS = 10000;
 const SERVER_SYNC_DEBOUNCE_MS = 2000;
 
 function hasPersistableStateChanged(
