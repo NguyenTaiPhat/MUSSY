@@ -2,7 +2,7 @@
 
 import { Link } from "@/lib/router";
 import { useRouter } from "@/lib/router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft,
   BookmarkCheck,
@@ -30,7 +30,10 @@ import {
   type YTPlayerInstance,
 } from "@/components/player/YouTubeEmbedDeck";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Skeleton";
+import {
+  ArtistProfileSkeleton,
+  TrackRowSkeleton,
+} from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { ArtistProfile, ArtistRelease } from "@/lib/audio/artist-catalog";
@@ -228,6 +231,23 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [failedHeroUrl, setFailedHeroUrl] = useState<string | null>(null);
+  const [loadedHeroUrl, setLoadedHeroUrl] = useState<string | null>(null);
+  const heroImgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const a = profile?.artist;
+    if (loading || !a) return;
+    const candidate =
+      upgradeArtworkUrl(a.bannerUrl, { mode: "banner" }) ??
+      upgradeArtworkUrl(a.avatarUrl, { mode: "avatar" });
+    if (
+      candidate &&
+      heroImgRef.current?.complete &&
+      heroImgRef.current.naturalWidth > 0
+    ) {
+      setLoadedHeroUrl(candidate);
+    }
+  }, [loading, profile]);
   const [heroMode, setHeroMode] = useState<"image" | "video">("image");
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_TRACKS);
   const [trackFilter, setTrackFilter] = useState<TrackFilterTab>("all");
@@ -286,6 +306,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         setProfile(json.data);
         setHeroMode("image");
         setFailedHeroUrl(null);
+        setLoadedHeroUrl(null);
         setVisibleCount(INITIAL_VISIBLE_TRACKS);
         setTrackFilter("all");
         setSelectedRelease(null);
@@ -458,14 +479,9 @@ export function ArtistView({ artistId }: ArtistViewProps) {
 
   if (loading) {
     return (
-      <div className="space-y-8" aria-label="Loading artist profile">
-        <Skeleton className="-mx-4 -mt-6 h-[380px] w-[calc(100%+2rem)] rounded-none sm:-mx-6 sm:w-[calc(100%+3rem)] lg:-mx-8 lg:w-[calc(100%+4rem)]" />
-        <div className="space-y-2.5">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-14 w-full rounded-[10px]" />
-          ))}
-        </div>
-      </div>
+      <ArtistProfileSkeleton
+        label={isVi ? "Đang tải nghệ sĩ..." : "Loading artist..."}
+      />
     );
   }
 
@@ -495,6 +511,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   const safeAvatar = upgradeArtworkUrl(artist.avatarUrl, { mode: "avatar" });
   const heroImageUrl = safeBanner ?? safeAvatar;
   const showHeroImage = Boolean(heroImageUrl && failedHeroUrl !== heroImageUrl);
+  const heroPhotoLoaded = Boolean(heroImageUrl && loadedHeroUrl === heroImageUrl);
   const heroVideoCandidates = Array.from(
     new Set(
       [
@@ -507,7 +524,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   const showHeroVideo = heroMode === "video" && hasHeroVideo;
 
   return (
-    <div className="space-y-10 pb-8">
+    <div
+      key={artist.id || artist.name}
+      className="animate-content-reveal space-y-10 pb-8"
+    >
       {/* Cinematic Artist Hero Card (Image or Muted Looping Video Backdrop) */}
       <section
         aria-label="Artist profile banner"
@@ -518,11 +538,14 @@ export function ArtistView({ artistId }: ArtistViewProps) {
           {showHeroImage && heroImageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
+              ref={heroImgRef}
               src={heroImageUrl}
               alt=""
               referrerPolicy="no-referrer"
+              onLoad={() => setLoadedHeroUrl(heroImageUrl)}
               onError={() => setFailedHeroUrl(heroImageUrl)}
-              className="h-full w-full object-cover object-[50%_28%]"
+              data-loaded={heroPhotoLoaded ? "true" : "false"}
+              className="mussy-hero-photo h-full w-full object-cover object-[50%_28%]"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--bg-raised)] to-[var(--bg-canvas)]">
@@ -642,10 +665,16 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         {/* Lower-Center Artist Identity & 3-Circle Action Cluster */}
         <div className="relative z-10 flex flex-col items-center gap-3 px-4 pb-6 text-center">
           <div className="space-y-1">
-            <h1 className="text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.55)] sm:text-5xl">
+            <h1
+              style={{ "--reveal-delay": "70ms" } as CSSProperties}
+              className="animate-hero-text text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.55)] sm:text-5xl"
+            >
               {artist.name}
             </h1>
-            <p className="text-[13.5px] font-medium text-white/80">
+            <p
+              style={{ "--reveal-delay": "120ms" } as CSSProperties}
+              className="animate-hero-text text-[13.5px] font-medium text-white/80"
+            >
               {artist.subscriberCount
                 ? /người đăng ký|subscriber/i.test(artist.subscriberCount)
                   ? artist.subscriberCount
@@ -658,13 +687,14 @@ export function ArtistView({ artistId }: ArtistViewProps) {
             {/* Primary Mussy Accent Play Pill (matte, no glow, tactile click animation) */}
             <button
               type="button"
+              style={{ "--reveal-delay": "155ms" } as CSSProperties}
               aria-label={isCurrentArtistPlaying ? (isVi ? "Tạm dừng" : "Pause") : t.play}
               disabled={tracks.length === 0}
               onClick={() => {
                 pulseButton("play");
                 handlePlayAll(false);
               }}
-              className="mussy-focus-ring relative inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-6 text-[13.5px] font-semibold text-white transition-[transform,filter] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] hover:brightness-105 active:scale-[0.92] disabled:opacity-40"
+              className="animate-hero-pill mussy-focus-ring relative inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-6 text-[13.5px] font-semibold text-white transition-[transform,filter] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] hover:brightness-105 active:scale-[0.92] disabled:opacity-40"
             >
               {tapSeq.play ? (
                 <span
@@ -704,13 +734,14 @@ export function ArtistView({ artistId }: ArtistViewProps) {
             {/* Secondary Glass Shuffle Pill */}
             <button
               type="button"
+              style={{ "--reveal-delay": "200ms" } as CSSProperties}
               aria-label={t.shuffle}
               disabled={tracks.length === 0}
               onClick={() => {
                 pulseButton("shuffle");
                 handlePlayAll(true);
               }}
-              className="mussy-focus-ring relative inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/85 px-5 text-[13.5px] font-medium text-[var(--text-primary)] backdrop-blur-xl transition-[background-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] hover:bg-[var(--bg-raised)] active:scale-[0.92] disabled:opacity-40"
+              className="animate-hero-pill mussy-focus-ring relative inline-flex h-11 items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/85 px-5 text-[13.5px] font-medium text-[var(--text-primary)] backdrop-blur-xl transition-[background-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] hover:bg-[var(--bg-raised)] active:scale-[0.92] disabled:opacity-40"
             >
               {tapSeq.shuffle ? (
                 <span
@@ -731,6 +762,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
             {/* Follow Pill */}
             <button
               type="button"
+              style={{ "--reveal-delay": "245ms" } as CSSProperties}
               aria-label={isFollowing ? t.following : t.follow}
               aria-pressed={isFollowing}
               onClick={() => {
@@ -738,7 +770,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                 handleToggleFollow();
               }}
               className={cn(
-                "mussy-focus-ring relative inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[13.5px] font-medium backdrop-blur-xl transition-[background-color,color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] active:scale-[0.92]",
+                "animate-hero-pill mussy-focus-ring relative inline-flex h-11 items-center gap-2 rounded-full border px-5 text-[13.5px] font-medium backdrop-blur-xl transition-[background-color,color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] active:scale-[0.92]",
                 isFollowing
                   ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
                   : "border-[var(--border-hairline)] bg-[var(--bg-card)]/85 text-[var(--text-primary)] hover:bg-[var(--bg-raised)]",
@@ -1018,11 +1050,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
           </div>
 
           {releaseLoading ? (
-            <div className="space-y-2 pt-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-13 w-full rounded-[10px]" />
-              ))}
-            </div>
+            <TrackRowSkeleton count={4} bare className="pt-2" />
           ) : releaseTracks.length === 0 ? (
             <StateCard
               icon={Disc3}

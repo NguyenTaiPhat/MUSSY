@@ -389,24 +389,63 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
     let mut album_title: Option<String> = None;
     let mut duration_sec: u32 = 0;
 
+    fn is_meta_noise(s: &str) -> bool {
+        let lower = s.trim().to_lowercase();
+        lower.is_empty()
+            || lower == "song"
+            || lower == "bài hát"
+            || lower == "video"
+            || lower == "single"
+            || lower == "đĩa đơn"
+            || lower == "ep"
+            || lower == "album"
+            || lower == "và"
+            || lower == "and"
+            || lower == "&"
+            || lower == ","
+            || lower.ends_with("plays")
+            || lower.ends_with("views")
+            || lower.ends_with("lượt phát")
+            || lower.ends_with("lượt xem")
+            || lower.ends_with("người nghe")
+            || lower.ends_with("listeners")
+    }
+
     if let Some(col1) = flex_cols.get(1) {
         if let Some(runs) = col1
             .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
             .and_then(|v| v.as_array())
         {
-            let parts: Vec<String> = runs
-                .iter()
-                .filter_map(|r| r.get("text").and_then(|t| t.as_str()))
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty() && s != "•" && s != "·")
-                .collect();
+            // Group runs separated by bullet ("•" / "·") so multi-artist collabs like
+            // ["Mr.A", " và ", "Wxrdie"] stay joined as "Mr.A và Wxrdie" instead of
+            // splitting "và" into album_title.
+            let mut segments: Vec<String> = Vec::new();
+            let mut current = String::new();
+            for r in runs {
+                if let Some(text) = r.get("text").and_then(|t| t.as_str()) {
+                    let trimmed = text.trim();
+                    if trimmed == "•" || trimmed == "·" {
+                        let seg = current.trim().to_string();
+                        if !seg.is_empty() {
+                            segments.push(seg);
+                        }
+                        current.clear();
+                    } else {
+                        current.push_str(text);
+                    }
+                }
+            }
+            let tail = current.trim().to_string();
+            if !tail.is_empty() {
+                segments.push(tail);
+            }
 
             let mut filtered: Vec<String> = Vec::new();
-            for p in parts {
-                if p.contains(':') && parse_duration_text(&p) > 0 {
-                    duration_sec = parse_duration_text(&p);
-                } else if p != "Song" && p != "Bài hát" && p != "Video" {
-                    filtered.push(p);
+            for seg in segments {
+                if seg.contains(':') && parse_duration_text(&seg) > 0 {
+                    duration_sec = parse_duration_text(&seg);
+                } else if !is_meta_noise(&seg) {
+                    filtered.push(seg);
                 }
             }
             if let Some(first) = filtered.first() {
@@ -414,6 +453,32 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
             }
             if filtered.len() >= 2 {
                 album_title = Some(filtered[1].clone());
+            }
+        }
+    }
+
+    // Artist pages often place album link in flexColumns[2] or flexColumns[3]
+    if album_title.is_none() {
+        for col in flex_cols.iter().skip(2) {
+            if let Some(runs) = col
+                .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
+                .and_then(|v| v.as_array())
+            {
+                let has_album_link = runs.iter().any(|r| {
+                    r.pointer("/navigationEndpoint/browseEndpoint/browseId")
+                        .and_then(|v| v.as_str())
+                        .map(|bid| bid.starts_with("MPREb_"))
+                        .unwrap_or(false)
+                });
+                let full_text = col
+                    .pointer("/musicResponsiveListItemFlexColumnRenderer/text")
+                    .map(runs_text)
+                    .unwrap_or_default();
+                let trimmed = full_text.trim();
+                if has_album_link && !trimmed.is_empty() && !is_meta_noise(trimmed) {
+                    album_title = Some(trimmed.to_string());
+                    break;
+                }
             }
         }
     }

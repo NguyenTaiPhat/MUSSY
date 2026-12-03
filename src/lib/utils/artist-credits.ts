@@ -72,10 +72,16 @@ export function parseTrackArtistCredits(input: {
   const albumRaw = (input.albumTitle ?? "").trim();
   const albumNorm = normalizeKey(albumRaw);
 
-  // Detect when YouTube Music placed the artist collaboration string inside albumTitle
-  // e.g., artistName = "Wren Evans", albumTitle = "Trúc Nhân và Wren Evans"
+  // Detect when YouTube Music placed the artist collaboration string (or a dangling connector
+  // like "và" / "&" from legacy cached items) inside albumTitle.
   let albumIsArtistCredits = false;
-  if (albumRaw && baseArtistNorm) {
+  const isStandaloneConnector =
+    /^(?:và|cùng với|cùng|với|and|with|ft\.?|feat\.?|featuring|&|,|x)$/i.test(
+      albumRaw,
+    );
+  if (albumRaw && isStandaloneConnector) {
+    albumIsArtistCredits = true;
+  } else if (albumRaw && baseArtistNorm) {
     if (albumNorm === baseArtistNorm) {
       albumIsArtistCredits = true;
     } else if (
@@ -86,7 +92,12 @@ export function parseTrackArtistCredits(input: {
     }
   }
 
-  if (albumIsArtistCredits && albumRaw && albumNorm !== baseArtistNorm) {
+  if (
+    albumIsArtistCredits &&
+    !isStandaloneConnector &&
+    albumRaw &&
+    albumNorm !== baseArtistNorm
+  ) {
     // Preserve YouTube Music's primary credit order (e.g., "Trúc Nhân" then "Wren Evans")
     for (const part of splitArtistString(albumRaw)) {
       pushArtist(part);

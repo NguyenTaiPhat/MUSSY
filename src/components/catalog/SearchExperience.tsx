@@ -25,7 +25,7 @@ import { TrackCard } from "@/components/catalog/TrackCard";
 import { TrackRow } from "@/components/catalog/TrackRow";
 import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { SearchResultsSkeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import type { ArtistSummary } from "@/lib/audio/artist-catalog";
 import {
@@ -497,11 +497,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
       ) : null}
 
       {loading ? (
-        <div className="space-y-3" aria-label="Loading search results">
-          <Skeleton className="h-36 w-full" />
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-        </div>
+        <SearchResultsSkeleton />
       ) : errorMsg ? (
         <StateCard icon={Search} title={t.searchError} description={errorMsg} />
       ) : hasSearched && combinedResults.length === 0 ? (
@@ -520,7 +516,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
           </Link>
         </div>
       ) : combinedResults.length > 0 && topResult ? (
-        <div className="space-y-8">
+        <div className="animate-content-reveal space-y-8">
           {category === "tracks" ? (
             /* Dedicated Songs View */
             <section aria-label={t.songs} className="space-y-4">
