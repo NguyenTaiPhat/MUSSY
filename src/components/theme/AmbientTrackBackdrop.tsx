@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAmbientMotion } from "@/components/player/CrossfadeCover";
+import { getAmbientCoverUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
@@ -17,7 +18,8 @@ interface CoverState {
  * when playback stops, the window is hidden, or ExpandedPlayer covers the canvas.
  */
 export function AmbientTrackBackdrop() {
-  const coverUrl = usePlayerStore((s) => s.currentTrack?.coverUrl ?? null);
+  const rawCoverUrl = usePlayerStore((s) => s.currentTrack?.coverUrl ?? null);
+  const coverUrl = getAmbientCoverUrl(rawCoverUrl);
   const theme = useUIStore((s) => s.theme);
   const motion = useAmbientMotion(true);
 

@@ -1,3 +1,4 @@
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { playbackSessionSchema } from "@/lib/validators/auth";
 import {
   isUuid,
@@ -134,7 +135,7 @@ export function sanitizePersistedTrack(raw: unknown): PlayerTrack | null {
     artistName,
     albumId: typeof raw.albumId === "string" ? raw.albumId : null,
     durationSec: clampFiniteNumber(raw.durationSec, 0, 86400, 0),
-    coverUrl: sanitizeMediaUrl(
+    coverUrl: upgradeArtworkUrl(
       typeof raw.coverUrl === "string" ? raw.coverUrl : null,
     ),
     audioSourceType: audioSourceType as PlayerTrack["audioSourceType"],

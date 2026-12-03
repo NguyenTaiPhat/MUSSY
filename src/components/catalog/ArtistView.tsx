@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { TrackRow } from "@/components/catalog/TrackRow";
+import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import {
   loadYouTubeIframeApi,
   type YTPlayerInstance,
@@ -34,12 +35,17 @@ import { StateCard } from "@/components/ui/StateCard";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { ArtistProfile, ArtistRelease } from "@/lib/audio/artist-catalog";
 import { formatCollabText } from "@/lib/utils/artist-credits";
+import {
+  handleArtworkImgError,
+  handleArtworkImgLoad,
+  upgradeArtworkUrl,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 const INITIAL_VISIBLE_TRACKS = 30;
 const LOAD_MORE_STEP = 10;
@@ -485,8 +491,8 @@ export function ArtistView({ artistId }: ArtistViewProps) {
     );
   }
 
-  const safeBanner = sanitizeMediaUrl(artist.bannerUrl);
-  const safeAvatar = sanitizeMediaUrl(artist.avatarUrl);
+  const safeBanner = upgradeArtworkUrl(artist.bannerUrl, { mode: "banner" });
+  const safeAvatar = upgradeArtworkUrl(artist.avatarUrl, { mode: "avatar" });
   const heroImageUrl = safeBanner ?? safeAvatar;
   const showHeroImage = Boolean(heroImageUrl && failedHeroUrl !== heroImageUrl);
   const heroVideoCandidates = Array.from(
@@ -1066,11 +1072,13 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   {release.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={release.coverUrl}
+                      src={upgradeArtworkUrl(release.coverUrl) ?? release.coverUrl}
                       alt={release.title}
                       loading="lazy"
                       decoding="async"
                       referrerPolicy="no-referrer"
+                      onLoad={handleArtworkImgLoad}
+                      onError={handleArtworkImgError}
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -1122,11 +1130,13 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   {release.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={release.coverUrl}
+                      src={upgradeArtworkUrl(release.coverUrl) ?? release.coverUrl}
                       alt={release.title}
                       loading="lazy"
                       decoding="async"
                       referrerPolicy="no-referrer"
+                      onLoad={handleArtworkImgLoad}
+                      onError={handleArtworkImgError}
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -1175,17 +1185,26 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   playTrack(video, videos, idx);
                   useUIStore.getState().setFloatingVideoHidden(false);
                 }}
-                className="mussy-focus-ring group flex w-[240px] shrink-0 flex-col gap-2 text-left sm:w-[270px]"
+                onContextMenu={(e) =>
+                  openTrackContextMenu(e, {
+                    track: video,
+                    queue: videos,
+                    index: idx,
+                  })
+                }
+                className="mussy-focus-ring group flex w-[240px] shrink-0 cursor-pointer flex-col gap-2 text-left sm:w-[270px]"
               >
                 <div className="relative aspect-video w-full overflow-hidden rounded-[14px] bg-[var(--bg-raised)] shadow-md">
                   {video.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={video.coverUrl}
+                      src={upgradeArtworkUrl(video.coverUrl) ?? video.coverUrl}
                       alt={video.title}
                       loading="lazy"
                       decoding="async"
                       referrerPolicy="no-referrer"
+                      onLoad={handleArtworkImgLoad}
+                      onError={handleArtworkImgError}
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
@@ -1233,7 +1252,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   {rel.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={rel.avatarUrl}
+                      src={
+                        upgradeArtworkUrl(rel.avatarUrl, { mode: "avatar" }) ??
+                        rel.avatarUrl
+                      }
                       alt={rel.name}
                       loading="lazy"
                       decoding="async"

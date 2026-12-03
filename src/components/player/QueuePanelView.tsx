@@ -14,12 +14,18 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import { StateCard } from "@/components/ui/StateCard";
+import {
+  handleArtworkImgError,
+  handleArtworkImgLoad,
+  upgradeArtworkUrl,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 export type QueuePanelTone = "dark" | "panel" | "theme";
 
@@ -295,7 +301,7 @@ export function QueuePanelView({
           ) : (
             <ul className="space-y-1.5">
               {searchResults.map((track) => {
-                const safeCover = sanitizeMediaUrl(track.coverUrl);
+                const safeCover = upgradeArtworkUrl(track.coverUrl);
                 const status = addedStatus[track.id];
 
                 return (
@@ -422,11 +428,19 @@ export function QueuePanelView({
           <ul className="space-y-1.5">
             {keyedQueue.map(({ track, index, rowKey }) => {
               const isCurrent = index === queueIndex;
-              const safeCover = sanitizeMediaUrl(track.coverUrl);
+              const safeCover = upgradeArtworkUrl(track.coverUrl);
 
               return (
                 <li
                   key={rowKey}
+                  onContextMenu={(e) =>
+                    openTrackContextMenu(e, {
+                      track,
+                      queue,
+                      index,
+                      queueItemIndex: index,
+                    })
+                  }
                   ref={(node) => {
                     if (node) {
                       rowRefs.current.set(rowKey, node);
@@ -452,6 +466,8 @@ export function QueuePanelView({
                         src={safeCover}
                         alt=""
                         referrerPolicy="no-referrer"
+                        onLoad={handleArtworkImgLoad}
+                        onError={handleArtworkImgError}
                         className={cn("h-9 w-9 shrink-0 rounded-lg border object-cover", palette.border)}
                       />
                     ) : (

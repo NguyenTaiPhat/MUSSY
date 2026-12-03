@@ -15,6 +15,7 @@ import {
   Sun,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { CircleCheck } from "@/components/ui/CircleCheck";
 import { YouTubeMusicLogo } from "@/components/brand/YouTubeMusicLogo";
 import { SupportCard } from "@/components/desktop/SupportCard";
 import { DEFAULT_HOTKEYS, type HotkeyBindings } from "@/lib/desktop/tauri-bridge";
@@ -183,7 +184,7 @@ export function DesktopSettingsPage() {
         </div>
 
         <div className="space-y-3">
-          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+          <label className="group flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/35">
             <div>
               <p className="text-[13px] font-medium text-[var(--text-primary)]">
                 {isVi
@@ -196,15 +197,13 @@ export function DesktopSettingsPage() {
                   : "Keep audio running in background and lower UI memory usage when hidden."}
               </p>
             </div>
-            <input
-              type="checkbox"
+            <CircleCheck
               checked={closeToTray}
-              onChange={(e) => setCloseToTray(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent)]"
+              onChange={(checked) => setCloseToTray(checked)}
             />
           </label>
 
-          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+          <label className="group flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/35">
             <div>
               <p className="text-[13px] font-medium text-[var(--text-primary)]">
                 {isVi ? "Khởi động cùng Windows" : "Launch at Windows startup"}
@@ -215,15 +214,13 @@ export function DesktopSettingsPage() {
                   : "Automatically start Mussy when you sign in to Windows."}
               </p>
             </div>
-            <input
-              type="checkbox"
+            <CircleCheck
               checked={startWithWindows}
-              onChange={(e) => void setStartWithWindows(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent)]"
+              onChange={(checked) => void setStartWithWindows(checked)}
             />
           </label>
 
-          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+          <label className="group flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/35">
             <div>
               <p className="text-[13px] font-medium text-[var(--text-primary)]">
                 {isVi
@@ -236,11 +233,9 @@ export function DesktopSettingsPage() {
                   : "Gently drift album art colors while playing; auto-pauses when paused or hidden to save GPU."}
               </p>
             </div>
-            <input
-              type="checkbox"
+            <CircleCheck
               checked={ambientMotionEnabled}
-              onChange={(e) => setAmbientMotionEnabled(e.target.checked)}
-              className="h-4 w-4 accent-[var(--accent)]"
+              onChange={(checked) => setAmbientMotionEnabled(checked)}
             />
           </label>
 
@@ -408,13 +403,11 @@ export function DesktopSettingsPage() {
           </Button>
         </div>
 
-        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 text-[13px] text-[var(--text-primary)]">
+        <label className="group flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 text-[13px] text-[var(--text-primary)] transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/35">
           <span>{isVi ? "Luôn nổi trên cửa sổ khác" : "Always on top"}</span>
-          <input
-            type="checkbox"
+          <CircleCheck
             checked={widgetAlwaysOnTop}
-            onChange={(e) => setWidgetAlwaysOnTop(e.target.checked)}
-            className="h-4 w-4 accent-[var(--accent)]"
+            onChange={(checked) => setWidgetAlwaysOnTop(checked)}
           />
         </label>
       </section>
@@ -492,7 +485,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.8" : "Current version: v1.0.8"}
+              {isVi ? "Phiên bản hiện tại: v1.0.9" : "Current version: v1.0.9"}
             </p>
           </div>
 
@@ -563,7 +556,7 @@ export function DesktopSettingsPage() {
           </p>
         ) : null}
 
-        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+        <label className="group flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/35">
           <div>
             <p className="text-[13px] font-medium text-[var(--text-primary)]">
               {isVi ? "Tự động cập nhật" : "Automatic updates"}
@@ -574,11 +567,9 @@ export function DesktopSettingsPage() {
                 : "Automatically check for new versions whenever Mussy starts."}
             </p>
           </div>
-          <input
-            type="checkbox"
+          <CircleCheck
             checked={autoUpdateEnabled}
-            onChange={(e) => setAutoUpdateEnabled(e.target.checked)}
-            className="h-4 w-4 accent-[var(--accent)]"
+            onChange={(checked) => setAutoUpdateEnabled(checked)}
           />
         </label>
       </section>

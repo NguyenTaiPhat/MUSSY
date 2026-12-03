@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, SlidersHorizontal, Sparkles } from "lucide-react";
+import { CircleCheck } from "@/components/ui/CircleCheck";
 import { cn } from "@/lib/utils/cn";
 import {
   EQ_BAND_LABELS,
@@ -352,28 +353,26 @@ export function SoundStudioControl({
 
           {/* Toggles: Loudness Limiter & Soft Play/Pause */}
           <div className="space-y-2 border-t border-[var(--border-hairline)] pt-2.5 text-[12px]">
-            <label className="flex cursor-pointer items-center justify-between gap-2">
+            <label className="group flex cursor-pointer items-center justify-between gap-2">
               <span className="text-[var(--text-secondary)]">
                 {isVi
                   ? "Cân bằng âm lượng & Chống vỡ tiếng"
                   : "Loudness & Anti-Clipping Limiter"}
               </span>
-              <input
-                type="checkbox"
+              <CircleCheck
+                size="sm"
                 checked={loudnessEnabled}
-                onChange={(e) => setLoudnessEnabled(e.target.checked)}
-                className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
+                onChange={(checked) => setLoudnessEnabled(checked)}
               />
             </label>
-            <label className="flex cursor-pointer items-center justify-between gap-2">
+            <label className="group flex cursor-pointer items-center justify-between gap-2">
               <span className="text-[var(--text-secondary)]">
                 {isVi ? "Chuyển êm khi Phát / Tạm dừng" : "Soft Play / Pause Fade"}
               </span>
-              <input
-                type="checkbox"
+              <CircleCheck
+                size="sm"
                 checked={softFadeEnabled}
-                onChange={(e) => setSoftFadeEnabled(e.target.checked)}
-                className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
+                onChange={(checked) => setSoftFadeEnabled(checked)}
               />
             </label>
           </div>

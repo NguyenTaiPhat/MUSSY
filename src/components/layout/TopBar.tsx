@@ -23,13 +23,18 @@ import {
 import { MussyLogo } from "@/components/brand/MussyLogo";
 import type { ArtistSummary } from "@/lib/audio/artist-catalog";
 import { formatCollabText } from "@/lib/utils/artist-credits";
+import {
+  handleArtworkImgError,
+  handleArtworkImgLoad,
+  upgradeArtworkUrl,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { useAuthStore } from "@/stores/auth-store";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 export function TopBar() {
   const router = useRouter();
@@ -310,7 +315,9 @@ export function TopBar() {
                           {isVi ? "Nghệ sĩ" : "Artists"}
                         </p>
                         {artists.map((artist) => {
-                          const avatar = sanitizeMediaUrl(artist.avatarUrl);
+                          const avatar = upgradeArtworkUrl(artist.avatarUrl, {
+                            mode: "avatar",
+                          });
                           return (
                             <Link
                               key={artist.id}
@@ -355,7 +362,7 @@ export function TopBar() {
                           {isVi ? "Bài hát" : "Songs"}
                         </p>
                         {tracks.map((track, idx) => {
-                          const cover = sanitizeMediaUrl(track.coverUrl);
+                          const cover = upgradeArtworkUrl(track.coverUrl);
                           return (
                             <button
                               key={track.id}
@@ -374,6 +381,8 @@ export function TopBar() {
                                     src={cover}
                                     alt=""
                                     referrerPolicy="no-referrer"
+                                    onLoad={handleArtworkImgLoad}
+                                    onError={handleArtworkImgError}
                                     className="h-full w-full object-cover transition-opacity group-hover:opacity-45"
                                   />
                                 ) : (

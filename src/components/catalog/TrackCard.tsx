@@ -1,13 +1,18 @@
 "use client";
 
 import { Link } from "@/lib/router";
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { Disc3, Heart, Pause, Play } from "lucide-react";
+import {
+  openTrackContextMenu,
+  useTrackContextMenuStore,
+} from "@/components/player/TrackContextMenu";
+import { useResolvedArtwork } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 export interface TrackCardProps {
   track: PlayerTrack;
@@ -32,11 +37,12 @@ export function TrackCard({
   );
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
 
-  const safeCover = sanitizeMediaUrl(track.coverUrl);
-  const [failedCover, setFailedCover] = useState<string | null>(null);
-  const showCover = Boolean(safeCover && failedCover !== safeCover);
+  const artwork = useResolvedArtwork(track.coverUrl);
 
   const isActive = currentTrackId === track.id;
+  const isContextTarget = useTrackContextMenuStore(
+    (s) => s.target?.track.id === track.id && s.target?.index === index,
+  );
   const isPlaying =
     isActive &&
     (status === "playing" ||
@@ -54,32 +60,26 @@ export function TrackCard({
 
   return (
     <article
+      onClick={handlePlay}
+      onContextMenu={(e) => openTrackContextMenu(e, { track, queue, index })}
       style={{ "--stagger-i": index } as CSSProperties}
       className={cn(
-        "animate-stagger-item group flex w-[164px] shrink-0 flex-col rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:bg-[var(--bg-raised)] sm:w-[184px]",
-        isActive && "border-[var(--accent)]/50 bg-[var(--bg-raised)]",
+        "animate-stagger-item group flex w-[164px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:bg-[var(--bg-raised)] sm:w-[184px]",
+        (isActive || isContextTarget) && "border-[var(--accent)]/50 bg-[var(--bg-raised)]",
         className,
       )}
     >
       <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-        {showCover && safeCover ? (
+        {artwork.src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={safeCover}
+            src={artwork.src}
             alt={track.title}
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
-            onLoad={(e) => {
-              if (
-                safeCover.includes("i.ytimg.com") &&
-                e.currentTarget.naturalWidth === 120 &&
-                e.currentTarget.naturalHeight === 90
-              ) {
-                setFailedCover(safeCover);
-              }
-            }}
-            onError={() => setFailedCover(safeCover)}
+            onLoad={artwork.onLoad}
+            onError={artwork.onError}
             className="h-full w-full object-cover transition-transform duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] group-hover:scale-[1.03]"
           />
         ) : (
@@ -95,7 +95,10 @@ export function TrackCard({
         <button
           type="button"
           aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-          onClick={handlePlay}
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePlay();
+          }}
           className={cn(
             "mussy-focus-ring absolute right-2 bottom-2 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-[opacity,transform] duration-150 ease-[var(--ease-mussy)]",
             isActive
@@ -113,13 +116,17 @@ export function TrackCard({
 
       <button
         type="button"
-        onClick={handlePlay}
+        onClick={(e) => {
+          e.stopPropagation();
+          handlePlay();
+        }}
         className="mussy-focus-ring truncate rounded-[4px] text-left text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:text-[var(--accent)]"
       >
         {track.title}
       </button>
       <Link
         href={`/artist/${encodeURIComponent(track.artistName)}`}
+        onClick={(e) => e.stopPropagation()}
         className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
       >
         {track.artistName}
@@ -133,7 +140,10 @@ export function TrackCard({
           type="button"
           aria-label={liked ? `Remove ${track.title} from liked` : `Like ${track.title}`}
           aria-pressed={liked}
-          onClick={() => toggleLike(track)}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleLike(track);
+          }}
           className={cn(
             "mussy-focus-ring flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] transition-[color,transform] duration-[var(--duration-micro)] ease-[var(--ease-spring-snap)] active:scale-90",
             liked

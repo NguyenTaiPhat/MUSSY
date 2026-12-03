@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import {
   Disc3,
   Heart,
@@ -12,16 +12,21 @@ import {
 } from "lucide-react";
 import { ArtistCredits } from "@/components/catalog/ArtistCredits";
 import {
+  openTrackContextMenu,
+  useTrackContextMenuStore,
+} from "@/components/player/TrackContextMenu";
+import {
   formatCollabText,
   parseTrackArtistCredits,
 } from "@/lib/utils/artist-credits";
+import { useResolvedArtwork } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 export interface TrackRowProps {
   track: PlayerTrack;
@@ -49,15 +54,16 @@ export function TrackRow({
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
 
   const isActive = currentTrackId === track.id;
+  const isContextTarget = useTrackContextMenuStore(
+    (s) => s.target?.track.id === track.id && s.target?.index === index,
+  );
   const isPlaying =
     isActive &&
     (status === "playing" ||
       status === "loading" ||
       status === "buffering" ||
       status === "retrying");
-  const safeCover = sanitizeMediaUrl(track.coverUrl);
-  const [failedCover, setFailedCover] = useState<string | null>(null);
-  const showCover = Boolean(safeCover && failedCover !== safeCover);
+  const artwork = useResolvedArtwork(track.coverUrl);
   const { albumIsArtistCredits } = parseTrackArtistCredits({
     artistName: track.artistName,
     albumTitle: track.albumTitle,
@@ -74,39 +80,38 @@ export function TrackRow({
 
   return (
     <div
+      onClick={handlePlayClick}
+      onContextMenu={(e) => openTrackContextMenu(e, { track, queue, index })}
       style={{ "--stagger-i": index } as CSSProperties}
       className={cn(
-        "animate-stagger-item group flex items-center justify-between gap-3 rounded-[8px] border px-3 py-2 transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)]",
-        isActive
-          ? "border-[var(--border-hairline)] bg-[var(--bg-raised)]"
-          : "border-transparent hover:border-[var(--border-hairline)] hover:bg-[var(--bg-raised)]",
+        "animate-stagger-item group flex cursor-pointer items-center justify-between gap-3 rounded-[8px] border px-3 py-2 transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)]",
+        isContextTarget
+          ? "border-[var(--accent)]/50 bg-[var(--bg-raised)]"
+          : isActive
+            ? "border-[var(--border-hairline)] bg-[var(--bg-raised)]"
+            : "border-transparent hover:border-[var(--border-hairline)] hover:bg-[var(--bg-raised)]",
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           type="button"
           aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
-          onClick={handlePlayClick}
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePlayClick();
+          }}
           className="mussy-focus-ring relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-card)] transition-transform duration-[var(--duration-micro)] ease-[var(--ease-spring-snap)] active:scale-95"
         >
-          {showCover && safeCover ? (
+          {artwork.src ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={safeCover}
+              src={artwork.src}
               alt=""
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
-              onLoad={(e) => {
-                if (
-                  safeCover.includes("i.ytimg.com") &&
-                  e.currentTarget.naturalWidth === 120 &&
-                  e.currentTarget.naturalHeight === 90
-                ) {
-                  setFailedCover(safeCover);
-                }
-              }}
-              onError={() => setFailedCover(safeCover)}
+              onLoad={artwork.onLoad}
+              onError={artwork.onError}
               className={cn(
                 "h-full w-full object-cover transition-opacity duration-150 ease-[var(--ease-mussy)]",
                 isActive ? "opacity-35" : "group-hover:opacity-35",
@@ -179,7 +184,10 @@ export function TrackRow({
           title={liked ? t.unlike : t.like}
           aria-label={liked ? `Remove ${track.title} from liked` : `Like ${track.title}`}
           aria-pressed={liked}
-          onClick={() => toggleLike(track)}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleLike(track);
+          }}
           className={cn(
             "mussy-focus-ring flex h-8 w-8 items-center justify-center rounded-[8px] transition-[color,background-color,transform] duration-[var(--duration-micro)] ease-[var(--ease-spring-snap)] hover:bg-[var(--bg-card)] active:scale-90",
             liked
@@ -199,7 +207,10 @@ export function TrackRow({
           type="button"
           title={t.playNext}
           aria-label={`Play ${track.title} next`}
-          onClick={() => enqueueNext(track)}
+          onClick={(e) => {
+            e.stopPropagation();
+            enqueueNext(track);
+          }}
           className="mussy-focus-ring hidden h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] sm:flex"
         >
           <PlusSquare size={15} strokeWidth={1.5} />
@@ -209,7 +220,10 @@ export function TrackRow({
           type="button"
           title={t.addToQueue}
           aria-label={`Add ${track.title} to queue`}
-          onClick={() => addToQueue(track)}
+          onClick={(e) => {
+            e.stopPropagation();
+            addToQueue(track);
+          }}
           className="mussy-focus-ring flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
         >
           <ListPlus size={15} strokeWidth={1.5} />
@@ -219,7 +233,8 @@ export function TrackRow({
           type="button"
           title={t.openLyrics}
           aria-label={`Open lyrics for ${track.title}`}
-          onClick={() => {
+          onClick={(e) => {
+            e.stopPropagation();
             if (!isActive) {
               playTrack(track, queue, index);
             }

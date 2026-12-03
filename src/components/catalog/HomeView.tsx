@@ -15,6 +15,7 @@ import {
 import { GenreCardsGrid } from "@/components/catalog/GenreCardsGrid";
 import { TrackCard } from "@/components/catalog/TrackCard";
 import { TrackRow } from "@/components/catalog/TrackRow";
+import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import { Button } from "@/components/ui/Button";
 import {
   GLOBAL_CURATED_TRACKS,
@@ -22,11 +23,15 @@ import {
   VIETNAMESE_CURATED_TRACKS,
   VIETNAMESE_FEATURED_ARTISTS,
 } from "@/lib/catalog/curated-youtube-catalog";
+import {
+  upgradeArtworkUrl,
+  useResolvedArtwork,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 export interface GenreItem {
   id: string;
@@ -57,9 +62,7 @@ function QuickPlayTile({
   const playTrack = usePlayerStore((s) => s.playTrack);
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause);
 
-  const safeCover = sanitizeMediaUrl(track.coverUrl);
-  const [failedCover, setFailedCover] = useState<string | null>(null);
-  const showCover = Boolean(safeCover && failedCover !== safeCover);
+  const artwork = useResolvedArtwork(track.coverUrl);
 
   const isActive = currentTrackId === track.id;
   const isPlaying =
@@ -81,6 +84,7 @@ function QuickPlayTile({
     <button
       type="button"
       onClick={handleClick}
+      onContextMenu={(e) => openTrackContextMenu(e, { track, queue, index })}
       style={{ "--stagger-i": index } as CSSProperties}
       className={cn(
         "animate-stagger-item group mussy-focus-ring flex h-14 w-full items-center gap-3 overflow-hidden rounded-[8px] border text-left transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] active:scale-[0.985]",
@@ -90,22 +94,14 @@ function QuickPlayTile({
       )}
     >
       <div className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--bg-canvas)]">
-        {showCover && safeCover ? (
+        {artwork.src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={safeCover}
+            src={artwork.src}
             alt=""
             referrerPolicy="no-referrer"
-            onLoad={(e) => {
-              if (
-                safeCover.includes("i.ytimg.com") &&
-                e.currentTarget.naturalWidth === 120 &&
-                e.currentTarget.naturalHeight === 90
-              ) {
-                setFailedCover(safeCover);
-              }
-            }}
-            onError={() => setFailedCover(safeCover)}
+            onLoad={artwork.onLoad}
+            onError={artwork.onError}
             className="h-full w-full object-cover"
           />
         ) : (
@@ -155,7 +151,7 @@ function ArtistAvatar({
   name: string;
   initialUrl: string;
 }) {
-  const safeInitial = sanitizeMediaUrl(initialUrl);
+  const safeInitial = upgradeArtworkUrl(initialUrl, { mode: "avatar" });
   const [override, setOverride] = useState<{
     forUrl: string | null;
     src: string | null;
@@ -176,7 +172,10 @@ function ArtistAvatar({
           const json = (await res.json()) as {
             data?: { artist?: { avatarUrl?: string | null } | null } | null;
           };
-          const fresh = sanitizeMediaUrl(json?.data?.artist?.avatarUrl ?? null);
+          const fresh = upgradeArtworkUrl(
+            json?.data?.artist?.avatarUrl ?? null,
+            { mode: "avatar" },
+          );
           if (fresh && fresh !== src) {
             setOverride({ forUrl: safeInitial, src: fresh });
             return;

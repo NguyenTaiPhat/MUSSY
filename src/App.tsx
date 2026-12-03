@@ -11,6 +11,7 @@ import { UpdateBanner } from "@/components/desktop/UpdateBanner";
 import { AppShell } from "@/components/layout/AppShell";
 import { PlayerDock } from "@/components/layout/PlayerDock";
 import { AudioEngineProvider } from "@/components/player/AudioEngineProvider";
+import { TrackContextMenu } from "@/components/player/TrackContextMenu";
 import { AmbientTrackBackdrop } from "@/components/theme/AmbientTrackBackdrop";
 import { ThemeSync } from "@/components/theme/ThemeSync";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -36,6 +37,27 @@ function ScrollToTop() {
 function ArtistRouteWrapper() {
   const { id } = useParams();
   return <ArtistView artistId={id ?? ""} />;
+}
+
+function NativeContextGuard() {
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, [contenteditable="true"], .select-text',
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => {
+      window.removeEventListener("contextmenu", onContextMenu);
+    };
+  }, []);
+  return null;
 }
 
 function MainDesktopApp() {
@@ -88,6 +110,7 @@ function MainDesktopApp() {
         <UpdateBanner />
         <AudioEngineProvider />
         <PlayerDock />
+        <TrackContextMenu />
       </div>
     </ToastProvider>
   );
@@ -96,6 +119,7 @@ function MainDesktopApp() {
 export function App() {
   return (
     <HashRouter>
+      <NativeContextGuard />
       <ThemeSync />
       <Routes>
         <Route path="/widget" element={<WidgetPage />} />

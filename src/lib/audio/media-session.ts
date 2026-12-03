@@ -1,8 +1,5 @@
-import {
-  sanitizeMediaUrl,
-  type PlaybackStatus,
-  type PlayerTrack,
-} from "@/types/player";
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
+import type { PlaybackStatus, PlayerTrack } from "@/types/player";
 
 export interface MediaSessionHandlers {
   onPlay?: () => void;
@@ -31,7 +28,7 @@ function getMediaSession(): MediaSession | null {
 }
 
 function resolveArtworkUrl(coverUrl: string | null | undefined): string | null {
-  const safe = sanitizeMediaUrl(coverUrl);
+  const safe = upgradeArtworkUrl(coverUrl);
   if (!safe) return null;
 
   if (safe.startsWith("/")) {

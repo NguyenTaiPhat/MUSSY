@@ -23,15 +23,21 @@ import {
 } from "lucide-react";
 import { TrackCard } from "@/components/catalog/TrackCard";
 import { TrackRow } from "@/components/catalog/TrackRow";
+import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import type { ArtistSummary } from "@/lib/audio/artist-catalog";
+import {
+  handleArtworkImgError,
+  handleArtworkImgLoad,
+  upgradeArtworkUrl,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
+import type { PlayerTrack } from "@/types/player";
 
 type CategoryFilter = "all" | "tracks" | "artists" | "albums" | "playlists";
 
@@ -271,7 +277,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
 
   const topResult = combinedResults[0] ?? null;
   const songRows = combinedResults.slice(0, 12);
-  const topCover = sanitizeMediaUrl(topResult?.coverUrl);
+  const topCover = upgradeArtworkUrl(topResult?.coverUrl);
   const isTopActive = Boolean(topResult && currentTrackId === topResult.id);
   const isTopPlaying =
     isTopActive &&
@@ -752,13 +758,30 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                   <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
                     {t.topResult}
                   </h2>
-                  <div className="group relative flex flex-col justify-between rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 transition-colors duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-raised)]">
+                  <div
+                    onClick={() =>
+                      isTopActive
+                        ? togglePlayPause()
+                        : playTrack(topResult, combinedResults, 0)
+                    }
+                    onContextMenu={(e) =>
+                      openTrackContextMenu(e, {
+                        track: topResult,
+                        queue: combinedResults,
+                        index: 0,
+                      })
+                    }
+                    className="group relative flex cursor-pointer flex-col justify-between rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 transition-colors duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-raised)]"
+                  >
                     <div className="space-y-4">
                       {topCover ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={topCover}
                           alt={topResult.title}
+                          referrerPolicy="no-referrer"
+                          onLoad={handleArtworkImgLoad}
+                          onError={handleArtworkImgError}
                           className="h-24 w-24 rounded-[10px] border border-[var(--border-hairline)] object-cover"
                         />
                       ) : (
@@ -774,6 +797,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                         <div className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)]">
                           <Link
                             href={`/artist/${encodeURIComponent(topResult.artistName)}`}
+                            onClick={(e) => e.stopPropagation()}
                             className="transition-colors hover:text-[var(--text-primary)]"
                           >
                             {topResult.artistName}
@@ -786,7 +810,10 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                       <button
                         type="button"
                         aria-label={isTopLiked ? "Unlike top result" : "Like top result"}
-                        onClick={() => toggleLike(topResult)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleLike(topResult);
+                        }}
                         className={cn(
                           "mussy-focus-ring flex h-9 w-9 items-center justify-center rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]",
                           isTopLiked ? "text-[var(--accent)]" : "text-[var(--text-muted)]",
@@ -804,11 +831,14 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                         aria-label={
                           isTopPlaying ? `Pause ${topResult.title}` : `Play ${topResult.title}`
                         }
-                        onClick={() =>
-                          isTopActive
-                            ? togglePlayPause()
-                            : playTrack(topResult, combinedResults, 0)
-                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isTopActive) {
+                            togglePlayPause();
+                          } else {
+                            playTrack(topResult, combinedResults, 0);
+                          }
+                        }}
                         className="mussy-focus-ring flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-md transition-opacity duration-150 ease-[var(--ease-mussy)] hover:opacity-90"
                       >
                         {isTopPlaying ? (

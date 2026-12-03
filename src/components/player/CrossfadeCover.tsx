@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import {
+  getAmbientCoverUrl,
+  getArtworkFallbackUrl,
+  useResolvedArtwork,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { useDesktopStore } from "@/stores/desktop-store";
 import { usePlayerStore, type PlayerState } from "@/stores/player-store";
@@ -95,15 +100,16 @@ export function AmbientCoverCrossfade({
   fallback?: ReactNode;
 }) {
   const motion = useAmbientMotion(pauseWhenExpanded);
+  const ambientUrl = getAmbientCoverUrl(coverUrl);
   const [pair, setPair] = useState<CoverPair>({
-    current: coverUrl,
+    current: ambientUrl,
     previous: null,
     seq: 0,
   });
 
-  if (coverUrl !== pair.current) {
+  if (ambientUrl !== pair.current) {
     setPair((prev) => ({
-      current: coverUrl,
+      current: ambientUrl,
       previous: prev.current,
       seq: prev.seq + 1,
     }));
@@ -222,6 +228,47 @@ interface PosterPair {
   seq: number;
 }
 
+function PosterImage({
+  url,
+  alt,
+  imgClassName,
+  fallback,
+  onFinalError,
+  onClick,
+}: {
+  url: string | null;
+  alt: string;
+  imgClassName?: string;
+  fallback: ReactNode;
+  onFinalError?: (url: string) => void;
+  onClick?: () => void;
+}) {
+  const artwork = useResolvedArtwork(url);
+
+  if (!artwork.src) {
+    return <>{fallback}</>;
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={artwork.src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onLoad={artwork.onLoad}
+      onError={() => {
+        const hasNext = Boolean(getArtworkFallbackUrl(artwork.src));
+        artwork.onError();
+        if (!hasNext && url) {
+          onFinalError?.(url);
+        }
+      }}
+      onClick={onClick}
+      className={imgClassName}
+    />
+  );
+}
+
 /**
  * Directionally slides & crossfades artwork posters when changing songs.
  * Outgoing ghost layer is hidden from assistive tech to keep alt-text queries unique.
@@ -312,17 +359,12 @@ export function PosterCrossfade({
             outClass,
           )}
         >
-          {pair.previous.coverUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={pair.previous.coverUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              className={imgClassName}
-            />
-          ) : (
-            fallback
-          )}
+          <PosterImage
+            url={pair.previous.coverUrl}
+            alt=""
+            imgClassName={imgClassName}
+            fallback={fallback}
+          />
         </div>
       ) : null}
 
@@ -335,19 +377,14 @@ export function PosterCrossfade({
           inClass,
         )}
       >
-        {pair.current.coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={pair.current.coverUrl}
-            alt={alt}
-            referrerPolicy="no-referrer"
-            onError={() => onError?.(pair.current.coverUrl!)}
-            onClick={onClick}
-            className={imgClassName}
-          />
-        ) : (
-          fallback
-        )}
+        <PosterImage
+          url={pair.current.coverUrl}
+          alt={alt}
+          imgClassName={imgClassName}
+          fallback={fallback}
+          onFinalError={onError}
+          onClick={onClick}
+        />
       </div>
     </div>
   );

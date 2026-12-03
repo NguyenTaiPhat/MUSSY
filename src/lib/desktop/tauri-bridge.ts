@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import type { PlayerTrack } from "@/types/player";
 
 export function isTauriRuntime(): boolean {
@@ -104,7 +105,7 @@ export function ytmItemToPlayerTrack(item: YtmTrackItem): PlayerTrack {
     albumTitle: item.albumTitle,
     durationSec: item.durationSec > 0 ? item.durationSec : 210,
     coverUrl:
-      item.coverUrl ||
+      upgradeArtworkUrl(item.coverUrl) ||
       `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
     audioSourceType: "youtube_embed",
     sourceProvider: "youtube_embed",

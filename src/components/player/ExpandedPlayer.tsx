@@ -35,6 +35,7 @@ import {
   PosterStageWithHandoff,
   TrackHandoffBridge,
 } from "@/components/player/TrackHandoff";
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import {
@@ -43,7 +44,6 @@ import {
 } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import { sanitizeMediaUrl } from "@/types/player";
 
 export function ExpandedPlayer() {
   const expandedOpen = usePlayerStore((s) => s.expandedOpen);
@@ -163,7 +163,7 @@ export function ExpandedPlayer() {
     status === "retrying";
   const isBuffering =
     status === "loading" || status === "buffering" || status === "retrying";
-  const safeCover = sanitizeMediaUrl(currentTrack?.coverUrl);
+  const safeCover = upgradeArtworkUrl(currentTrack?.coverUrl);
   const showCover = Boolean(safeCover && failedCover !== safeCover);
   const transitionDirection = getTrackTransitionDirection(lastTransitionSource);
   const metaMotionClass = getTrackMetaMotionClass(transitionDirection);

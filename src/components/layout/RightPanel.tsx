@@ -31,6 +31,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
 import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { useTranslation } from "@/stores/language-store";
@@ -41,7 +42,6 @@ import {
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { RightPanelTab } from "@/types/navigation";
-import { sanitizeMediaUrl } from "@/types/player";
 
 function NowPlayingTabContent({
   onSwitchTab,
@@ -123,7 +123,7 @@ function NowPlayingTabContent({
     );
   }
 
-  const safeCover = sanitizeMediaUrl(currentTrack.coverUrl);
+  const safeCover = upgradeArtworkUrl(currentTrack.coverUrl);
   const isLiked = likedTracks.some((item) => item.id === currentTrack.id);
   const transitionDirection = getTrackTransitionDirection(lastTransitionSource);
   const metaMotionClass = getTrackMetaMotionClass(transitionDirection);
@@ -414,7 +414,7 @@ export function RightPanel() {
     return null;
   }
 
-  const safeCover = sanitizeMediaUrl(currentTrack?.coverUrl);
+  const safeCover = upgradeArtworkUrl(currentTrack?.coverUrl);
   const hasPosterBackdrop = Boolean(currentTrack && safeCover);
   const immersiveTheme = hasPosterBackdrop || (activeTab === "now-playing" && Boolean(currentTrack));
 

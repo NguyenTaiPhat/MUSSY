@@ -513,7 +513,7 @@ async function handleArtistDetail(
             genre = item.primaryGenreName;
           }
           const cover = item.artworkUrl100
-            ? item.artworkUrl100.replace("100x100bb", "600x600bb")
+            ? item.artworkUrl100.replace("100x100bb", "800x800bb")
             : null;
           if (!avatarUrl && cover) avatarUrl = cover;
           const year = item.releaseDate ? item.releaseDate.slice(0, 4) : null;

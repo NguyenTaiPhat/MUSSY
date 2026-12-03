@@ -35,6 +35,7 @@ import { formatCollabText } from "@/lib/utils/artist-credits";
 import { ExpandedPlayer } from "@/components/player/ExpandedPlayer";
 import { ProgressScrubber } from "@/components/player/ProgressScrubber";
 import { SleepTimerControl } from "@/components/player/SleepTimerControl";
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { useTranslation } from "@/stores/language-store";
@@ -45,7 +46,6 @@ import {
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { RightPanelTab } from "@/types/navigation";
-import { sanitizeMediaUrl } from "@/types/player";
 
 const AUTH_ROUTES = [
   "/login",
@@ -165,7 +165,7 @@ export function PlayerDock() {
     return null;
   }
 
-  const safeCover = sanitizeMediaUrl(currentTrack?.coverUrl);
+  const safeCover = upgradeArtworkUrl(currentTrack?.coverUrl);
   const showCover = Boolean(safeCover && failedCover !== safeCover);
   const transitionDirection = getTrackTransitionDirection(lastTransitionSource);
   const metaMotionClass = getTrackMetaMotionClass(transitionDirection);

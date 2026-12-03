@@ -269,6 +269,84 @@ fn runs_text(val: &Value) -> String {
     String::new()
 }
 
+fn upscale_thumbnail_url(url: &str, is_banner: bool) -> String {
+    if !(url.contains("googleusercontent.com/") || url.contains("ggpht.com/")) {
+        return url.to_string();
+    }
+    let Some(eq_idx) = url.rfind('=') else {
+        return url.to_string();
+    };
+    let (prefix, params) = (&url[..eq_idx], &url[eq_idx + 1..]);
+    if params.is_empty() || params.contains('/') {
+        return url.to_string();
+    }
+
+    let mut tokens: Vec<String> = params.split('-').map(|s| s.to_string()).collect();
+    let mut changed = false;
+
+    for i in 0..tokens.len() {
+        if i + 1 < tokens.len()
+            && tokens[i].starts_with('w')
+            && tokens[i + 1].starts_with('h')
+        {
+            if let (Ok(w), Ok(h)) = (
+                tokens[i][1..].parse::<u32>(),
+                tokens[i + 1][1..].parse::<u32>(),
+            ) {
+                if w > 0 && h > 0 {
+                    let is_ultra_wide = (w as f64) > (h as f64) * 2.0;
+                    if is_banner || is_ultra_wide {
+                        let target_w = 1600u32;
+                        if w < target_w {
+                            let new_h = ((h as f64) * (target_w as f64) / (w as f64))
+                                .round()
+                                .max(1.0) as u32;
+                            tokens[i] = format!("w{target_w}");
+                            tokens[i + 1] = format!("h{new_h}");
+                            changed = true;
+                        }
+                    } else {
+                        let target = 800u32;
+                        let longest = w.max(h);
+                        if longest < target {
+                            let scale = (target as f64) / (longest as f64);
+                            let new_w = ((w as f64) * scale).round().max(1.0) as u32;
+                            let new_h = ((h as f64) * scale).round().max(1.0) as u32;
+                            tokens[i] = format!("w{new_w}");
+                            tokens[i + 1] = format!("h{new_h}");
+                            changed = true;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    if !changed {
+        for tok in &mut tokens {
+            if let Some(rest) = tok.strip_prefix('s') {
+                if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()) {
+                    if let Ok(s) = rest.parse::<u32>() {
+                        let target = if is_banner { 1600u32 } else { 544u32 };
+                        if s > 0 && s < target {
+                            *tok = format!("s{target}");
+                            changed = true;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    if changed {
+        format!("{prefix}={}", tokens.join("-"))
+    } else {
+        url.to_string()
+    }
+}
+
 fn best_thumbnail(val: &Value) -> Option<String> {
     let thumbs = val
         .get("thumbnail")
@@ -281,7 +359,7 @@ fn best_thumbnail(val: &Value) -> Option<String> {
         .last()
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
-        .map(|s| s.to_string())
+        .map(|s| upscale_thumbnail_url(s, false))
 }
 
 fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
@@ -399,7 +477,7 @@ fn parse_two_row_item(item: &Value) -> Option<YtmTrackItem> {
         .and_then(|a| a.last())
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
-        .map(|s| s.to_string());
+        .map(|s| upscale_thumbnail_url(s, false));
 
     Some(YtmTrackItem {
         video_id,
@@ -474,7 +552,7 @@ fn collect_playlists_recursive(val: &Value, out: &mut Vec<YtmPlaylistSummary>, l
                                 .and_then(|a| a.last())
                                 .and_then(|t| t.get("url"))
                                 .and_then(|u| u.as_str())
-                                .map(|s| s.to_string());
+                                .map(|s| upscale_thumbnail_url(s, false));
                             out.push(YtmPlaylistSummary {
                                 playlist_id,
                                 title,
@@ -629,7 +707,7 @@ pub async fn ytm_get_status(app: AppHandle) -> Result<YtmAccountStatus, String> 
                     .and_then(|a| a.last())
                     .and_then(|t| t.get("url"))
                     .and_then(|u| u.as_str())
-                    .map(|s| s.to_string());
+                    .map(|s| upscale_thumbnail_url(s, false));
 
                 return Ok(YtmAccountStatus {
                     authenticated: true,
@@ -787,7 +865,7 @@ pub async fn ytm_get_album_tracks(
                         .and_then(|a| a.last())
                         .and_then(|t| t.get("url"))
                         .and_then(|u| u.as_str())
-                        .map(|s| s.to_string())
+                        .map(|s| upscale_thumbnail_url(s, false))
                 })
                 .or_else(|| cover_url.clone());
 
@@ -1159,7 +1237,7 @@ fn collect_artist_releases(
                                 .and_then(|a| a.last())
                                 .and_then(|t| t.get("url"))
                                 .and_then(|u| u.as_str())
-                                .map(|s| s.to_string());
+                                .map(|s| upscale_thumbnail_url(s, false));
                             let sub_lower = subtitle.as_deref().unwrap_or("").to_lowercase();
                             let is_single = sub_lower.contains("single")
                                 || sub_lower.contains("đĩa đơn")
@@ -1292,7 +1370,7 @@ fn collect_related_artists(val: &Value, out: &mut Vec<YtmRelatedArtist>, limit: 
                                 .and_then(|a| a.last())
                                 .and_then(|t| t.get("url"))
                                 .and_then(|u| u.as_str())
-                                .map(|s| s.to_string());
+                                .map(|s| upscale_thumbnail_url(s, false));
                             out.push(YtmRelatedArtist {
                                 id: bid.to_string(),
                                 name,
@@ -1399,24 +1477,29 @@ pub async fn ytm_get_artist(
         .map(runs_text)
         .filter(|s| !s.is_empty());
 
-    let thumbs = header
+    let banner_thumbs = header
         .and_then(|h| {
             h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
                 .or_else(|| h.pointer("/foregroundThumbnail/musicThumbnailRenderer/thumbnail/thumbnails"))
         })
         .and_then(|v| v.as_array());
 
-    let banner_url = thumbs
+    let fg_thumbs = header
+        .and_then(|h| h.pointer("/foregroundThumbnail/musicThumbnailRenderer/thumbnail/thumbnails"))
+        .and_then(|v| v.as_array());
+
+    let banner_url = banner_thumbs
         .and_then(|a| a.last())
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
-        .map(|s| s.to_string());
+        .map(|s| upscale_thumbnail_url(s, true));
 
-    let avatar_url = thumbs
-        .and_then(|a| a.first())
+    let avatar_url = fg_thumbs
+        .or(banner_thumbs)
+        .and_then(|a| a.last())
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
-        .map(|s| s.to_string())
+        .map(|s| upscale_thumbnail_url(s, false))
         .or_else(|| banner_url.clone());
 
     let mut tracks = Vec::new();

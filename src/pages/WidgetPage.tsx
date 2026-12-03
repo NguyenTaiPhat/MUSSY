@@ -24,6 +24,10 @@ import {
   toggleWidgetWindow,
   type PlaybackSyncPayload,
 } from "@/lib/desktop/tauri-bridge";
+import {
+  getAmbientCoverUrl,
+  useResolvedArtwork,
+} from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 
@@ -102,6 +106,8 @@ export function WidgetPage() {
   const repeatMode = state.repeatMode ?? "off";
   const isRepeatActive = repeatMode !== "off";
   const isShuffleActive = Boolean(state.shuffle);
+  const artwork = useResolvedArtwork(state.track?.coverUrl);
+  const ambientBackdropUrl = getAmbientCoverUrl(state.track?.coverUrl);
 
   const progressPct =
     state.durationSec > 0
@@ -198,9 +204,9 @@ export function WidgetPage() {
       )}
     >
       {/* Dynamic Ambient Cover Backdrop */}
-      {state.track?.coverUrl ? (
+      {ambientBackdropUrl ? (
         <img
-          src={state.track.coverUrl}
+          src={ambientBackdropUrl}
           alt=""
           referrerPolicy="no-referrer"
           className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover transition-opacity duration-500"
@@ -245,11 +251,13 @@ export function WidgetPage() {
                     : "border-white/15 bg-white/5",
                 )}
               >
-                {state.track?.coverUrl ? (
+                {artwork.src ? (
                   <img
-                    src={state.track.coverUrl}
-                    alt={state.track.title}
+                    src={artwork.src}
+                    alt={state.track?.title ?? "Cover"}
                     referrerPolicy="no-referrer"
+                    onLoad={artwork.onLoad}
+                    onError={artwork.onError}
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -394,11 +402,13 @@ export function WidgetPage() {
                 animationPlayState: isPlaying ? "running" : "paused",
               }}
             >
-              {state.track?.coverUrl ? (
+              {artwork.src ? (
                 <img
-                  src={state.track.coverUrl}
-                  alt={state.track.title}
+                  src={artwork.src}
+                  alt={state.track?.title ?? "Cover"}
                   referrerPolicy="no-referrer"
+                  onLoad={artwork.onLoad}
+                  onError={artwork.onError}
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -586,11 +596,13 @@ export function WidgetPage() {
                     : "border-white/15 bg-white/5",
                 )}
               >
-                {state.track?.coverUrl ? (
+                {artwork.src ? (
                   <img
-                    src={state.track.coverUrl}
-                    alt={state.track.title}
+                    src={artwork.src}
+                    alt={state.track?.title ?? "Cover"}
                     referrerPolicy="no-referrer"
+                    onLoad={artwork.onLoad}
+                    onError={artwork.onError}
                     className="h-full w-full object-cover"
                   />
                 ) : (
