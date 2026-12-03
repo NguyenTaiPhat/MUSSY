@@ -1,71 +1,129 @@
 import { useEffect, useState } from "react";
+import { useAmbientMotion } from "@/components/player/CrossfadeCover";
+import { cn } from "@/lib/utils/cn";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
+
+interface CoverState {
+  current: string | null;
+  previous: string | null;
+  seq: number;
+}
 
 /**
  * Full-app dynamic ambient background that tints the entire window
  * (TitleBar, Sidebar, TopBar, canvas & frosted cards) from the playing track's cover art.
+ * Gently drifts two counter-moving GPU layers while playing, pausing automatically
+ * when playback stops, the window is hidden, or ExpandedPlayer covers the canvas.
  */
 export function AmbientTrackBackdrop() {
   const coverUrl = usePlayerStore((s) => s.currentTrack?.coverUrl ?? null);
   const theme = useUIStore((s) => s.theme);
+  const motion = useAmbientMotion(true);
 
-  const [activeCover, setActiveCover] = useState<string | null>(coverUrl);
-  const [prevCover, setPrevCover] = useState<string | null>(null);
+  const [pair, setPair] = useState<CoverState>({
+    current: coverUrl,
+    previous: null,
+    seq: 0,
+  });
+
+  if (coverUrl !== pair.current) {
+    setPair((prev) => ({
+      current: coverUrl,
+      previous: prev.current,
+      seq: prev.seq + 1,
+    }));
+  }
 
   useEffect(() => {
-    if (coverUrl === activeCover) return;
-    setPrevCover(activeCover);
-    setActiveCover(coverUrl);
+    if (!pair.previous) return;
+    const timer = window.setTimeout(() => {
+      setPair((prev) =>
+        prev.previous ? { ...prev, previous: null } : prev,
+      );
+    }, 960);
+    return () => window.clearTimeout(timer);
+  }, [pair.previous, pair.seq]);
 
-    const timer = setTimeout(() => {
-      setPrevCover(null);
-    }, 850);
-    return () => clearTimeout(timer);
-  }, [coverUrl, activeCover]);
-
-  if (!activeCover && !prevCover) return null;
+  if (!pair.current && !pair.previous) return null;
 
   const isLight = theme === "light";
+  const filterStyle = isLight
+    ? "blur(80px) saturate(1.85) brightness(1.12)"
+    : "blur(80px) saturate(1.9) brightness(0.86)";
+  const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
+
+  const renderDriftImages = (src: string) => {
+    if (!motion.enabled) {
+      return (
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full scale-125 object-cover"
+          style={{ filter: filterStyle }}
+        />
+      );
+    }
+
+    return (
+      <>
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={cn(
+            "absolute -inset-[16%] h-[132%] w-[132%] max-w-none object-cover ambient-subtle-a",
+            pausedClass,
+          )}
+          style={{ filter: filterStyle }}
+        />
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={cn(
+            "absolute -inset-[16%] h-[132%] w-[132%] max-w-none object-cover ambient-subtle-b",
+            pausedClass,
+          )}
+          style={{ filter: filterStyle, opacity: 0.45 }}
+        />
+      </>
+    );
+  };
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[var(--bg-canvas)]"
     >
-      {/* Outgoing cover for smooth crossfade */}
-      {prevCover ? (
-        <img
-          key={`prev-${prevCover}`}
-          src={prevCover}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full scale-125 object-cover transition-opacity duration-700"
-          style={{
-            opacity: 0,
-            filter: isLight
-              ? "blur(80px) saturate(1.85) brightness(1.12)"
-              : "blur(80px) saturate(1.9) brightness(0.86)",
-          }}
-        />
-      ) : null}
+      <div
+        className="absolute inset-0 transition-opacity duration-500"
+        style={{ opacity: isLight ? 0.52 : 0.48 }}
+      >
+        {/* Outgoing cover for smooth crossfade */}
+        {pair.previous ? (
+          <div
+            key={`prev-${pair.seq}-${pair.previous}`}
+            className="absolute inset-0"
+          >
+            {renderDriftImages(pair.previous)}
+          </div>
+        ) : null}
 
-      {/* Active cover ambient wash covering the entire app */}
-      {activeCover ? (
-        <img
-          key={`active-${activeCover}`}
-          src={activeCover}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full scale-125 object-cover transition-opacity duration-700 ease-out"
-          style={{
-            opacity: isLight ? 0.52 : 0.48,
-            filter: isLight
-              ? "blur(80px) saturate(1.85) brightness(1.12)"
-              : "blur(80px) saturate(1.9) brightness(0.86)",
-          }}
-        />
-      ) : null}
+        {/* Active cover ambient wash covering the entire app */}
+        {pair.current ? (
+          <div
+            key={`active-${pair.seq}-${pair.current}`}
+            className={cn(
+              "absolute inset-0",
+              pair.seq > 0 && "animate-ambient-crossfade",
+            )}
+          >
+            {renderDriftImages(pair.current)}
+          </div>
+        ) : null}
+      </div>
 
       {/* Even, contrast-preserving veil across the whole window */}
       <div

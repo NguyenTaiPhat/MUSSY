@@ -2,7 +2,51 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils/cn";
-import type { PlayerState } from "@/stores/player-store";
+import { useDesktopStore } from "@/stores/desktop-store";
+import { usePlayerStore, type PlayerState } from "@/stores/player-store";
+
+export type AmbientDriftMode = "none" | "aurora" | "subtle";
+
+/**
+ * Tracks whether ambient background drift should be mounted and actively running.
+ * Automatically pauses when playback is paused, window is hidden/minimized to tray,
+ * obscured by ExpandedPlayer (when requested), or disabled in Settings.
+ */
+export function useAmbientMotion(pauseWhenExpanded = false) {
+  const enabled = useDesktopStore((s) => s.ambientMotionEnabled);
+  const expandedOpen = usePlayerStore((s) => s.expandedOpen);
+  const isPlaying = usePlayerStore(
+    (s) =>
+      s.status === "playing" ||
+      s.status === "loading" ||
+      s.status === "buffering",
+  );
+  const [isVisible, setIsVisible] = useState<boolean>(() =>
+    typeof document === "undefined"
+      ? true
+      : document.visibilityState === "visible",
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibilityChange = () => {
+      setIsVisible(document.visibilityState === "visible");
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  return {
+    enabled,
+    running:
+      enabled &&
+      isPlaying &&
+      isVisible &&
+      (!pauseWhenExpanded || !expandedOpen),
+  };
+}
 
 export type TrackTransitionDirection = "next" | "prev" | "change";
 
@@ -33,16 +77,24 @@ interface CoverPair {
 /**
  * Crossfades blurred ambient background images smoothly between tracks
  * instead of abruptly swapping `backgroundImage` in a single frame.
+ * Optionally renders dual counter-drifting GPU-composited aurora layers.
  */
 export function AmbientCoverCrossfade({
   coverUrl,
   className,
+  opacityClassName,
+  drift = "none",
+  pauseWhenExpanded = false,
   fallback,
 }: {
   coverUrl: string | null;
   className?: string;
+  opacityClassName?: string;
+  drift?: AmbientDriftMode;
+  pauseWhenExpanded?: boolean;
   fallback?: ReactNode;
 }) {
+  const motion = useAmbientMotion(pauseWhenExpanded);
   const [pair, setPair] = useState<CoverPair>({
     current: coverUrl,
     previous: null,
@@ -71,27 +123,89 @@ export function AmbientCoverCrossfade({
     return fallback ?? null;
   }
 
+  const shouldDrift = drift !== "none" && motion.enabled;
+  const driftAClass =
+    drift === "aurora" ? "ambient-aurora-a" : "ambient-subtle-a";
+  const driftBClass =
+    drift === "aurora" ? "ambient-aurora-b" : "ambient-subtle-b";
+  const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
+
+  const renderCoverLayers = (url: string) => {
+    if (!shouldDrift) {
+      return (
+        <div
+          className={className}
+          style={{ backgroundImage: `url("${url}")` }}
+        />
+      );
+    }
+    return (
+      <>
+        <div
+          className={cn(className, driftAClass, pausedClass)}
+          style={{ backgroundImage: `url("${url}")` }}
+        />
+        <div
+          className={cn(className, driftBClass, pausedClass)}
+          style={{ backgroundImage: `url("${url}")`, opacity: 0.48 }}
+        />
+      </>
+    );
+  };
+
+  if (drift === "none" && !opacityClassName) {
+    return (
+      <>
+        {pair.previous ? (
+          <div
+            key={`amb-prev-${pair.seq}-${pair.previous}`}
+            aria-hidden="true"
+            className={className}
+            style={{ backgroundImage: `url("${pair.previous}")` }}
+          />
+        ) : null}
+        {pair.current ? (
+          <div
+            key={`amb-curr-${pair.seq}-${pair.current}`}
+            aria-hidden="true"
+            className={cn(
+              className,
+              pair.seq > 0 && "animate-ambient-crossfade",
+            )}
+            style={{ backgroundImage: `url("${pair.current}")` }}
+          />
+        ) : fallback ?? null}
+      </>
+    );
+  }
+
   return (
     <>
-      {pair.previous ? (
-        <div
-          key={`amb-prev-${pair.seq}-${pair.previous}`}
-          aria-hidden="true"
-          className={className}
-          style={{ backgroundImage: `url("${pair.previous}")` }}
-        />
-      ) : null}
-      {pair.current ? (
-        <div
-          key={`amb-curr-${pair.seq}-${pair.current}`}
-          aria-hidden="true"
-          className={cn(
-            className,
-            pair.seq > 0 && "animate-ambient-crossfade",
-          )}
-          style={{ backgroundImage: `url("${pair.current}")` }}
-        />
-      ) : fallback ?? null}
+      <div
+        aria-hidden="true"
+        className={cn("absolute inset-0", opacityClassName)}
+      >
+        {pair.previous ? (
+          <div
+            key={`amb-prev-${pair.seq}-${pair.previous}`}
+            className="absolute inset-0"
+          >
+            {renderCoverLayers(pair.previous)}
+          </div>
+        ) : null}
+        {pair.current ? (
+          <div
+            key={`amb-curr-${pair.seq}-${pair.current}`}
+            className={cn(
+              "absolute inset-0",
+              pair.seq > 0 && "animate-ambient-crossfade",
+            )}
+          >
+            {renderCoverLayers(pair.current)}
+          </div>
+        ) : null}
+      </div>
+      {!pair.current ? fallback ?? null : null}
     </>
   );
 }

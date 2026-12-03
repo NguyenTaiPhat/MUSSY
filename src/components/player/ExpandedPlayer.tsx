@@ -194,7 +194,9 @@ export function ExpandedPlayer() {
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden select-none">
         <AmbientCoverCrossfade
           coverUrl={safeCover}
-          className="absolute -inset-[20%] scale-125 bg-cover bg-center opacity-[var(--ep-cover-opacity)] blur-[100px] saturate-[200%] md:blur-[140px]"
+          drift="aurora"
+          opacityClassName="opacity-[var(--ep-cover-opacity)]"
+          className="absolute -inset-[22%] scale-125 bg-cover bg-center blur-[100px] saturate-[200%] md:blur-[140px]"
           fallback={
             <div className="absolute inset-0 bg-[var(--ep-bg)]" />
           }

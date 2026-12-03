@@ -450,7 +450,10 @@ export function RightPanel() {
           >
             <AmbientCoverCrossfade
               coverUrl={safeCover}
-              className="absolute inset-0 scale-125 bg-cover bg-center opacity-[var(--rp-cover-opacity)] blur-[56px] saturate-150"
+              drift="subtle"
+              pauseWhenExpanded
+              opacityClassName="opacity-[var(--rp-cover-opacity)]"
+              className="absolute -inset-[24%] scale-125 bg-cover bg-center blur-[56px] saturate-150"
             />
             <div
               className="absolute inset-0"

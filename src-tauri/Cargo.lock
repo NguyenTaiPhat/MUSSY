@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "mussy"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "keyring",
  "reqwest 0.12.28",

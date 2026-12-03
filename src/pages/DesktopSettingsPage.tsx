@@ -44,6 +44,10 @@ export function DesktopSettingsPage() {
   const setStartWithWindows = useDesktopStore((s) => s.setStartWithWindows);
   const autoUpdateEnabled = useDesktopStore((s) => s.autoUpdateEnabled);
   const setAutoUpdateEnabled = useDesktopStore((s) => s.setAutoUpdateEnabled);
+  const ambientMotionEnabled = useDesktopStore((s) => s.ambientMotionEnabled);
+  const setAmbientMotionEnabled = useDesktopStore(
+    (s) => s.setAmbientMotionEnabled,
+  );
   const widgetOpen = useDesktopStore((s) => s.widgetOpen);
   const widgetAlwaysOnTop = useDesktopStore((s) => s.widgetAlwaysOnTop);
   const setWidgetAlwaysOnTop = useDesktopStore((s) => s.setWidgetAlwaysOnTop);
@@ -215,6 +219,27 @@ export function DesktopSettingsPage() {
               type="checkbox"
               checked={startWithWindows}
               onChange={(e) => void setStartWithWindows(e.target.checked)}
+              className="h-4 w-4 accent-[var(--accent)]"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5">
+            <div>
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                {isVi
+                  ? "Chuyển động nền màu theo nhạc"
+                  : "Dynamic background motion"}
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                {isVi
+                  ? "Cho mảng màu ảnh bìa trôi nhẹ khi phát nhạc, tự dừng khi tạm dừng hoặc ẩn xuống khay để tiết kiệm GPU."
+                  : "Gently drift album art colors while playing; auto-pauses when paused or hidden to save GPU."}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={ambientMotionEnabled}
+              onChange={(e) => setAmbientMotionEnabled(e.target.checked)}
               className="h-4 w-4 accent-[var(--accent)]"
             />
           </label>
@@ -467,7 +492,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.7" : "Current version: v1.0.7"}
+              {isVi ? "Phiên bản hiện tại: v1.0.8" : "Current version: v1.0.8"}
             </p>
           </div>
 

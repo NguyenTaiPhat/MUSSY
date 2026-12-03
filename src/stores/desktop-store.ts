@@ -15,6 +15,7 @@ export interface DesktopSettingsState {
   closeToTray: boolean;
   startWithWindows: boolean;
   autoUpdateEnabled: boolean;
+  ambientMotionEnabled: boolean;
   widgetAlwaysOnTop: boolean;
   miniLyricsAlwaysOnTop: boolean;
   miniLyricsClickThrough: boolean;
@@ -32,6 +33,7 @@ export interface DesktopSettingsState {
   setCloseToTray: (value: boolean) => void;
   setStartWithWindows: (value: boolean) => Promise<void>;
   setAutoUpdateEnabled: (value: boolean) => void;
+  setAmbientMotionEnabled: (value: boolean) => void;
   setWidgetAlwaysOnTop: (value: boolean) => void;
   setMiniLyricsSettings: (
     patch: Partial<
@@ -59,6 +61,7 @@ function saveLocalSettings(state: Partial<DesktopSettingsState>) {
         closeToTray: state.closeToTray,
         startWithWindows: state.startWithWindows,
         autoUpdateEnabled: state.autoUpdateEnabled,
+        ambientMotionEnabled: state.ambientMotionEnabled,
         widgetAlwaysOnTop: state.widgetAlwaysOnTop,
         miniLyricsAlwaysOnTop: state.miniLyricsAlwaysOnTop,
         miniLyricsClickThrough: state.miniLyricsClickThrough,
@@ -76,6 +79,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   closeToTray: true,
   startWithWindows: false,
   autoUpdateEnabled: true,
+  ambientMotionEnabled: true,
   widgetAlwaysOnTop: true,
   miniLyricsAlwaysOnTop: true,
   miniLyricsClickThrough: false,
@@ -100,6 +104,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
           closeToTray: parsed.closeToTray ?? true,
           startWithWindows: parsed.startWithWindows ?? false,
           autoUpdateEnabled: parsed.autoUpdateEnabled ?? true,
+          ambientMotionEnabled: parsed.ambientMotionEnabled ?? true,
           widgetAlwaysOnTop: parsed.widgetAlwaysOnTop ?? true,
           miniLyricsAlwaysOnTop: parsed.miniLyricsAlwaysOnTop ?? true,
           miniLyricsClickThrough: parsed.miniLyricsClickThrough ?? false,
@@ -139,6 +144,11 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
 
   setAutoUpdateEnabled: (value) => {
     set({ autoUpdateEnabled: value });
+    saveLocalSettings(get());
+  },
+
+  setAmbientMotionEnabled: (value) => {
+    set({ ambientMotionEnabled: value });
     saveLocalSettings(get());
   },
 
