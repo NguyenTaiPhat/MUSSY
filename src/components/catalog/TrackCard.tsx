@@ -37,7 +37,7 @@ export function TrackCard({
   );
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
 
-  const artwork = useResolvedArtwork(track.coverUrl);
+  const artwork = useResolvedArtwork(track.coverUrl, { mode: "thumb" });
 
   const isActive = currentTrackId === track.id;
   const isContextTarget = useTrackContextMenuStore(

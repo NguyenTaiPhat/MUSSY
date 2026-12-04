@@ -371,7 +371,10 @@ export function TopBar() {
                           {isVi ? "Bài hát" : "Songs"}
                         </p>
                         {tracks.map((track, idx) => {
-                          const cover = upgradeArtworkUrl(track.coverUrl);
+                          const cover = upgradeArtworkUrl(track.coverUrl, {
+                            mode: "thumb",
+                            size: 160,
+                          });
                           return (
                             <button
                               key={track.id}

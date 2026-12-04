@@ -308,7 +308,10 @@ export function QueuePanelView({
           ) : (
             <ul className="space-y-1.5">
               {searchResults.map((track) => {
-                const safeCover = upgradeArtworkUrl(track.coverUrl);
+                const safeCover = upgradeArtworkUrl(track.coverUrl, {
+                  mode: "thumb",
+                  size: 160,
+                });
                 const status = addedStatus[track.id];
 
                 return (
@@ -469,7 +472,10 @@ export function QueuePanelView({
                 dragOverIndex === index &&
                 draggedIndex !== null &&
                 draggedIndex !== index;
-              const safeCover = upgradeArtworkUrl(track.coverUrl);
+              const safeCover = upgradeArtworkUrl(track.coverUrl, {
+                mode: "thumb",
+                size: 160,
+              });
 
               return (
                 <li

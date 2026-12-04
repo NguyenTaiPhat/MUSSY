@@ -1575,8 +1575,8 @@ textarea,
   }
   100% {
     opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
+    filter: none;
+    transform: none;
   }
 }
 
@@ -1592,8 +1592,8 @@ textarea,
   }
   100% {
     opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0);
+    filter: none;
+    transform: none;
   }
 }
 

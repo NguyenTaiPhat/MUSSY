@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import { sanitizeMediaUrl } from "@/types/player";
 
-export type ArtworkMode = "cover" | "avatar" | "banner" | "ambient";
+export type ArtworkMode = "cover" | "thumb" | "avatar" | "banner" | "ambient";
 
 export interface UpgradeArtworkOptions {
   mode?: ArtworkMode;
@@ -68,6 +68,14 @@ export function upgradeArtworkUrl(
               targetW = Math.max(1, Math.round(w * scale));
               targetH = Math.max(1, Math.round(h * scale));
             }
+          } else if (mode === "thumb") {
+            const targetThumb = options?.size ?? 360;
+            const longest = Math.max(w, h);
+            if (longest !== targetThumb) {
+              const scale = targetThumb / longest;
+              targetW = Math.max(1, Math.round(w * scale));
+              targetH = Math.max(1, Math.round(h * scale));
+            }
           } else if (mode === "banner" || isUltraWideBanner) {
             const targetBannerW = options?.size ?? 1600;
             if (w < targetBannerW) {
@@ -106,8 +114,15 @@ export function upgradeArtworkUrl(
           const target =
             mode === "ambient"
               ? 226
-              : (options?.size ?? (mode === "banner" ? 1600 : 544));
-          const shouldResize = mode === "ambient" ? s > target : s < target;
+              : mode === "thumb"
+                ? (options?.size ?? 360)
+                : (options?.size ?? (mode === "banner" ? 1600 : 544));
+          const shouldResize =
+            mode === "ambient"
+              ? s > target
+              : mode === "thumb"
+                ? s !== target
+                : s < target;
           if (shouldResize) {
             const nextParams = params.replace(
               /(^|-)s\d+(?=-|$)/,
@@ -128,7 +143,7 @@ export function upgradeArtworkUrl(
     if (match) {
       const videoId = match[1]!;
       const variant = match[2]!.toLowerCase();
-      if (mode === "ambient") {
+      if (mode === "ambient" || mode === "thumb") {
         return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
       }
       if (variant !== "maxresdefault") {
@@ -147,8 +162,18 @@ export function upgradeArtworkUrl(
     if (match) {
       const w = Number.parseInt(match[1]!, 10);
       const ext = match[3]!;
-      const target = mode === "ambient" ? 250 : (options?.size ?? 800);
-      const shouldResize = mode === "ambient" ? w > target : w < target;
+      const target =
+        mode === "ambient"
+          ? 250
+          : mode === "thumb"
+            ? (options?.size ?? 360)
+            : (options?.size ?? 800);
+      const shouldResize =
+        mode === "ambient"
+          ? w > target
+          : mode === "thumb"
+            ? w !== target
+            : w < target;
       if (shouldResize) {
         parsed.pathname = parsed.pathname.replace(
           /\/\d+x\d+bb\.(jpg|jpeg|png|webp)$/i,

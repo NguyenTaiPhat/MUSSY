@@ -62,7 +62,10 @@ function QuickPlayTile({
   const playTrack = usePlayerStore((s) => s.playTrack);
   const togglePlayPause = usePlayerStore((s) => s.togglePlayPause);
 
-  const artwork = useResolvedArtwork(track.coverUrl);
+  const artwork = useResolvedArtwork(track.coverUrl, {
+    mode: "thumb",
+    size: 160,
+  });
 
   const isActive = currentTrackId === track.id;
   const isPlaying =

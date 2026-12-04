@@ -63,7 +63,10 @@ export function TrackRow({
       status === "loading" ||
       status === "buffering" ||
       status === "retrying");
-  const artwork = useResolvedArtwork(track.coverUrl);
+  const artwork = useResolvedArtwork(track.coverUrl, {
+    mode: "thumb",
+    size: 160,
+  });
   const { albumIsArtistCredits } = parseTrackArtistCredits({
     artistName: track.artistName,
     albumTitle: track.albumTitle,

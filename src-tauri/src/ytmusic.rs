@@ -2509,8 +2509,13 @@ pub async fn ytm_get_hero_video_stream(video_id: String) -> Result<Option<String
 
     let best = candidates
         .iter()
-        .filter(|(avc, h, _)| *avc && (720..=1080).contains(h))
-        .max_by_key(|(_, h, _)| *h)
+        .find(|(avc, h, _)| *avc && *h == 720)
+        .or_else(|| {
+            candidates
+                .iter()
+                .filter(|(avc, h, _)| *avc && (720..=1080).contains(h))
+                .min_by_key(|(_, h, _)| *h)
+        })
         .or_else(|| {
             candidates
                 .iter()

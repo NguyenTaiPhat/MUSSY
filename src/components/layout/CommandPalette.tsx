@@ -439,7 +439,10 @@ export function CommandPalette() {
               {items.map((item, idx) => {
                 const selected = idx === selectedIndex;
                 const Icon = item.icon ?? Disc3;
-                const safeCover = upgradeArtworkUrl(item.coverUrl);
+                const safeCover = upgradeArtworkUrl(item.coverUrl, {
+                  mode: "thumb",
+                  size: 160,
+                });
 
                 return (
                   <li key={item.id}>

@@ -266,7 +266,10 @@ export function TrackContextMenu() {
       status === "buffering" ||
       status === "retrying");
   const isLiked = likedTracks.some((item) => item.id === track.id);
-  const safeCover = upgradeArtworkUrl(track.coverUrl);
+  const safeCover = upgradeArtworkUrl(track.coverUrl, {
+    mode: "thumb",
+    size: 160,
+  });
   const { artists } = parseTrackArtistCredits({
     artistName: track.artistName,
     albumTitle: track.albumTitle,

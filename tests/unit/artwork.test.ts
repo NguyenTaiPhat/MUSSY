@@ -89,6 +89,29 @@ describe("artwork URL upgrader & fallback chain", () => {
     );
   });
 
+  it("resizes small card/row thumbnails cleanly in thumb mode and uses hqdefault for ytimg", () => {
+    expect(
+      upgradeArtworkUrl(
+        "https://lh3.googleusercontent.com/abc123=w120-h120-l90-rj",
+        { mode: "thumb" },
+      ),
+    ).toBe("https://lh3.googleusercontent.com/abc123=w360-h360-l90-rj");
+
+    expect(
+      upgradeArtworkUrl(
+        "https://lh3.googleusercontent.com/abc123=w800-h800-l90-rj",
+        { mode: "thumb", size: 160 },
+      ),
+    ).toBe("https://lh3.googleusercontent.com/abc123=w160-h160-l90-rj");
+
+    expect(
+      upgradeArtworkUrl(
+        "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+        { mode: "thumb" },
+      ),
+    ).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+  });
+
   it("rejects unsafe URLs like javascript: and http:", () => {
     expect(upgradeArtworkUrl("http://example.com/a.jpg")).toBeNull();
     expect(upgradeArtworkUrl("javascript:alert(1)")).toBeNull();

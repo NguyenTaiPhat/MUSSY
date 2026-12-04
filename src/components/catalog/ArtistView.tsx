@@ -287,10 +287,6 @@ function ArtistHeroVideoBackdrop({
           }
           void el.play().catch(() => {});
         }}
-        onCanPlay={() => {
-          setVisible(true);
-          onStatusChange?.("ready");
-        }}
         onPlaying={() => {
           setVisible(true);
           onStatusChange?.("ready");
@@ -304,7 +300,7 @@ function ArtistHeroVideoBackdrop({
           }
         }}
         className={cn(
-          "pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700 ease-out",
+          "pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-500 ease-out",
           visible ? "opacity-100" : "opacity-0",
         )}
       />
@@ -655,7 +651,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
               onLoad={() => setLoadedHeroUrl(heroImageUrl)}
               onError={() => setFailedHeroUrl(heroImageUrl)}
               data-loaded={heroPhotoLoaded ? "true" : "false"}
-              className="mussy-hero-photo h-full w-full object-cover object-[50%_28%]"
+              className="mussy-hero-photo absolute inset-0 h-full w-full object-cover object-[50%_28%]"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--bg-raised)] to-[var(--bg-canvas)]">
@@ -1226,7 +1222,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   {release.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={upgradeArtworkUrl(release.coverUrl) ?? release.coverUrl}
+                      src={
+                        upgradeArtworkUrl(release.coverUrl, { mode: "thumb" }) ??
+                        release.coverUrl
+                      }
                       alt={release.title}
                       loading="lazy"
                       decoding="async"
@@ -1284,7 +1283,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   {release.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={upgradeArtworkUrl(release.coverUrl) ?? release.coverUrl}
+                      src={
+                        upgradeArtworkUrl(release.coverUrl, { mode: "thumb" }) ??
+                        release.coverUrl
+                      }
                       alt={release.title}
                       loading="lazy"
                       decoding="async"
@@ -1349,7 +1351,10 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   {video.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={upgradeArtworkUrl(video.coverUrl) ?? video.coverUrl}
+                      src={
+                        upgradeArtworkUrl(video.coverUrl, { mode: "thumb" }) ??
+                        video.coverUrl
+                      }
                       alt={video.title}
                       loading="lazy"
                       decoding="async"
