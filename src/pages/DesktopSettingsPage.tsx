@@ -49,6 +49,8 @@ export function DesktopSettingsPage() {
   const setAmbientMotionEnabled = useDesktopStore(
     (s) => s.setAmbientMotionEnabled,
   );
+  const discordRpcEnabled = useDesktopStore((s) => s.discordRpcEnabled);
+  const setDiscordRpcEnabled = useDesktopStore((s) => s.setDiscordRpcEnabled);
   const widgetOpen = useDesktopStore((s) => s.widgetOpen);
   const widgetAlwaysOnTop = useDesktopStore((s) => s.widgetAlwaysOnTop);
   const setWidgetAlwaysOnTop = useDesktopStore((s) => s.setWidgetAlwaysOnTop);
@@ -236,6 +238,23 @@ export function DesktopSettingsPage() {
             <CircleCheck
               checked={ambientMotionEnabled}
               onChange={(checked) => setAmbientMotionEnabled(checked)}
+            />
+          </label>
+
+          <label className="group flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/35">
+            <div>
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                Discord Rich Presence
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                {isVi
+                  ? "Hiển thị bài hát đang nghe kèm ảnh bìa và thời gian phát trên hồ sơ Discord của bạn."
+                  : "Show your currently playing track, artwork, and progress on your Discord profile."}
+              </p>
+            </div>
+            <CircleCheck
+              checked={discordRpcEnabled}
+              onChange={(checked) => setDiscordRpcEnabled(checked)}
             />
           </label>
 
@@ -485,7 +504,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.12" : "Current version: v1.0.12"}
+              {isVi ? "Phiên bản hiện tại: v1.0.13" : "Current version: v1.0.13"}
             </p>
           </div>
 

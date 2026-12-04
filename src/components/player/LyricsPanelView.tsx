@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Edit3, Mic2, RotateCcw, Search } from "lucide-react";
+import { ArrowDown, Edit3, Mic2, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
 import { findActiveLyricIndex } from "@/lib/lyrics/lrc-parser";
 import { useTrackLyrics } from "@/lib/lyrics/use-track-lyrics";
 import { cn } from "@/lib/utils/cn";
+import { formatDuration } from "@/lib/utils/format-duration";
 import { useTranslation } from "@/stores/language-store";
 import {
   usePlaybackProgressStore,
@@ -114,11 +115,13 @@ function SyncedLyricsLines({
   offsetSec = 0,
   tone = "dark",
   large = false,
+  isVi = false,
 }: {
   lines: SyncedLyricLine[];
   offsetSec?: number;
   tone?: LyricsPanelTone;
   large?: boolean;
+  isVi?: boolean;
 }) {
   const palette = getLyricsPalette(tone, large);
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
@@ -135,30 +138,17 @@ function SyncedLyricsLines({
   const listRef = useRef<HTMLDivElement | null>(null);
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
   const scrollRafRef = useRef<number | null>(null);
+  const unlockTimerRef = useRef<number | null>(null);
+  const [scrollLocked, setScrollLocked] = useState(false);
 
-  // Reset scroll to top when switching tracks
-  useEffect(() => {
-    const scrollParent = findScrollParent(listRef.current);
-    if (scrollParent) {
-      scrollParent.scrollTop = 0;
-    }
-  }, [currentTrack?.id]);
-
-  useEffect(() => {
+  const scrollToActiveLine = (instant = false) => {
     const itemEl = activeItemRef.current;
-    if (activeIndex < 0 || !itemEl) {
-      return;
-    }
-
+    if (!itemEl) return;
     const scrollParent = findScrollParent(itemEl);
-    if (!scrollParent) {
-      return;
-    }
+    if (!scrollParent) return;
 
     const parentRect = scrollParent.getBoundingClientRect();
     const itemRect = itemEl.getBoundingClientRect();
-    // Anchor the active lyric near the upper reading zone (~22% from top)
-    // so lyrics continuously glide UP as the song progresses instead of walking down.
     const anchorOffset = Math.min(120, parentRect.height * 0.22);
     const rawTarget =
       scrollParent.scrollTop + (itemRect.top - parentRect.top) - anchorOffset;
@@ -169,8 +159,9 @@ function SyncedLyricsLines({
     const targetTop = Math.min(maxScroll, Math.max(0, rawTarget));
 
     if (
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      instant ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     ) {
       scrollParent.scrollTop = targetTop;
       return;
@@ -192,7 +183,6 @@ function SyncedLyricsLines({
     const step = (now: number) => {
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / durationMs);
-      // Smooth quartic ease-out matching Apple Music lyric cadence
       const eased = 1 - Math.pow(1 - t, 4);
       scrollParent.scrollTop = startTop + delta * eased;
       if (t < 1) {
@@ -203,26 +193,73 @@ function SyncedLyricsLines({
     };
 
     scrollRafRef.current = requestAnimationFrame(step);
+  };
 
+  // Reset scroll to top & unlock auto-scroll when switching tracks
+  useEffect(() => {
+    setScrollLocked(false);
+    if (unlockTimerRef.current !== null) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+    const scrollParent = findScrollParent(listRef.current);
+    if (scrollParent) {
+      scrollParent.scrollTop = 0;
+    }
+  }, [currentTrack?.id]);
+
+  // Pause auto-scroll briefly when user manually wheels/touches the lyrics container
+  useEffect(() => {
+    const scrollParent = findScrollParent(listRef.current);
+    if (!scrollParent) return;
+
+    const handleUserScroll = () => {
+      setScrollLocked(true);
+      if (unlockTimerRef.current !== null) {
+        window.clearTimeout(unlockTimerRef.current);
+      }
+      unlockTimerRef.current = window.setTimeout(() => {
+        setScrollLocked(false);
+        unlockTimerRef.current = null;
+      }, 4500);
+    };
+
+    scrollParent.addEventListener("wheel", handleUserScroll, { passive: true });
+    scrollParent.addEventListener("touchmove", handleUserScroll, { passive: true });
+    return () => {
+      scrollParent.removeEventListener("wheel", handleUserScroll);
+      scrollParent.removeEventListener("touchmove", handleUserScroll);
+      if (unlockTimerRef.current !== null) {
+        window.clearTimeout(unlockTimerRef.current);
+      }
+    };
+  }, [currentTrack?.id, lines.length]);
+
+  useEffect(() => {
+    if (activeIndex < 0 || scrollLocked) {
+      return;
+    }
+    scrollToActiveLine();
     return () => {
       if (scrollRafRef.current !== null) {
         cancelAnimationFrame(scrollRafRef.current);
         scrollRafRef.current = null;
       }
     };
-  }, [activeIndex]);
+  }, [activeIndex, scrollLocked]);
 
   return (
     <div
       ref={listRef}
       className={cn(
-        "min-w-0 w-full space-y-4 overflow-x-hidden pt-6 pr-5 pl-3",
+        "relative min-w-0 w-full space-y-4 overflow-x-hidden pt-6 pr-5 pl-3",
         large ? "pb-[62%]" : "pb-48",
       )}
     >
       {lines.map((line, index) => {
         const active = index === activeIndex;
         const distance = activeIndex >= 0 ? Math.abs(index - activeIndex) : 2;
+        const targetSec = Math.max(0, (line.timeMs + offsetSec * 1000) / 1000);
 
         return (
           <button
@@ -230,24 +267,48 @@ function SyncedLyricsLines({
             ref={active ? activeItemRef : undefined}
             type="button"
             aria-current={active ? "true" : undefined}
-            onClick={() =>
-              requestSeek(
-                Math.max(0, (line.timeMs + offsetSec * 1000) / 1000),
-                { fade: true },
-              )
-            }
+            onClick={() => {
+              setScrollLocked(false);
+              requestSeek(targetSec, { fade: true });
+            }}
             className={cn(
-              "mussy-focus-ring block w-full rounded-[8px] px-1 py-1 text-left transition-[transform,opacity,color,filter] duration-[460ms] ease-[var(--ease-smooth-out)] active:scale-[0.98] motion-reduce:transition-none",
+              "group mussy-focus-ring flex w-full items-baseline justify-between gap-3 rounded-[8px] px-1 py-1 text-left transition-[transform,opacity,color,filter] duration-[460ms] ease-[var(--ease-smooth-out)] active:scale-[0.98] motion-reduce:transition-none",
               palette.lineBase,
               active
                 ? palette.activeLine
                 : cn(palette.inactiveColor, getInactiveDistanceClass(distance)),
             )}
           >
-            {line.text}
+            <span className="min-w-0 flex-1">{line.text}</span>
+            <span
+              aria-hidden="true"
+              className="font-mono-time shrink-0 text-[11px] font-medium tracking-normal opacity-0 transition-opacity duration-150 group-hover:opacity-65"
+            >
+              {formatDuration(targetSec)}
+            </span>
           </button>
         );
       })}
+
+      {scrollLocked && activeIndex >= 0 ? (
+        <div className="pointer-events-none sticky bottom-4 z-20 flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (unlockTimerRef.current !== null) {
+                window.clearTimeout(unlockTimerRef.current);
+                unlockTimerRef.current = null;
+              }
+              setScrollLocked(false);
+              scrollToActiveLine();
+            }}
+            className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-xl transition-transform duration-150 hover:scale-105 active:scale-95"
+          >
+            <ArrowDown size={13} strokeWidth={2} className="text-[var(--accent)]" />
+            <span>{isVi ? "Về câu đang hát" : "Jump to active line"}</span>
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -303,6 +364,32 @@ export function LyricsPanelView({
         ? "border-[var(--rp-border)] bg-[var(--rp-surface)] backdrop-blur-md"
         : undefined;
 
+  // Keyboard fine-sync shortcuts: `[` / `]` (±0.1s), `Shift+[` / `Shift+]` (±0.5s)
+  useEffect(() => {
+    if (!trackId || !hasSyncedLyrics) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "[" || event.key === "{") {
+        event.preventDefault();
+        setLyricsOffset(trackId, offsetSec - (event.shiftKey ? 0.5 : 0.1));
+      } else if (event.key === "]" || event.key === "}") {
+        event.preventDefault();
+        setLyricsOffset(trackId, offsetSec + (event.shiftKey ? 0.5 : 0.1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [trackId, hasSyncedLyrics, offsetSec, setLyricsOffset]);
+
   if (!trackId) {
     return (
       <StateCard
@@ -351,23 +438,34 @@ export function LyricsPanelView({
         {hasSyncedLyrics ? (
           <div
             className={cn(
-              "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur-md",
+              "flex flex-wrap items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur-md",
               palette.chip,
             )}
           >
-            <span className={cn("font-medium", palette.chipMuted)}>
+            <span className={cn("mr-0.5 font-medium", palette.chipMuted)}>
               {t.adjustOffset}
             </span>
             <button
               type="button"
-              title={t.offsetSlower}
+              title={`${t.offsetSlower} (Shift + [)`}
               onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.5)}
               className={cn(
-                "mussy-focus-ring font-mono-time rounded-full px-2 py-0.5 transition-colors",
+                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
                 palette.chipBtn,
               )}
             >
-              -0.5s
+              -0.5
+            </button>
+            <button
+              type="button"
+              title={`${t.offsetSlower} ([)`}
+              onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.1)}
+              className={cn(
+                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
+                palette.chipBtn,
+              )}
+            >
+              -0.1
             </button>
             <span
               className={cn(
@@ -379,14 +477,25 @@ export function LyricsPanelView({
             </span>
             <button
               type="button"
-              title={t.offsetFaster}
-              onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.5)}
+              title={`${t.offsetFaster} (])`}
+              onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.1)}
               className={cn(
-                "mussy-focus-ring font-mono-time rounded-full px-2 py-0.5 transition-colors",
+                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
                 palette.chipBtn,
               )}
             >
-              +0.5s
+              +0.1
+            </button>
+            <button
+              type="button"
+              title={`${t.offsetFaster} (Shift + ])`}
+              onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.5)}
+              className={cn(
+                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
+                palette.chipBtn,
+              )}
+            >
+              +0.5
             </button>
             {offsetSec !== 0 ? (
               <button
@@ -394,7 +503,7 @@ export function LyricsPanelView({
                 title={t.offsetReset}
                 onClick={() => trackId && setLyricsOffset(trackId, 0)}
                 className={cn(
-                  "mussy-focus-ring flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:text-[var(--status-negative)]",
+                  "mussy-focus-ring ml-0.5 flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:text-[var(--status-negative)]",
                   palette.chipReset,
                 )}
               >
@@ -532,6 +641,7 @@ export function LyricsPanelView({
               offsetSec={offsetSec}
               tone={tone}
               large={masked}
+              isVi={language === "vi"}
             />
           ) : (
             <p
@@ -614,6 +724,7 @@ export function LyricsPanelView({
               offsetSec={offsetSec}
               tone={tone}
               large={masked}
+              isVi={language === "vi"}
             />
           ) : payload.plainText ? (
             <p

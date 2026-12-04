@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChevronRight,
-  Clapperboard,
   Disc3,
   Heart,
   ListMusic,
@@ -55,68 +54,10 @@ function NowPlayingTabContent({
   const lastTransitionSource = usePlayerStore((s) => s.lastTransitionSource);
   const expandedOpen = usePlayerStore((s) => s.expandedOpen);
   const setExpandedOpen = usePlayerStore((s) => s.setExpandedOpen);
-  const floatingVideoHidden = useUIStore((s) => s.floatingVideoHidden);
-  const setFloatingVideoHidden = useUIStore((s) => s.setFloatingVideoHidden);
-  const setRightPanelVideoSlotRect = useUIStore(
-    (s) => s.setRightPanelVideoSlotRect,
-  );
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
-  const { language, t } = useTranslation();
-  const isVi = language === "vi";
+  const { t } = useTranslation();
   const lyricPreview = useActiveSyncedLyricPreview(currentTrack);
-  const rightVideoSlotRef = useRef<HTMLDivElement | null>(null);
-
-  const isYouTubeTrack = Boolean(
-    currentTrack?.audioSourceType === "youtube_embed" &&
-      currentTrack.externalVideoId,
-  );
-  const showDockedVideo = Boolean(
-    isYouTubeTrack && !floatingVideoHidden && !expandedOpen,
-  );
-
-  useEffect(() => {
-    if (!showDockedVideo) {
-      setRightPanelVideoSlotRect(null);
-      return;
-    }
-
-    const updateRect = () => {
-      const el = rightVideoSlotRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width >= 200 && rect.height >= 150) {
-        setRightPanelVideoSlotRect({
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        });
-      }
-    };
-
-    updateRect();
-    const rafId = requestAnimationFrame(updateRect);
-    const settleTimer = window.setTimeout(updateRect, 280);
-    const handleEvent = () => requestAnimationFrame(updateRect);
-    window.addEventListener("resize", handleEvent);
-    window.addEventListener("scroll", handleEvent, true);
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && rightVideoSlotRef.current) {
-      observer = new ResizeObserver(() => requestAnimationFrame(updateRect));
-      observer.observe(rightVideoSlotRef.current);
-    }
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", handleEvent);
-      window.removeEventListener("scroll", handleEvent, true);
-      observer?.disconnect();
-      setRightPanelVideoSlotRect(null);
-    };
-  }, [showDockedVideo, currentTrack?.id, setRightPanelVideoSlotRect]);
 
   if (!currentTrack) {
     return (
@@ -146,71 +87,40 @@ function NowPlayingTabContent({
 
   return (
     <div className="relative flex h-full min-h-[380px] flex-col gap-4 overflow-y-auto px-4 py-4 text-[var(--rp-text)]">
-      {/* Top Square Poster OR Docked Video Viewport */}
+      {/* Top Square Poster */}
       <div className="flex flex-col items-center">
-        {showDockedVideo ? (
-          <div
-            ref={rightVideoSlotRef}
-            data-testid="right-panel-video-slot"
-            className="relative aspect-video min-h-[200px] w-full overflow-hidden rounded-[16px] border border-[var(--rp-border)] bg-black/75 shadow-xl"
-          >
-            {safeCover ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={safeCover}
-                alt={currentTrack.title}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover opacity-35 blur-sm"
-              />
-            ) : null}
+        <PosterStageWithHandoff className="aspect-square w-full max-w-[272px]">
+          <div className="group relative h-full w-full overflow-visible">
+            <PosterCrossfade
+              trackKey={currentTrack.id}
+              coverUrl={safeCover}
+              alt={currentTrack.title}
+              direction={transitionDirection}
+              className="h-full w-full [--deck-spread-x:22%]"
+              cardClassName="overflow-hidden rounded-[24px] shadow-[0_18px_40px_-14px_rgba(0,0,0,0.4)]"
+              imgClassName="h-full w-full object-cover transition-transform duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] group-hover:scale-[1.03]"
+              fallback={
+                <div className="flex h-full w-full items-center justify-center rounded-[24px] border border-[var(--rp-border)] bg-[var(--rp-surface)]">
+                  <Disc3
+                    size={48}
+                    strokeWidth={1.25}
+                    className="text-[var(--rp-text-muted)]"
+                  />
+                </div>
+              }
+            />
+
+            <button
+              type="button"
+              aria-label={t.openExpandedView}
+              title={t.openExpandedView}
+              onClick={() => setExpandedOpen(true)}
+              className="mussy-focus-ring absolute top-3 right-3 z-30 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/85 opacity-80 backdrop-blur-md transition-[background-color,color,opacity,transform] duration-[var(--duration-quick)] hover:bg-black/65 hover:text-white hover:opacity-100 active:scale-90"
+            >
+              <Maximize2 size={14} strokeWidth={1.75} />
+            </button>
           </div>
-        ) : (
-          <PosterStageWithHandoff className="aspect-square w-full max-w-[272px]">
-            <div className="group relative h-full w-full overflow-visible">
-              <PosterCrossfade
-                trackKey={currentTrack.id}
-                coverUrl={safeCover}
-                alt={currentTrack.title}
-                direction={transitionDirection}
-                className="h-full w-full [--deck-spread-x:22%]"
-                cardClassName="overflow-hidden rounded-[24px] shadow-[0_18px_40px_-14px_rgba(0,0,0,0.4)]"
-                imgClassName="h-full w-full object-cover transition-transform duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] group-hover:scale-[1.03]"
-                fallback={
-                  <div className="flex h-full w-full items-center justify-center rounded-[24px] border border-[var(--rp-border)] bg-[var(--rp-surface)]">
-                    <Disc3
-                      size={48}
-                      strokeWidth={1.25}
-                      className="text-[var(--rp-text-muted)]"
-                    />
-                  </div>
-                }
-              />
-
-              {isYouTubeTrack ? (
-                <button
-                  type="button"
-                  aria-label={isVi ? "Chuyển sang xem video" : "Switch to video"}
-                  title={isVi ? "Xem video" : "Watch video"}
-                  onClick={() => setFloatingVideoHidden(false)}
-                  className="mussy-focus-ring absolute top-3 left-3 z-30 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2.5 text-[11.5px] font-semibold text-white/90 opacity-85 backdrop-blur-md transition-[background-color,color,opacity,transform] duration-[var(--duration-quick)] hover:bg-black/70 hover:text-white hover:opacity-100 active:scale-95"
-                >
-                  <Clapperboard size={12} strokeWidth={2.1} className="text-[var(--accent)]" />
-                  <span>Video</span>
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                aria-label={t.openExpandedView}
-                title={t.openExpandedView}
-                onClick={() => setExpandedOpen(true)}
-                className="mussy-focus-ring absolute top-3 right-3 z-30 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/85 opacity-80 backdrop-blur-md transition-[background-color,color,opacity,transform] duration-[var(--duration-quick)] hover:bg-black/65 hover:text-white hover:opacity-100 active:scale-90"
-              >
-                <Maximize2 size={14} strokeWidth={1.75} />
-              </button>
-            </div>
-          </PosterStageWithHandoff>
-        )}
+        </PosterStageWithHandoff>
       </div>
 
       {/* Track Metadata, Action Row & Borderless Live Animated Lyrics */}

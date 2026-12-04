@@ -1,16 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChevronDown,
-  Clapperboard,
   Disc3,
   Heart,
   Loader2,
-  Maximize2,
-  Minimize2,
   Minus,
-  Music2,
   Pause,
   Play,
   Plus,
@@ -30,12 +26,12 @@ import {
   getTrackMetaMotionClass,
   getTrackTransitionDirection,
 } from "@/components/player/CrossfadeCover";
-import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
 import { formatCollabText } from "@/lib/utils/artist-credits";
 import { LyricsPanelView } from "@/components/player/LyricsPanelView";
 import { ProgressScrubber } from "@/components/player/ProgressScrubber";
 import { QueuePanelView } from "@/components/player/QueuePanelView";
 import { SleepTimerControl } from "@/components/player/SleepTimerControl";
+import { SoundStudioControl } from "@/components/player/SoundStudioControl";
 import {
   PosterStageWithHandoff,
   TrackHandoffBridge,
@@ -47,25 +43,7 @@ import {
   usePlaybackProgressStore,
   usePlayerStore,
 } from "@/stores/player-store";
-import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import type { PlayerTrack } from "@/types/player";
-
-function CinemaLyricSubtitle({ track }: { track: PlayerTrack | null }) {
-  const lyric = useActiveSyncedLyricPreview(track);
-  if (!lyric.current) return null;
-
-  return (
-    <div className="flex min-h-[28px] max-w-[760px] items-center justify-center px-4 text-center">
-      <p
-        key={lyric.current}
-        className="animate-lyric-line truncate text-[15px] font-semibold tracking-tight text-[var(--ep-text)] drop-shadow-[0_2px_12px_rgba(0,0,0,0.45)] sm:text-[17px]"
-      >
-        {lyric.current}
-      </p>
-    </div>
-  );
-}
 
 export function ExpandedPlayer() {
   const expandedOpen = usePlayerStore((s) => s.expandedOpen);
@@ -88,13 +66,7 @@ export function ExpandedPlayer() {
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   const setCrossfadeSeconds = usePlayerStore((s) => s.setCrossfadeSeconds);
 
-  const setExpandedVideoSlotRect = useUIStore((s) => s.setExpandedVideoSlotRect);
-  const floatingVideoHidden = useUIStore((s) => s.floatingVideoHidden);
-  const setFloatingVideoHidden = useUIStore((s) => s.setFloatingVideoHidden);
-  const videoCinemaMode = useUIStore((s) => s.videoCinemaMode);
-  const toggleVideoCinemaMode = useUIStore((s) => s.toggleVideoCinemaMode);
-  const { language, t } = useTranslation();
-  const isVi = language === "vi";
+  const { t } = useTranslation();
 
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
@@ -106,7 +78,6 @@ export function ExpandedPlayer() {
   const [failedCover, setFailedCover] = useState<string | null>(null);
   const [visible, setVisible] = useState(expandedOpen);
   const [tapSeq, setTapSeq] = useState<Record<string, number>>({});
-  const videoSlotRef = useRef<HTMLDivElement | null>(null);
 
   const pulseButton = (key: string) => {
     setTapSeq((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
@@ -121,59 +92,6 @@ export function ExpandedPlayer() {
     const timer = window.setTimeout(() => setVisible(false), 210);
     return () => window.clearTimeout(timer);
   }, [expandedOpen, visible]);
-
-  const isYouTubeTrack = Boolean(
-    currentTrack?.audioSourceType === "youtube_embed" &&
-      currentTrack.externalVideoId,
-  );
-  const showVideo = Boolean(isYouTubeTrack && !floatingVideoHidden);
-  const isCinemaStage = showVideo && videoCinemaMode;
-
-  // Measure and dock YouTube video viewport pixel-perfectly inside the media slot
-  useEffect(() => {
-    if (!expandedOpen || !showVideo) {
-      setExpandedVideoSlotRect(null);
-      return;
-    }
-
-    const updateRect = () => {
-      if (videoSlotRef.current) {
-        const rect = videoSlotRef.current.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          setExpandedVideoSlotRect({
-            top: rect.top,
-            left: rect.left,
-            width: rect.width,
-            height: rect.height,
-          });
-        }
-      }
-    };
-
-    updateRect();
-    const rafId = requestAnimationFrame(updateRect);
-    // Re-measure once animate-sheet-enter (240ms) finishes scaling to 1.0
-    const settleTimer = window.setTimeout(updateRect, 280);
-
-    const handleEvent = () => requestAnimationFrame(updateRect);
-    window.addEventListener("resize", handleEvent);
-    window.addEventListener("scroll", handleEvent, true);
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && videoSlotRef.current) {
-      observer = new ResizeObserver(() => requestAnimationFrame(updateRect));
-      observer.observe(videoSlotRef.current);
-    }
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(settleTimer);
-      window.removeEventListener("resize", handleEvent);
-      window.removeEventListener("scroll", handleEvent, true);
-      observer?.disconnect();
-      setExpandedVideoSlotRect(null);
-    };
-  }, [expandedOpen, showVideo, videoCinemaMode, setExpandedVideoSlotRect]);
 
   // Handle Escape key to collapse
   useEffect(() => {
@@ -261,176 +179,51 @@ export function ExpandedPlayer() {
           <ChevronDown size={22} strokeWidth={2} />
         </button>
 
-        {isYouTubeTrack ? (
-          <div className="flex flex-col items-center gap-1">
-            <div
-              role="group"
-              aria-label={isVi ? "Chuyển chế độ Ảnh bìa và Video" : "Switch between Song and Video"}
-              className="relative grid h-9 w-[176px] grid-cols-2 items-center rounded-full border border-[var(--ep-border)] bg-[var(--ep-surface)] p-1 backdrop-blur-xl"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1 left-1 h-7 w-[82px] rounded-full bg-[var(--ep-cta-bg)] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                style={{
-                  transform: showVideo ? "translateX(84px)" : "translateX(0px)",
-                }}
-              />
-              <button
-                type="button"
-                aria-pressed={!showVideo}
-                onClick={() => setFloatingVideoHidden(true)}
-                className={cn(
-                  "relative z-10 flex h-7 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold transition-colors duration-200",
-                  !showVideo
-                    ? "text-[var(--ep-cta-ink)]"
-                    : "text-[var(--ep-text-secondary)] hover:text-[var(--ep-text)]",
-                )}
-              >
-                <Music2 size={13} strokeWidth={2} />
-                <span>{isVi ? "Bài hát" : "Song"}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={showVideo}
-                onClick={() => setFloatingVideoHidden(false)}
-                className={cn(
-                  "relative z-10 flex h-7 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold transition-colors duration-200",
-                  showVideo
-                    ? "text-[var(--ep-cta-ink)]"
-                    : "text-[var(--ep-text-secondary)] hover:text-[var(--ep-text)]",
-                )}
-              >
-                <Clapperboard size={13} strokeWidth={2} />
-                <span>Video</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center text-center">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ep-text-muted)]">
-              {t.playingFromQueue}
+        <div className="flex flex-col items-center text-center">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ep-text-muted)]">
+            {t.playingFromQueue}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="max-w-[280px] truncate text-[13px] font-semibold text-[var(--ep-text)] sm:max-w-[420px]">
+              {currentTrack
+                ? formatCollabText(currentTrack.albumTitle ?? currentTrack.title)
+                : "Mussy Player"}
             </span>
-            <div className="flex items-center gap-2">
-              <span className="max-w-[280px] truncate text-[13px] font-semibold text-[var(--ep-text)] sm:max-w-[420px]">
-                {currentTrack
-                  ? formatCollabText(currentTrack.albumTitle ?? currentTrack.title)
-                  : "Mussy Player"}
-              </span>
-            </div>
           </div>
-        )}
-
-        <div className="flex w-10 items-center justify-end">
-          {showVideo ? (
-            <button
-              type="button"
-              aria-label={
-                isCinemaStage
-                  ? isVi
-                    ? "Thu gọn chế độ rạp phim"
-                    : "Exit theater mode"
-                  : isVi
-                    ? "Chế độ rạp phim toàn chiều rộng"
-                    : "Enter theater mode"
-              }
-              title={
-                isCinemaStage
-                  ? isVi
-                    ? "Hiện lời bài hát"
-                    : "Show lyrics & queue"
-                  : isVi
-                    ? "Chế độ rạp phim"
-                    : "Theater mode"
-              }
-              onClick={toggleVideoCinemaMode}
-              className={cn(
-                "mussy-focus-ring flex h-10 w-10 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition-all duration-150",
-                isCinemaStage
-                  ? "bg-[var(--accent)]/20 text-[var(--accent)] ring-1 ring-[var(--accent)]/40 hover:bg-[var(--accent)]/30"
-                  : "bg-[var(--ep-surface)] text-[var(--ep-text-secondary)] hover:bg-[var(--ep-surface-hover)] hover:text-[var(--ep-text)]",
-              )}
-            >
-              {isCinemaStage ? (
-                <Minimize2 size={17} strokeWidth={2} />
-              ) : (
-                <Maximize2 size={17} strokeWidth={2} />
-              )}
-            </button>
-          ) : null}
         </div>
+
+        <div className="w-10" />
       </header>
 
       {/* Main Content Grid */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 md:px-8 md:py-5">
-        <div
-          className={cn(
-            "mx-auto grid w-full items-center gap-8 transition-[max-width] duration-300",
-            isCinemaStage
-              ? "max-w-[960px] grid-cols-1"
-              : "max-w-[1160px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_440px]",
-          )}
-        >
-          {/* Left Column (or Centered Cinema Stage): Media & Controls */}
+        <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_440px]">
+          {/* Left Column: Poster & Controls */}
           <div className="flex min-w-0 w-full flex-col items-center justify-center space-y-4 sm:space-y-5">
-            {showVideo ? (
-              <div
-                ref={videoSlotRef}
-                data-testid="expanded-video-slot"
-                className={cn(
-                  "relative aspect-video w-full overflow-hidden rounded-[22px] border border-[var(--ep-border)] bg-black/65 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.55)] transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                  isCinemaStage
-                    ? "max-w-[min(920px,calc(54vh*16/9))]"
-                    : "max-w-[560px]",
-                )}
-              >
-                {showCover && safeCover ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={safeCover}
-                    alt={currentTrack?.title ?? "Video poster"}
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedCover(safeCover)}
-                    className="h-full w-full object-cover opacity-30 blur-sm"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <Disc3 size={40} className="animate-spin text-white/30" />
+            <PosterStageWithHandoff className="aspect-square w-full max-w-[280px] sm:max-w-[360px] lg:max-w-[390px]">
+              <PosterCrossfade
+                trackKey={currentTrack?.id ?? "none"}
+                coverUrl={showCover ? safeCover : null}
+                alt={currentTrack?.title ?? "Album artwork"}
+                direction={transitionDirection}
+                onError={(url) => setFailedCover(url)}
+                className="h-full w-full [--deck-spread-x:36%]"
+                cardClassName="overflow-hidden rounded-[28px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42)]"
+                imgClassName="h-full w-full object-cover"
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center rounded-[28px] border border-[var(--ep-border)] bg-[var(--ep-surface)] shadow-xl">
+                    <Disc3
+                      size={56}
+                      strokeWidth={1.5}
+                      className="text-[var(--ep-text-muted)]"
+                    />
                   </div>
-                )}
-              </div>
-            ) : (
-              <PosterStageWithHandoff className="aspect-square w-full max-w-[280px] sm:max-w-[360px] lg:max-w-[390px]">
-                <PosterCrossfade
-                  trackKey={currentTrack?.id ?? "none"}
-                  coverUrl={showCover ? safeCover : null}
-                  alt={currentTrack?.title ?? "Album artwork"}
-                  direction={transitionDirection}
-                  onError={(url) => setFailedCover(url)}
-                  className="h-full w-full [--deck-spread-x:36%]"
-                  cardClassName="overflow-hidden rounded-[28px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42)]"
-                  imgClassName="h-full w-full object-cover"
-                  fallback={
-                    <div className="flex h-full w-full items-center justify-center rounded-[28px] border border-[var(--ep-border)] bg-[var(--ep-surface)] shadow-xl">
-                      <Disc3
-                        size={56}
-                        strokeWidth={1.5}
-                        className="text-[var(--ep-text-muted)]"
-                      />
-                    </div>
-                  }
-                />
-              </PosterStageWithHandoff>
-            )}
-
-            {isCinemaStage ? <CinemaLyricSubtitle track={currentTrack} /> : null}
+                }
+              />
+            </PosterStageWithHandoff>
 
             {/* Track Info & Controls */}
-            <div
-              className={cn(
-                "w-full space-y-5 transition-[max-width] duration-300",
-                isCinemaStage ? "max-w-[680px]" : "max-w-[520px]",
-              )}
-            >
+            <div className="w-full max-w-[520px] space-y-5">
               <TrackHandoffBridge variant="panel" />
               <div className="flex items-center justify-between gap-4">
                 <div
@@ -721,15 +514,15 @@ export function ExpandedPlayer() {
                     </button>
                   </div>
 
+                  <SoundStudioControl tone="dock" />
                   <SleepTimerControl tone="dock" />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Queue / Lyrics Panel (hidden in Cinema Widescreen Mode) */}
-          {!isCinemaStage ? (
-            <div className="flex h-[480px] min-w-0 w-full flex-col rounded-[28px] p-1 sm:h-[560px] sm:p-3 lg:h-[620px]">
+          {/* Right Column: Queue / Lyrics Panel */}
+          <div className="flex h-[480px] min-w-0 w-full flex-col rounded-[28px] p-1 sm:h-[560px] sm:p-3 lg:h-[620px]">
             <div
               role="tablist"
               aria-label="Expanded player views"
@@ -817,7 +610,6 @@ export function ExpandedPlayer() {
               </div>
             </div>
           </div>
-          ) : null}
         </div>
       </div>
     </div>

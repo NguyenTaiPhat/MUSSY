@@ -1651,39 +1651,226 @@ pub async fn ytm_get_artist(
     }))
 }
 
+fn strip_bracket_noise(input: &str, open: char, close: char) -> String {
+    const NOISE_KEYWORDS: &[&str] = &[
+        "official", "mv", "music video", "lyric", "visualizer", "audio",
+        "ft.", "feat.", "featuring", "prod.", "live", "version", "remaster",
+        "hd", "4k", "full", "ost", "soundtrack",
+    ];
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find(open) {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + open.len_utf8()..];
+        if let Some(end) = after.find(close) {
+            let inside = &after[..end];
+            let lower = inside.to_ascii_lowercase();
+            if !NOISE_KEYWORDS.iter().any(|kw| lower.contains(kw)) {
+                out.push(open);
+                out.push_str(inside);
+                out.push(close);
+            }
+            rest = &after[end + close.len_utf8()..];
+        } else {
+            out.push_str(&rest[start..]);
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn clean_lyrics_title(raw: &str) -> String {
+    let mut s = strip_bracket_noise(raw, '(', ')');
+    s = strip_bracket_noise(&s, '[', ']');
+    s = strip_bracket_noise(&s, '【', '】');
+    for sep in [" | ", " // ", " - Official", " - OFFICIAL"] {
+        if let Some(idx) = s.find(sep) {
+            s.truncate(idx);
+        }
+    }
+    for feat in [" ft. ", " ft ", " feat. ", " feat ", " featuring "] {
+        let lower = s.to_ascii_lowercase();
+        if let Some(idx) = lower.find(feat) {
+            s.truncate(idx);
+        }
+    }
+    let cleaned: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = cleaned.trim().to_string();
+    if trimmed.is_empty() {
+        raw.trim().to_string()
+    } else {
+        trimmed
+    }
+}
+
+fn primary_lyrics_artist(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    for sep in [" ft. ", " ft ", " feat. ", " feat ", " featuring ", " x ", " & ", ",", " và "] {
+        let lower = s.to_ascii_lowercase();
+        if let Some(idx) = lower.find(sep) {
+            s.truncate(idx);
+        }
+    }
+    let cleaned = s.trim().to_string();
+    if cleaned.is_empty() {
+        raw.trim().to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn has_lrc_timestamps(text: &str) -> bool {
+    text.lines().any(|line| {
+        let t = line.trim_start();
+        if !t.starts_with('[') {
+            return false;
+        }
+        let bytes = t.as_bytes();
+        bytes.len() >= 7
+            && bytes[1].is_ascii_digit()
+            && bytes[2].is_ascii_digit()
+            && bytes[3] == b':'
+            && bytes[4].is_ascii_digit()
+            && bytes[5].is_ascii_digit()
+    })
+}
+
+fn pick_best_lrclib_hit(list: &[Value], target_duration: Option<u32>) -> Option<(bool, String)> {
+    let score_candidate = |item: &Value, is_synced: bool| -> Option<(u8, u32, bool, String)> {
+        let field = if is_synced { "syncedLyrics" } else { "plainLyrics" };
+        let text = item.get(field).and_then(|v| v.as_str())?.trim();
+        if text.is_empty() || (is_synced && !has_lrc_timestamps(text)) {
+            return None;
+        }
+        let item_dur = item.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0).round() as u32;
+        let diff = match target_duration {
+            Some(td) if td > 0 && item_dur > 0 => td.abs_diff(item_dur),
+            _ => 0,
+        };
+        // Bucket 0: synced & close duration (<=25s); 1: synced & any duration; 2: plain & close; 3: plain & any
+        let bucket = match (is_synced, target_duration.is_some() && diff > 25) {
+            (true, false) => 0,
+            (true, true) => 1,
+            (false, false) => 2,
+            (false, true) => 3,
+        };
+        Some((bucket, diff, is_synced, text.to_string()))
+    };
+
+    let mut best: Option<(u8, u32, bool, String)> = None;
+    for item in list {
+        for is_synced in [true, false] {
+            if let Some(cand) = score_candidate(item, is_synced) {
+                let replace = match &best {
+                    None => true,
+                    Some(cur) => (cand.0, cand.1) < (cur.0, cur.1),
+                };
+                if replace {
+                    best = Some(cand);
+                }
+            }
+        }
+    }
+    best.map(|(_, _, is_synced, text)| (is_synced, text))
+}
+
+fn find_ytm_lyrics_browse_id(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(bid) = map.get("browseId").and_then(|v| v.as_str()) {
+                if bid.starts_with("MPLYt") {
+                    return Some(bid.to_string());
+                }
+            }
+            for v in map.values() {
+                if let Some(found) = find_ytm_lyrics_browse_id(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = find_ytm_lyrics_browse_id(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn extract_ytm_lyrics_text(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(shelf) = map.get("musicDescriptionShelfRenderer") {
+                if let Some(desc) = shelf.get("description") {
+                    let text = runs_text(desc);
+                    if !text.trim().is_empty() {
+                        return Some(text);
+                    }
+                }
+            }
+            for v in map.values() {
+                if let Some(found) = extract_ytm_lyrics_text(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = extract_ytm_lyrics_text(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn fetch_lyrics_remote(
+    app: AppHandle,
     title: String,
     artist: String,
     duration_sec: Option<u32>,
+    video_id: Option<String>,
 ) -> Result<Option<RustLyricsResponse>, String> {
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(7))
         .user_agent("MussyWindows/1.0 (https://github.com/NguyenTaiPhat/MUSSY)")
         .build()
         .map_err(|e| e.to_string())?;
 
-    let mut params = vec![("track_name", title.clone())];
-    if !artist.trim().is_empty() {
-        params.push(("artist_name", artist.clone()));
+    let clean_title = clean_lyrics_title(&title);
+    let clean_artist = primary_lyrics_artist(&artist);
+    let mut plain_fallback: Option<RustLyricsResponse> = None;
+
+    // --- Tier 1A: LRCLIB exact get (cleaned title + primary artist + optional duration) ---
+    let mut get_params = vec![("track_name", clean_title.clone())];
+    if !clean_artist.is_empty() {
+        get_params.push(("artist_name", clean_artist.clone()));
     }
     if let Some(d) = duration_sec {
         if d > 0 {
-            params.push(("duration", d.to_string()));
+            get_params.push(("duration", d.to_string()));
         }
     }
-
-    // 1. Exact get
     if let Ok(resp) = client
         .get("https://lrclib.net/api/get")
-        .query(&params)
+        .query(&get_params)
         .send()
         .await
     {
         if resp.status().is_success() {
             if let Ok(json) = resp.json::<Value>().await {
                 if let Some(synced) = json.get("syncedLyrics").and_then(|v| v.as_str()) {
-                    if !synced.trim().is_empty() {
+                    if !synced.trim().is_empty() && has_lrc_timestamps(synced) {
                         return Ok(Some(RustLyricsResponse {
                             format: "lrc".to_string(),
                             content: synced.to_string(),
@@ -1691,48 +1878,233 @@ pub async fn fetch_lyrics_remote(
                         }));
                     }
                 }
-                if let Some(plain) = json.get("plainLyrics").and_then(|v| v.as_str()) {
-                    if !plain.trim().is_empty() {
-                        return Ok(Some(RustLyricsResponse {
-                            format: "plain".to_string(),
-                            content: plain.to_string(),
-                            source: "lrclib".to_string(),
-                        }));
+                if plain_fallback.is_none() {
+                    if let Some(plain) = json.get("plainLyrics").and_then(|v| v.as_str()) {
+                        if !plain.trim().is_empty() {
+                            plain_fallback = Some(RustLyricsResponse {
+                                format: "plain".to_string(),
+                                content: plain.to_string(),
+                                source: "lrclib".to_string(),
+                            });
+                        }
                     }
                 }
             }
         }
     }
 
-    // 2. Fallback search
+    // --- Tier 1B: LRCLIB structured search ---
     if let Ok(resp) = client
         .get("https://lrclib.net/api/search")
-        .query(&[("track_name", title.as_str()), ("artist_name", artist.as_str())])
+        .query(&[
+            ("track_name", clean_title.as_str()),
+            ("artist_name", clean_artist.as_str()),
+        ])
         .send()
         .await
     {
         if resp.status().is_success() {
             if let Ok(list) = resp.json::<Vec<Value>>().await {
-                if let Some(hit) = list
-                    .iter()
-                    .find(|x| x.get("syncedLyrics").and_then(|v| v.as_str()).is_some())
-                    .or_else(|| {
-                        list.iter()
-                            .find(|x| x.get("plainLyrics").and_then(|v| v.as_str()).is_some())
-                    })
-                {
-                    if let Some(synced) = hit.get("syncedLyrics").and_then(|v| v.as_str()) {
+                if let Some((is_synced, text)) = pick_best_lrclib_hit(&list, duration_sec) {
+                    if is_synced {
                         return Ok(Some(RustLyricsResponse {
                             format: "lrc".to_string(),
-                            content: synced.to_string(),
+                            content: text,
                             source: "lrclib".to_string(),
                         }));
                     }
-                    if let Some(plain) = hit.get("plainLyrics").and_then(|v| v.as_str()) {
+                    if plain_fallback.is_none() {
+                        plain_fallback = Some(RustLyricsResponse {
+                            format: "plain".to_string(),
+                            content: text,
+                            source: "lrclib".to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Tier 1C: LRCLIB free-text query `q` ---
+    let free_q = if clean_artist.is_empty() {
+        clean_title.clone()
+    } else {
+        format!("{clean_title} {clean_artist}")
+    };
+    if let Ok(resp) = client
+        .get("https://lrclib.net/api/search")
+        .query(&[("q", free_q.as_str())])
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(list) = resp.json::<Vec<Value>>().await {
+                if let Some((is_synced, text)) = pick_best_lrclib_hit(&list, duration_sec) {
+                    if is_synced {
+                        return Ok(Some(RustLyricsResponse {
+                            format: "lrc".to_string(),
+                            content: text,
+                            source: "lrclib".to_string(),
+                        }));
+                    }
+                    if plain_fallback.is_none() {
+                        plain_fallback = Some(RustLyricsResponse {
+                            format: "plain".to_string(),
+                            content: text,
+                            source: "lrclib".to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Tier 2: SimpMusic Lyrics API (by YouTube videoId) ---
+    let vid_clean = video_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(vid) = vid_clean {
+        let simp_url = format!("https://api-lyrics.simpmusic.org/v1/{vid}");
+        if let Ok(resp) = client
+            .get(&simp_url)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(json) = resp.json::<Value>().await {
+                    let entries: Vec<&Value> = match json.get("data") {
+                        Some(Value::Array(arr)) => arr.iter().collect(),
+                        Some(obj @ Value::Object(_)) => vec![obj],
+                        _ => vec![&json],
+                    };
+                    for item in entries {
+                        if let Some(synced) = item
+                            .get("syncedLyrics")
+                            .or_else(|| item.get("synced_lyrics"))
+                            .and_then(|v| v.as_str())
+                        {
+                            if !synced.trim().is_empty() && has_lrc_timestamps(synced) {
+                                return Ok(Some(RustLyricsResponse {
+                                    format: "lrc".to_string(),
+                                    content: synced.to_string(),
+                                    source: "simpmusic".to_string(),
+                                }));
+                            }
+                        }
+                        if plain_fallback.is_none() {
+                            if let Some(plain) = item
+                                .get("plainLyrics")
+                                .or_else(|| item.get("plain_lyrics"))
+                                .and_then(|v| v.as_str())
+                            {
+                                if !plain.trim().is_empty() {
+                                    plain_fallback = Some(RustLyricsResponse {
+                                        format: "plain".to_string(),
+                                        content: plain.to_string(),
+                                        source: "simpmusic".to_string(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Tier 3: NetEase Cloud Music (strong V-Pop / K-Pop / J-Pop synced LRC) ---
+    if let Ok(resp) = client
+        .get("https://music.163.com/api/search/get/web")
+        .query(&[("s", free_q.as_str()), ("type", "1"), ("limit", "5")])
+        .header(REFERER, "https://music.163.com/")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(songs) = json.pointer("/result/songs").and_then(|v| v.as_array()) {
+                    let mut best_id: Option<u64> = None;
+                    let mut best_diff = u32::MAX;
+                    for s in songs {
+                        let Some(id) = s.get("id").and_then(|v| v.as_u64()) else {
+                            continue;
+                        };
+                        let dur_sec = s
+                            .get("duration")
+                            .and_then(|v| v.as_u64())
+                            .map(|ms| (ms / 1000) as u32)
+                            .unwrap_or(0);
+                        let diff = match duration_sec {
+                            Some(td) if td > 0 && dur_sec > 0 => td.abs_diff(dur_sec),
+                            _ => 0,
+                        };
+                        if best_id.is_none() || diff < best_diff {
+                            best_id = Some(id);
+                            best_diff = diff;
+                        }
+                    }
+                    if let Some(song_id) = best_id {
+                        if let Ok(lrc_resp) = client
+                            .get("https://music.163.com/api/song/lyric")
+                            .query(&[
+                                ("id", song_id.to_string()),
+                                ("lv", "1".to_string()),
+                                ("tv", "-1".to_string()),
+                            ])
+                            .header(REFERER, "https://music.163.com/")
+                            .timeout(Duration::from_secs(5))
+                            .send()
+                            .await
+                        {
+                            if lrc_resp.status().is_success() {
+                                if let Ok(lrc_json) = lrc_resp.json::<Value>().await {
+                                    if let Some(lyric) = lrc_json
+                                        .pointer("/lrc/lyric")
+                                        .and_then(|v| v.as_str())
+                                    {
+                                        if !lyric.trim().is_empty() && has_lrc_timestamps(lyric) {
+                                            return Ok(Some(RustLyricsResponse {
+                                                format: "lrc".to_string(),
+                                                content: lyric.to_string(),
+                                                source: "netease".to_string(),
+                                            }));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(fallback) = plain_fallback {
+        return Ok(Some(fallback));
+    }
+
+    // --- Tier 4: YouTube Music Native Lyrics (InnerTube next -> browse MPLYt...) ---
+    if let Some(vid) = vid_clean {
+        if let Ok(next_json) = innertube_post(
+            &app,
+            "next",
+            json!({ "videoId": vid, "isAudioOnly": true }),
+            false,
+        )
+        .await
+        {
+            if let Some(browse_id) = find_ytm_lyrics_browse_id(&next_json) {
+                if let Ok(browse_json) =
+                    innertube_post(&app, "browse", json!({ "browseId": browse_id }), false).await
+                {
+                    if let Some(text) = extract_ytm_lyrics_text(&browse_json) {
                         return Ok(Some(RustLyricsResponse {
                             format: "plain".to_string(),
-                            content: plain.to_string(),
-                            source: "lrclib".to_string(),
+                            content: text,
+                            source: "ytmusic".to_string(),
                         }));
                     }
                 }
@@ -1785,4 +2157,135 @@ pub async fn import_link_remote(url: String) -> Result<Option<YtmTrackItem>, Str
         duration_sec: 210,
         cover_url,
     }))
+}
+
+fn collect_panel_videos(node: &Value, out: &mut Vec<Value>) {
+    match node {
+        Value::Object(map) => {
+            if let Some(renderer) = map.get("playlistPanelVideoRenderer") {
+                out.push(renderer.clone());
+            }
+            for v in map.values() {
+                collect_panel_videos(v, out);
+            }
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                collect_panel_videos(v, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+pub async fn ytm_get_radio(
+    app: AppHandle,
+    video_id: String,
+    limit: Option<usize>,
+) -> Result<Vec<YtmTrackItem>, String> {
+    let seed = video_id.trim();
+    if seed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let max_items = limit.unwrap_or(15).clamp(1, 30);
+    let payload = json!({
+        "videoId": seed,
+        "playlistId": format!("RDAMVM{seed}"),
+        "isAudioOnly": true,
+    });
+    let json = innertube_post(&app, "next", payload, false).await?;
+
+    let mut renderers = Vec::new();
+    collect_panel_videos(&json, &mut renderers);
+
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(seed.to_string());
+
+    let mut tracks = Vec::new();
+    for item in renderers {
+        let Some(vid) = item.get("videoId").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if vid.is_empty() || !seen.insert(vid.to_string()) {
+            continue;
+        }
+        let title = item
+            .get("title")
+            .map(runs_text)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Unknown Track".to_string());
+
+        let mut artist_parts: Vec<String> = Vec::new();
+        let mut album_title: Option<String> = None;
+        let mut duration_sec = item
+            .get("lengthText")
+            .map(runs_text)
+            .map(|t| parse_duration_text(&t))
+            .unwrap_or(0);
+
+        if let Some(runs) = item
+            .pointer("/longBylineText/runs")
+            .or_else(|| item.pointer("/shortBylineText/runs"))
+            .and_then(|v| v.as_array())
+        {
+            for r in runs {
+                let text = r.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
+                if text.is_empty() || text == "•" || text == "·" || text == "," || text == "&" || text == "và" {
+                    continue;
+                }
+                let page_type = r
+                    .pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if page_type == "MUSIC_PAGE_TYPE_ALBUM" {
+                    if album_title.is_none() {
+                        album_title = Some(text.to_string());
+                    }
+                    continue;
+                }
+                if duration_sec == 0 && text.contains(':') {
+                    let parsed = parse_duration_text(text);
+                    if parsed > 0 {
+                        duration_sec = parsed;
+                        continue;
+                    }
+                }
+                if !text.chars().all(|c| c.is_ascii_digit())
+                    && !text.ends_with("lượt xem")
+                    && !text.ends_with("views")
+                {
+                    if artist_parts.is_empty() || page_type == "MUSIC_PAGE_TYPE_ARTIST" {
+                        artist_parts.push(text.to_string());
+                    }
+                }
+            }
+        }
+
+        let artist_name = if artist_parts.is_empty() {
+            item.get("shortBylineText")
+                .map(runs_text)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "YouTube Music".to_string())
+        } else {
+            artist_parts.join(" ft. ")
+        };
+
+        let cover_url = best_thumbnail(&item);
+
+        tracks.push(YtmTrackItem {
+            video_id: vid.to_string(),
+            title,
+            artist_name,
+            album_title,
+            duration_sec: if duration_sec > 0 { duration_sec } else { 210 },
+            cover_url,
+        });
+
+        if tracks.len() >= max_items {
+            break;
+        }
+    }
+
+    Ok(tracks)
 }

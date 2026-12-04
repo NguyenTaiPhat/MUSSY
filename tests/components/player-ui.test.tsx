@@ -237,7 +237,6 @@ describe("Phase 3 Player UI", () => {
       isDownloadable: false,
     };
 
-    useUIStore.setState({ floatingVideoHidden: true });
     usePlayerStore.getState().playTrack(ytTrack);
     usePlayerStore.getState().setExpandedOpen(true);
 

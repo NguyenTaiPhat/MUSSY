@@ -85,6 +85,14 @@ async function handleLyrics(url: URL, originalFetch: typeof fetch): Promise<Resp
   const title = (url.searchParams.get("title") ?? "").trim();
   const artist = (url.searchParams.get("artist") ?? "").trim();
   const duration = Number(url.searchParams.get("duration") ?? "0") || 0;
+  const explicitVideoId = (url.searchParams.get("videoId") ?? "").trim();
+  const derivedVideoId =
+    explicitVideoId ||
+    (trackId.startsWith("ytm-")
+      ? trackId.slice(4)
+      : trackId.startsWith("ext:youtube_embed:")
+        ? trackId.slice("ext:youtube_embed:".length)
+        : "");
 
   if (!title) {
     return jsonResponse({ data: null });
@@ -97,10 +105,18 @@ async function handleLyrics(url: URL, originalFetch: typeof fetch): Promise<Resp
         title,
         artist,
         durationSec: duration > 0 ? Math.round(duration) : null,
+        videoId: derivedVideoId || null,
       },
     );
     if (raw && raw.content) {
       const syncedLines = raw.format === "lrc" ? parseLrc(raw.content) : [];
+      const sourceProvider: LyricsPayload["sourceProvider"] =
+        raw.source === "ytmusic" ||
+        raw.source === "netease" ||
+        raw.source === "simpmusic" ||
+        raw.source === "lyrics_ovh"
+          ? raw.source
+          : "lrclib";
       const payload: LyricsPayload = {
         found: true,
         trackId,
@@ -109,7 +125,7 @@ async function handleLyrics(url: URL, originalFetch: typeof fetch): Promise<Resp
         syncedLines,
         language: "und",
         isInstrumental: false,
-        sourceProvider: raw.source === "lyrics_ovh" ? "lyrics_ovh" : "lrclib",
+        sourceProvider,
         rightsAttribution: null,
       };
       return jsonResponse({ data: payload });

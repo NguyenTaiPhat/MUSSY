@@ -239,3 +239,96 @@ export async function registerDesktopHotkeys(
 ): Promise<void> {
   await safeInvoke("register_desktop_hotkeys", { bindings });
 }
+
+export interface NativeMediaPayload {
+  title: string;
+  artist: string;
+  album: string | null;
+  coverUrl: string | null;
+  isPlaying: boolean;
+  positionSec: number;
+  durationSec: number;
+  discordEnabled: boolean;
+}
+
+export async function updateNativeMediaState(
+  payload: NativeMediaPayload,
+): Promise<void> {
+  await safeInvoke("update_native_media_state", { payload });
+}
+
+export async function clearNativeMediaState(): Promise<void> {
+  await safeInvoke("clear_native_media_state");
+}
+
+export async function fetchYtmRadio(
+  videoId: string,
+  limit = 15,
+): Promise<PlayerTrack[]> {
+  const items = await safeInvoke<YtmTrackItem[]>("ytm_get_radio", {
+    videoId,
+    limit,
+  });
+  return Array.isArray(items) ? items.map(ytmItemToPlayerTrack) : [];
+}
+
+export interface LocalAudioTrackItem {
+  id: string;
+  filePath: string;
+  streamUrl: string;
+  title: string;
+  artistName: string;
+  albumTitle: string | null;
+  durationSec: number;
+  coverUrl: string | null;
+  format: string;
+}
+
+export function localAudioItemToPlayerTrack(
+  item: LocalAudioTrackItem,
+): PlayerTrack {
+  return {
+    id: item.id,
+    slug: item.id,
+    title: item.title,
+    artistId: `local-artist-${item.artistName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    artistName: item.artistName || "Nhạc trong máy",
+    artistBio: null,
+    albumId: null,
+    albumTitle: item.albumTitle,
+    durationSec: item.durationSec > 0 ? item.durationSec : 180,
+    coverUrl: item.coverUrl,
+    audioSourceType: "external_licensed",
+    sourceProvider: "local",
+    licenseType: "licensed",
+    licenseAttribution: `${item.format} · Local`,
+    audioPath: null,
+    externalStreamUrl: item.streamUrl,
+    externalVideoId: null,
+    externalId: item.filePath,
+    isDownloadable: false,
+    mood: null,
+    bpm: null,
+  };
+}
+
+export async function pickLocalMusicFolder(): Promise<string | null> {
+  return safeInvoke<string | null>("pick_local_music_folder");
+}
+
+export async function registerLocalMusicFolders(
+  folders: string[],
+): Promise<void> {
+  if (!folders.length) return;
+  await safeInvoke("register_local_music_folders", { folders });
+}
+
+export async function scanLocalMusicFolder(
+  folderPath: string,
+): Promise<LocalAudioTrackItem[]> {
+  const items = await safeInvoke<LocalAudioTrackItem[]>(
+    "scan_local_music_folder",
+    { folderPath },
+  );
+  return Array.isArray(items) ? items : [];
+}

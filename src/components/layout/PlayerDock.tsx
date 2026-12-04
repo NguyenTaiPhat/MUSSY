@@ -17,8 +17,6 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  Video,
-  VideoOff,
   Volume1,
   Volume2,
   VolumeX,
@@ -35,6 +33,7 @@ import { formatCollabText } from "@/lib/utils/artist-credits";
 import { ExpandedPlayer } from "@/components/player/ExpandedPlayer";
 import { ProgressScrubber } from "@/components/player/ProgressScrubber";
 import { SleepTimerControl } from "@/components/player/SleepTimerControl";
+import { SoundStudioControl } from "@/components/player/SoundStudioControl";
 import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
@@ -125,8 +124,6 @@ export function PlayerDock() {
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
   const rightPanelTab = useUIStore((s) => s.rightPanelTab);
   const toggleRightPanelTab = useUIStore((s) => s.toggleRightPanelTab);
-  const floatingVideoHidden = useUIStore((s) => s.floatingVideoHidden);
-  const toggleFloatingVideo = useUIStore((s) => s.toggleFloatingVideo);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const status = usePlayerStore((s) => s.status);
@@ -666,47 +663,7 @@ export function PlayerDock() {
               </button>
             ) : null}
 
-            {currentTrack?.audioSourceType === "youtube_embed" ? (
-              <button
-                type="button"
-                aria-label={floatingVideoHidden ? t.showVideo : t.hideVideo}
-                title={floatingVideoHidden ? t.showVideo : t.hideVideoNotice}
-                onClick={() => {
-                  pulseButton("video");
-                  toggleFloatingVideo();
-                }}
-                className={cn(
-                  "relative mussy-focus-ring flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-[var(--duration-quick)]",
-                  !floatingVideoHidden
-                    ? "bg-[var(--dock-surface-active)] text-[var(--accent)]"
-                    : "text-[var(--dock-text-secondary)] hover:bg-[var(--dock-surface-hover)] hover:text-[var(--dock-text)]",
-                )}
-              >
-                {tapSeq.video ? (
-                  <span
-                    key={`r-video-${tapSeq.video}`}
-                    aria-hidden="true"
-                    className="animate-btn-ripple pointer-events-none absolute inset-0 rounded-full border border-current"
-                  />
-                ) : null}
-                {floatingVideoHidden ? (
-                  <VideoOff
-                    key={`video-off-${tapSeq.video ?? 0}`}
-                    size={15}
-                    strokeWidth={1.75}
-                    className={tapSeq.video ? "animate-btn-pop" : "animate-icon-swap"}
-                  />
-                ) : (
-                  <Video
-                    key={`video-on-${tapSeq.video ?? 0}`}
-                    size={15}
-                    strokeWidth={1.75}
-                    className={tapSeq.video ? "animate-btn-pop" : "animate-icon-swap"}
-                  />
-                )}
-              </button>
-            ) : null}
-
+            <SoundStudioControl tone="dock" />
             <SleepTimerControl tone="dock" />
 
             <div className="mx-0.5 flex items-center gap-0.5 rounded-full border border-[var(--dock-border-subtle)] bg-[var(--dock-surface)] p-0.5">

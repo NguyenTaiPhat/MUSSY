@@ -39,6 +39,7 @@ export function useTrackLyrics(
   }>({ key: null, payload: null });
 
   const trackId = track?.id ?? null;
+  const trackVideoId = track?.externalVideoId ?? "";
   const queryTitle = titleOverride ?? track?.title ?? "";
   const queryArtist = artistOverride ?? track?.artistName ?? "";
   const trackAlbum = track?.albumTitle ?? "";
@@ -61,6 +62,7 @@ export function useTrackLyrics(
     if (queryArtist) params.set("artist", queryArtist);
     if (trackAlbum) params.set("album", trackAlbum);
     if (trackDuration > 0) params.set("duration", String(trackDuration));
+    if (trackVideoId) params.set("videoId", trackVideoId);
 
     fetch(
       `/api/tracks/${encodeURIComponent(trackId)}/lyrics?${params.toString()}`,
@@ -94,6 +96,7 @@ export function useTrackLyrics(
     queryArtist,
     trackAlbum,
     trackDuration,
+    trackVideoId,
   ]);
 
   const loading =

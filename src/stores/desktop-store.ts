@@ -16,6 +16,7 @@ export interface DesktopSettingsState {
   startWithWindows: boolean;
   autoUpdateEnabled: boolean;
   ambientMotionEnabled: boolean;
+  discordRpcEnabled: boolean;
   widgetAlwaysOnTop: boolean;
   miniLyricsAlwaysOnTop: boolean;
   miniLyricsClickThrough: boolean;
@@ -34,6 +35,7 @@ export interface DesktopSettingsState {
   setStartWithWindows: (value: boolean) => Promise<void>;
   setAutoUpdateEnabled: (value: boolean) => void;
   setAmbientMotionEnabled: (value: boolean) => void;
+  setDiscordRpcEnabled: (value: boolean) => void;
   setWidgetAlwaysOnTop: (value: boolean) => void;
   setMiniLyricsSettings: (
     patch: Partial<
@@ -62,6 +64,7 @@ function saveLocalSettings(state: Partial<DesktopSettingsState>) {
         startWithWindows: state.startWithWindows,
         autoUpdateEnabled: state.autoUpdateEnabled,
         ambientMotionEnabled: state.ambientMotionEnabled,
+        discordRpcEnabled: state.discordRpcEnabled,
         widgetAlwaysOnTop: state.widgetAlwaysOnTop,
         miniLyricsAlwaysOnTop: state.miniLyricsAlwaysOnTop,
         miniLyricsClickThrough: state.miniLyricsClickThrough,
@@ -80,6 +83,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   startWithWindows: false,
   autoUpdateEnabled: true,
   ambientMotionEnabled: true,
+  discordRpcEnabled: true,
   widgetAlwaysOnTop: true,
   miniLyricsAlwaysOnTop: true,
   miniLyricsClickThrough: false,
@@ -105,6 +109,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
           startWithWindows: parsed.startWithWindows ?? false,
           autoUpdateEnabled: parsed.autoUpdateEnabled ?? true,
           ambientMotionEnabled: parsed.ambientMotionEnabled ?? true,
+          discordRpcEnabled: parsed.discordRpcEnabled ?? true,
           widgetAlwaysOnTop: parsed.widgetAlwaysOnTop ?? true,
           miniLyricsAlwaysOnTop: parsed.miniLyricsAlwaysOnTop ?? true,
           miniLyricsClickThrough: parsed.miniLyricsClickThrough ?? false,
@@ -149,6 +154,11 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
 
   setAmbientMotionEnabled: (value) => {
     set({ ambientMotionEnabled: value });
+    saveLocalSettings(get());
+  },
+
+  setDiscordRpcEnabled: (value) => {
+    set({ discordRpcEnabled: value });
     saveLocalSettings(get());
   },
 

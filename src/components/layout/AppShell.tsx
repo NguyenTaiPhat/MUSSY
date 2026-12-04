@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUp } from "lucide-react";
+import { CommandPalette } from "@/components/layout/CommandPalette";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { RightPanel } from "@/components/layout/RightPanel";
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <RightPanel />
       </div>
       <MobileBottomNav />
+      <CommandPalette />
 
       {/* Floating Back-to-Top button */}
       <button

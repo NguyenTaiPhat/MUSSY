@@ -1,6 +1,6 @@
 [package]
 name = "mussy"
-version = "1.0.12"
+version = "1.0.13"
 description = "Mussy — Windows Music Player with YouTube Music Sync"
 authors = ["NguyenTaiPhat"]
 edition = "2021"
@@ -28,6 +28,12 @@ sha1 = "0.10"
 keyring = "3"
 tokio = { version = "1", features = ["time"] }
 url = "2"
+souvlaki = "0.8"
+discord-rich-presence = "0.2"
+rfd = "0.15"
+lofty = "0.22"
+base64 = "0.22"
+percent-encoding = "2.3"
 
 [profile.release]
 panic = "abort"

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import {
+  clearNativeMediaState,
   emitPlaybackSync,
   isTauriRuntime,
   listenEvent,
+  updateNativeMediaState,
   updateTrayTooltip,
   type PlaybackSyncPayload,
   type RemoteCommandPayload,
@@ -140,8 +142,10 @@ function FloatingWindowSync() {
 export function DesktopSyncBridge() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const status = usePlayerStore((s) => s.status);
+  const seekRequestSeq = usePlayerStore((s) => s.seekRequestSeq);
   const widgetOpen = useDesktopStore((s) => s.widgetOpen);
   const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
+  const discordRpcEnabled = useDesktopStore((s) => s.discordRpcEnabled);
 
   // Hydrate desktop settings, check YT Music status, and silently check for updates on boot
   useEffect(() => {
@@ -163,10 +167,29 @@ export function DesktopSyncBridge() {
       void updateTrayTooltip(
         `${prefix}${currentTrack.title} — ${currentTrack.artistName}`,
       );
+      const progress = usePlaybackProgressStore.getState();
+      const durationSec =
+        progress.durationSec > 0
+          ? progress.durationSec
+          : currentTrack.durationSec;
+      void updateNativeMediaState({
+        title: currentTrack.title,
+        artist: currentTrack.artistName,
+        album: currentTrack.albumTitle ?? null,
+        coverUrl: currentTrack.coverUrl ?? null,
+        isPlaying:
+          status === "playing" ||
+          status === "loading" ||
+          status === "buffering",
+        positionSec: progress.currentTimeSec,
+        durationSec,
+        discordEnabled: discordRpcEnabled,
+      });
     } else {
       void updateTrayTooltip("Mussy — Windows Music Player");
+      void clearNativeMediaState();
     }
-  }, [currentTrack, status]);
+  }, [currentTrack, status, seekRequestSeq, discordRpcEnabled]);
 
   // Register global Tauri listeners ONCE on mount with leak-safe async cleanup
   useEffect(() => {

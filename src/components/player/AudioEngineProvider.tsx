@@ -17,6 +17,7 @@ import {
 import { YouTubeEmbedDeck } from "@/components/player/YouTubeEmbedDeck";
 import { useToast } from "@/components/ui/ToastProvider";
 import { getAudioEngine } from "@/lib/audio/audio-engine";
+import { fetchYtmRadio, isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import {
   bindMediaSessionHandlers,
   syncMediaSessionMetadata,
@@ -87,11 +88,16 @@ export function AudioEngineProvider() {
   const preferences = useAuthStore((s) => s.preferences);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const status = usePlayerStore((s) => s.status);
+  const queueIndex = usePlayerStore((s) => s.queueIndex);
+  const queueLength = usePlayerStore((s) => s.queue.length);
+  const autoplayEnabled = usePlayerStore((s) => s.autoplayEnabled);
+  const repeatMode = usePlayerStore((s) => s.repeatMode);
 
   const lastAppliedPrefsUpdatedAtRef = useRef<string | null>(null);
   const lastSyncedServerJsonRef = useRef<string | null>(null);
   const serverSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasHydratedRef = useRef(false);
+  const radioSeededRef = useRef<string | null>(null);
   const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hud, setHud] = useState<{
     id: number;
@@ -362,6 +368,55 @@ export function AudioEngineProvider() {
       useUserLibraryStore.getState().recordRecentlyPlayed(currentTrack);
     }
   }, [currentTrack, status]);
+
+  // Smart Radio Autoplay: when reaching the final track in queue, seamlessly queue related songs
+  useEffect(() => {
+    if (
+      !isTauriRuntime() ||
+      !autoplayEnabled ||
+      repeatMode !== "off" ||
+      !currentTrack?.externalVideoId ||
+      queueLength === 0 ||
+      queueIndex < queueLength - 1 ||
+      (status !== "playing" && status !== "loading")
+    ) {
+      return;
+    }
+
+    const seedKey = `${currentTrack.id}:${queueLength}`;
+    if (radioSeededRef.current === seedKey) {
+      return;
+    }
+    radioSeededRef.current = seedKey;
+
+    let cancelled = false;
+    const videoId = currentTrack.externalVideoId;
+    const trackId = currentTrack.id;
+
+    void fetchYtmRadio(videoId, 12).then((tracks) => {
+      if (cancelled || tracks.length === 0) return;
+      const latest = usePlayerStore.getState();
+      if (
+        latest.currentTrack?.id === trackId &&
+        latest.autoplayEnabled &&
+        latest.repeatMode === "off"
+      ) {
+        latest.appendAutoplayTracks(tracks, false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentTrack?.id,
+    currentTrack?.externalVideoId,
+    queueIndex,
+    queueLength,
+    autoplayEnabled,
+    repeatMode,
+    status,
+  ]);
 
   // Sync MediaSession playbackState when status changes
   useEffect(() => {

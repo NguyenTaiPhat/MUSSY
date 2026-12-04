@@ -4,6 +4,8 @@ import { Link } from "@/lib/router";
 import { useSearchParams } from "@/lib/router";
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import {
+  FolderOpen,
+  FolderPlus,
   LayoutGrid,
   Library,
   Link2,
@@ -11,27 +13,37 @@ import {
   ListMusic,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   User,
+  X,
 } from "lucide-react";
 import { TrackCard } from "@/components/catalog/TrackCard";
 import { TrackRow } from "@/components/catalog/TrackRow";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
+import {
+  isTauriRuntime,
+  localAudioItemToPlayerTrack,
+  pickLocalMusicFolder,
+  scanLocalMusicFolder,
+} from "@/lib/desktop/tauri-bridge";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
-type LibraryTab = "all" | "imported" | "liked" | "playlists" | "artists" | "recent";
+type LibraryTab = "all" | "local" | "imported" | "liked" | "playlists" | "artists" | "recent";
 
 export function LibraryView() {
   const { language, t } = useTranslation();
+  const isVi = language === "vi";
   const searchParams = useSearchParams();
   const rawTabParam = searchParams?.get("tab") ?? null;
   const validParamTab: LibraryTab =
+    rawTabParam === "local" ||
     rawTabParam === "imported" ||
     rawTabParam === "liked" ||
     rawTabParam === "playlists" ||
@@ -44,6 +56,8 @@ export function LibraryView() {
 
   const hydrate = useUserLibraryStore((s) => s.hydrate);
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
+  const localFolders = useUserLibraryStore((s) => s.localFolders);
+  const localTracks = useUserLibraryStore((s) => s.localTracks);
   const importedTracks = useUserLibraryStore((s) => s.importedTracks);
   const recentlyPlayed = useUserLibraryStore((s) => s.recentlyPlayed);
   const playlists = useUserLibraryStore((s) => s.playlists);
@@ -52,6 +66,9 @@ export function LibraryView() {
   const createPlaylist = useUserLibraryStore((s) => s.createPlaylist);
   const deletePlaylist = useUserLibraryStore((s) => s.deletePlaylist);
   const removeImportedTrack = useUserLibraryStore((s) => s.removeImportedTrack);
+  const addLocalFolderTracks = useUserLibraryStore((s) => s.addLocalFolderTracks);
+  const removeLocalFolder = useUserLibraryStore((s) => s.removeLocalFolder);
+  const [scanningFolder, setScanningFolder] = useState(false);
 
   const [tabOverride, setTabOverride] = useState<{
     urlParam: string | null;
@@ -84,8 +101,35 @@ export function LibraryView() {
     setTab("playlists");
   };
 
+  const handlePickLocalFolder = async () => {
+    if (!isTauriRuntime()) return;
+    const folder = await pickLocalMusicFolder();
+    if (!folder) return;
+    setScanningFolder(true);
+    try {
+      const scanned = await scanLocalMusicFolder(folder);
+      addLocalFolderTracks(folder, scanned.map(localAudioItemToPlayerTrack));
+      setTab("local");
+    } finally {
+      setScanningFolder(false);
+    }
+  };
+
+  const handleRescanLocalFolder = async (folder: string) => {
+    if (!isTauriRuntime()) return;
+    setScanningFolder(true);
+    try {
+      const scanned = await scanLocalMusicFolder(folder);
+      addLocalFolderTracks(folder, scanned.map(localAudioItemToPlayerTrack));
+    } finally {
+      setScanningFolder(false);
+    }
+  };
+
   let rawTracks: PlayerTrack[] = [];
-  if (tab === "imported") {
+  if (tab === "local") {
+    rawTracks = localTracks;
+  } else if (tab === "imported") {
     rawTracks = importedTracks;
   } else if (tab === "liked") {
     rawTracks = likedTracks;
@@ -93,7 +137,7 @@ export function LibraryView() {
     rawTracks = recentlyPlayed;
   } else if (tab === "all") {
     const seen = new Set<string>();
-    for (const t of [...importedTracks, ...likedTracks, ...recentlyPlayed]) {
+    for (const t of [...localTracks, ...importedTracks, ...likedTracks, ...recentlyPlayed]) {
       if (seen.has(t.id)) continue;
       seen.add(t.id);
       rawTracks.push(t);
@@ -127,6 +171,25 @@ export function LibraryView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isTauriRuntime() ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={scanningFolder}
+              onClick={() => void handlePickLocalFolder()}
+            >
+              <FolderPlus size={14} strokeWidth={1.6} />
+              <span>
+                {scanningFolder
+                  ? isVi
+                    ? "Đang quét nhạc..."
+                    : "Scanning..."
+                  : isVi
+                    ? "Thêm thư mục nhạc"
+                    : "Add local folder"}
+              </span>
+            </Button>
+          ) : null}
           <Link
             href="/import"
             className="mussy-focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-3 text-[13px] font-medium text-[var(--accent-ink)] transition-opacity hover:opacity-90"
@@ -179,6 +242,12 @@ export function LibraryView() {
           {(
             [
               { id: "all", label: t.tabAllTracks },
+              {
+                id: "local",
+                label: isVi
+                  ? `Nhạc trong máy (${localTracks.length})`
+                  : `Local (${localTracks.length})`,
+              },
               { id: "imported", label: `${t.tabAddedLinks} (${importedTracks.length})` },
               { id: "liked", label: `${t.tabLiked} (${likedTracks.length})` },
               { id: "playlists", label: `${t.tabPlaylists} (${playlists.length})` },
@@ -267,6 +336,46 @@ export function LibraryView() {
           </div>
         ) : null}
       </div>
+
+      {/* Local Music Folders Bar */}
+      {tab === "local" && localFolders.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-2.5">
+          <span className="text-[11.5px] font-medium text-[var(--text-muted)]">
+            {isVi ? "Thư mục đang theo dõi:" : "Watched folders:"}
+          </span>
+          {localFolders.map((folder) => {
+            const folderName = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
+            return (
+              <div
+                key={folder}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 py-1 text-[12px] text-[var(--text-primary)]"
+              >
+                <FolderOpen size={12} className="text-[var(--accent)]" />
+                <span title={folder} className="max-w-[180px] truncate">
+                  {folderName}
+                </span>
+                <button
+                  type="button"
+                  title={isVi ? "Quét lại thư mục" : "Rescan folder"}
+                  disabled={scanningFolder}
+                  onClick={() => void handleRescanLocalFolder(folder)}
+                  className="ml-0.5 rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <RefreshCw size={11} className={scanningFolder ? "animate-spin" : undefined} />
+                </button>
+                <button
+                  type="button"
+                  title={isVi ? "Gỡ thư mục" : "Remove folder"}
+                  onClick={() => removeLocalFolder(folder)}
+                  className="rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--status-negative)]"
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
 
       {/* Playlists View */}
       {tab === "playlists" ? (

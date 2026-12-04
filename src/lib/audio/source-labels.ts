@@ -11,6 +11,7 @@ const SOURCE_LABELS: Record<ExtendedSourceProvider, string> = {
   deezer: "Deezer · 30s",
   itunes: "iTunes · 30s",
   direct_url: "Direct Link",
+  local: "Local Audio",
 };
 
 const LICENSE_LABELS: Record<LicenseTypeDb, string> = {

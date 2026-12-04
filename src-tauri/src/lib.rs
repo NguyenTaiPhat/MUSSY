@@ -1,3 +1,5 @@
+mod local_music;
+mod media_integrations;
 mod ytmusic;
 
 use serde::{Deserialize, Serialize};
@@ -352,6 +354,12 @@ pub fn run() {
         .manage(DesktopState {
             close_to_tray: AtomicBool::new(true),
         })
+        .manage(media_integrations::MediaIntegrationState::new())
+        .manage(local_music::LocalMusicState::new())
+        .register_uri_scheme_protocol("mussy-local", |ctx, request| {
+            let state = ctx.app_handle().state::<local_music::LocalMusicState>();
+            local_music::handle_local_audio_protocol(&state, &request)
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.show();
@@ -370,6 +378,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             setup_tray(app.handle())?;
+            app.state::<media_integrations::MediaIntegrationState>()
+                .start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -409,6 +419,12 @@ pub fn run() {
             ytmusic::ytm_search_artists,
             ytmusic::fetch_lyrics_remote,
             ytmusic::import_link_remote,
+            ytmusic::ytm_get_radio,
+            media_integrations::update_native_media_state,
+            media_integrations::clear_native_media_state,
+            local_music::pick_local_music_folder,
+            local_music::register_local_music_folders,
+            local_music::scan_local_music_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mussy desktop application");

@@ -3,6 +3,10 @@
 import { create } from "zustand";
 import { sanitizePersistedTrack } from "@/lib/audio/player-persistence";
 import {
+  isTauriRuntime,
+  registerLocalMusicFolders,
+} from "@/lib/desktop/tauri-bridge";
+import {
   GLOBAL_CURATED_TRACKS,
   VIETNAMESE_CURATED_TRACKS,
 } from "@/lib/catalog/curated-youtube-catalog";
@@ -27,14 +31,20 @@ interface PersistedLibraryData {
   customLyricsByTrackId: Record<string, string>;
   lyricsOffsetByTrackId?: Record<string, number>;
   followedArtists?: string[];
+  localFolders?: string[];
+  localTracks?: PlayerTrack[];
 }
 
 interface UserLibraryState extends PersistedLibraryData {
   hydrated: boolean;
   followedArtists: string[];
   lyricsOffsetByTrackId: Record<string, number>;
+  localFolders: string[];
+  localTracks: PlayerTrack[];
 
   hydrate: () => void;
+  addLocalFolderTracks: (folder: string, tracks: PlayerTrack[]) => void;
+  removeLocalFolder: (folder: string) => void;
   toggleLike: (track: PlayerTrack) => boolean;
   isLiked: (trackId: string) => boolean;
   addImportedTrack: (track: PlayerTrack) => void;
@@ -125,6 +135,8 @@ function saveToStorage(state: PersistedLibraryData): void {
       customLyricsByTrackId: state.customLyricsByTrackId,
       lyricsOffsetByTrackId: state.lyricsOffsetByTrackId,
       followedArtists: state.followedArtists,
+      localFolders: state.localFolders,
+      localTracks: state.localTracks,
     };
     window.localStorage.setItem(
       USER_LIBRARY_STORAGE_KEY,
@@ -146,6 +158,8 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
   lyricsOffsetByTrackId: {},
 
   followedArtists: [],
+  localFolders: [],
+  localTracks: [],
 
   hydrate: () => {
     if (get().hydrated || typeof window === "undefined") return;
@@ -221,6 +235,13 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
             }
           }
 
+          const localFolders = Array.isArray(parsed.localFolders)
+            ? parsed.localFolders.filter(
+                (v): v is string => typeof v === "string" && v.trim().length > 0,
+              )
+            : [];
+          const localTracks = sanitizeTrackList(parsed.localTracks, 1000);
+
           loaded = {
             likedTracks,
             importedTracks,
@@ -230,11 +251,18 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
             customLyricsByTrackId,
             lyricsOffsetByTrackId,
             followedArtists,
+            localFolders,
+            localTracks,
           };
         }
       }
     } catch {
       // Ignore corrupt localStorage data
+    }
+
+    const hydratedLocalFolders = loaded.localFolders ?? [];
+    if (hydratedLocalFolders.length > 0 && isTauriRuntime()) {
+      void registerLocalMusicFolders(hydratedLocalFolders);
     }
 
     set({
@@ -247,7 +275,40 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
       customLyricsByTrackId: loaded.customLyricsByTrackId ?? {},
       lyricsOffsetByTrackId: loaded.lyricsOffsetByTrackId ?? {},
       followedArtists: loaded.followedArtists ?? [],
+      localFolders: hydratedLocalFolders,
+      localTracks: loaded.localTracks ?? [],
     });
+  },
+
+  addLocalFolderTracks: (folder, tracks) => {
+    const cleanFolder = folder.trim();
+    if (!cleanFolder) return;
+    const current = get();
+    const localFolders = current.localFolders.includes(cleanFolder)
+      ? current.localFolders
+      : [...current.localFolders, cleanFolder];
+    const incomingIds = new Set(tracks.map((t) => t.id));
+    const kept = current.localTracks.filter((t) => {
+      if (incomingIds.has(t.id)) return false;
+      const extPath = typeof t.externalId === "string" ? t.externalId : "";
+      return !extPath.startsWith(cleanFolder);
+    });
+    const localTracks = [...kept, ...tracks];
+    const next = { ...current, localFolders, localTracks };
+    set({ localFolders, localTracks });
+    saveToStorage(next);
+  },
+
+  removeLocalFolder: (folder) => {
+    const current = get();
+    const localFolders = current.localFolders.filter((f) => f !== folder);
+    const localTracks = current.localTracks.filter((t) => {
+      const extPath = typeof t.externalId === "string" ? t.externalId : "";
+      return !extPath.startsWith(folder);
+    });
+    const next = { ...current, localFolders, localTracks };
+    set({ localFolders, localTracks });
+    saveToStorage(next);
   },
 
   toggleLike: (track) => {

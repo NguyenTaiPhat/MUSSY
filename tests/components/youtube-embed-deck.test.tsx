@@ -9,11 +9,7 @@ import {
   savePlayerSnapshot,
 } from "@/lib/audio/player-persistence";
 import { useAuthStore } from "@/stores/auth-store";
-import {
-  usePlaybackProgressStore,
-  usePlayerStore,
-} from "@/stores/player-store";
-import { useUIStore } from "@/stores/ui-store";
+import { usePlaybackProgressStore, usePlayerStore } from "@/stores/player-store";
 import type { PlayerTrack } from "@/types/player";
 
 const UUID_1 = "11111111-1111-4111-8111-111111111111";
@@ -103,11 +99,6 @@ function resetStores(): void {
     expandedOpen: false,
     seekRequestSeq: 0,
     seekTargetSec: null,
-  });
-  useUIStore.setState({
-    rightPanelVideoSlotRect: null,
-    expandedVideoSlotRect: null,
-    floatingVideoHidden: false,
   });
   useAuthStore.setState({
     status: "unauthenticated",
@@ -207,10 +198,10 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
 
     const stage = screen.getByTestId("youtube-embed-stage");
     const viewport = screen.getByTestId("youtube-embed-viewport");
-    expect(stage).toBeVisible();
     expect(stage).not.toHaveClass("hidden");
     expect(stage.style.display).not.toBe("none");
-    expect(stage).toHaveClass("min-w-[260px]", "min-h-[200px]", "aspect-video");
+    expect(stage).toHaveClass("min-w-[260px]", "min-h-[200px]", "pointer-events-none");
+    expect(stage).toHaveStyle({ opacity: "0.002" });
     expect(viewport).toHaveClass("min-w-[260px]", "min-h-[200px]", "h-full");
 
     const player = createdPlayers[0]!;
@@ -230,42 +221,6 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     });
     expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(12.5);
     expect(usePlaybackProgressStore.getState().durationSec).toBe(215);
-  });
-
-  it("never hides while playing: Minimize pauses playback first and shows resume pill", async () => {
-    const ytTrack = makeYouTubeTrack("vidMinim");
-    render(<YouTubeEmbedDeck />);
-
-    act(() => {
-      usePlayerStore.getState().playTrack(ytTrack);
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const player = createdPlayers[0]!;
-    act(() => {
-      player.events.onReady?.({ target: player });
-      player.events.onStateChange?.({ data: 1, target: player });
-    });
-
-    const minimizeBtn = screen.getByRole("button", {
-      name: /minimize/i,
-    });
-    fireEvent.click(minimizeBtn);
-
-    expect(usePlayerStore.getState().status).toBe("paused");
-    expect(player.pauseVideo).toHaveBeenCalled();
-
-    const resumePill = screen.getByRole("button", {
-      name: /YouTube paused — Resume video/i,
-    });
-    expect(resumePill).toBeVisible();
-
-    fireEvent.click(resumePill);
-    expect(usePlayerStore.getState().status).toBe("playing");
-    expect(player.playVideo).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId("youtube-embed-stage")).not.toHaveClass("hidden");
   });
 
   it("keeps the same player DOM node when expanding/collapsing and handles ENDED, repeat-one, seek, and unmount cleanup", async () => {
@@ -288,7 +243,7 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     });
 
     const stageBefore = screen.getByTestId("youtube-embed-stage");
-    expect(stageBefore).toHaveClass("z-30");
+    expect(stageBefore).toHaveClass("pointer-events-none");
 
     act(() => {
       usePlayerStore.getState().setExpandedOpen(true);
@@ -296,7 +251,7 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
 
     const stageAfter = screen.getByTestId("youtube-embed-stage");
     expect(stageAfter).toBe(stageBefore);
-    expect(stageAfter).toHaveClass("z-[60]");
+    expect(stageAfter).toHaveClass("pointer-events-none");
     expect(player.destroy).not.toHaveBeenCalled();
 
     act(() => {
@@ -627,35 +582,6 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     );
   });
 
-  it("docks YouTube stage inside RightPanel slot when rightPanelVideoSlotRect is active", async () => {
-    const ytTrack = makeYouTubeTrack("vidDock12");
-    render(<YouTubeEmbedDeck />);
-
-    act(() => {
-      usePlayerStore.getState().playTrack(ytTrack);
-      useUIStore.getState().setRightPanelVideoSlotRect({
-        top: 64,
-        left: 960,
-        width: 304,
-        height: 220,
-      });
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const stage = screen.getByTestId("youtube-embed-stage");
-    const viewport = screen.getByTestId("youtube-embed-viewport");
-    expect(stage).toHaveStyle({
-      position: "fixed",
-      top: "64px",
-      left: "960px",
-      width: "304px",
-      height: "220px",
-    });
-    expect(viewport).toHaveClass("h-full", "min-w-[260px]", "min-h-[200px]");
-  });
-
   it("toggles play/pause on Spacebar globally while ignoring text inputs", () => {
     const track = makeYouTubeTrack("vidSpace01");
     usePlayerStore.getState().playTrack(track);
@@ -728,35 +654,5 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     expect(usePlayerStore.getState().status).toBe("playing");
     expect(player.playVideo).not.toHaveBeenCalled();
     expect(player.setVolume).not.toHaveBeenCalled();
-  });
-
-  it("opens expanded Cinema mode from Floating PiP and toggles Cinema on double-click", async () => {
-    const track = makeYouTubeTrack("vidCine01");
-    render(<YouTubeEmbedDeck />);
-
-    act(() => {
-      usePlayerStore.getState().playTrack(track);
-      usePlayerStore.getState().setStatus("playing");
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    // Double-clicking the floating PiP surface opens ExpandedPlayer in Cinema mode
-    const surface = screen.getByRole("button", { name: "Pause video" });
-    fireEvent.doubleClick(surface);
-    expect(usePlayerStore.getState().expandedOpen).toBe(true);
-    expect(useUIStore.getState().videoCinemaMode).toBe(true);
-
-    // Double-clicking again inside ExpandedPlayer switches back to split (lyrics/queue) mode
-    fireEvent.doubleClick(surface);
-    expect(useUIStore.getState().videoCinemaMode).toBe(false);
-
-    // Hiding video automatically resets cinema mode
-    act(() => {
-      useUIStore.getState().setVideoCinemaMode(true);
-      useUIStore.getState().setFloatingVideoHidden(true);
-    });
-    expect(useUIStore.getState().videoCinemaMode).toBe(false);
   });
 });

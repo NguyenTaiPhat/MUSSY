@@ -46,7 +46,6 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
-import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
@@ -1210,10 +1209,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
               <button
                 key={video.id}
                 type="button"
-                onClick={() => {
-                  playTrack(video, videos, idx);
-                  useUIStore.getState().setFloatingVideoHidden(false);
-                }}
+                onClick={() => playTrack(video, videos, idx)}
                 onContextMenu={(e) =>
                   openTrackContextMenu(e, {
                     track: video,

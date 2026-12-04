@@ -124,6 +124,7 @@ export interface PlayerState {
   ) => void;
   enqueueNext: (track: PlayerTrack) => void;
   addToQueue: (track: PlayerTrack) => void;
+  appendAutoplayTracks: (tracks: PlayerTrack[], autoAdvance?: boolean) => void;
   removeFromQueue: (index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
@@ -460,6 +461,63 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         ? state.shuffledOrder
         : buildShuffledOrder(state.queue.length, state.queueIndex);
       nextShuffledOrder = [...baseOrder, appendedIndex];
+    }
+
+    set({
+      queue: nextQueue,
+      shuffledOrder: nextShuffledOrder,
+    });
+  },
+
+  appendAutoplayTracks: (tracks, autoAdvance = false) => {
+    if (!tracks.length) return;
+    const state = get();
+    const existingIds = new Set(state.queue.map((t) => t.id));
+    const existingVids = new Set(
+      state.queue
+        .map((t) => t.externalVideoId)
+        .filter((v): v is string => Boolean(v)),
+    );
+    const unique = tracks.filter((t) => {
+      if (existingIds.has(t.id)) return false;
+      if (t.externalVideoId && existingVids.has(t.externalVideoId)) return false;
+      existingIds.add(t.id);
+      if (t.externalVideoId) existingVids.add(t.externalVideoId);
+      return true;
+    });
+    if (unique.length === 0) return;
+
+    const startNewIndex = state.queue.length;
+    const nextQueue = [...state.queue, ...unique];
+    let nextShuffledOrder = state.shuffledOrder;
+    if (state.shuffle) {
+      const baseOrder = isValidPermutation(
+        state.shuffledOrder,
+        state.queue.length,
+      )
+        ? state.shuffledOrder
+        : buildShuffledOrder(state.queue.length, state.queueIndex);
+      const addedIndices = unique.map((_, i) => startNewIndex + i);
+      nextShuffledOrder = [...baseOrder, ...addedIndices];
+    }
+
+    if (autoAdvance && state.queue.length > 0) {
+      const firstTrack = unique[0]!;
+      set({
+        queue: nextQueue,
+        shuffledOrder: nextShuffledOrder,
+        ...createTrackSwitchPatch(
+          startNewIndex,
+          firstTrack,
+          "loading",
+          "ended",
+          "ended",
+        ),
+      });
+      usePlaybackProgressStore
+        .getState()
+        .resetProgress(firstTrack.durationSec, firstTrack.id);
+      return;
     }
 
     set({

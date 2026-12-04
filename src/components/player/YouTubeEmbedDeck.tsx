@@ -1,25 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Clapperboard,
-  Maximize2,
-  Minimize2,
-  Music2,
-  Pause,
-  Play,
-  SkipBack,
-  SkipForward,
-  X,
-} from "lucide-react";
-import { cn } from "@/lib/utils/cn";
+import { useCallback, useEffect, useRef } from "react";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
-import { useLanguageStore, useTranslation } from "@/stores/language-store";
+import { useLanguageStore } from "@/stores/language-store";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
 } from "@/stores/player-store";
-import { useUIStore } from "@/stores/ui-store";
 import type { PlayerTrack } from "@/types/player";
 
 const SAFE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -209,31 +196,7 @@ function getOtherDeck(id: DeckId): DeckId {
 }
 
 /**
- * Isolated hairline progress bar for floating & docked video players
- * so `YouTubeEmbedDeck` itself never re-renders on 4Hz playback progress ticks.
- */
-function VideoMiniProgressBar({ fallbackDurationSec }: { fallbackDurationSec: number }) {
-  const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
-  const durationSec = usePlaybackProgressStore((s) => s.durationSec);
-  const total = durationSec > 0 ? durationSec : fallbackDurationSec;
-  const pct =
-    total > 0 ? Math.min(100, Math.max(0, (currentTimeSec / total) * 100)) : 0;
-
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 h-[3px] bg-white/15"
-    >
-      <div
-        className="h-full bg-[var(--accent)] transition-[width] duration-200 ease-linear"
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  );
-}
-
-/**
- * Persistent zero-reload A/B dual-deck YouTube IFrame player stage.
+ * Persistent zero-reload A/B dual-deck YouTube IFrame audio stage.
  * Both deck containers remain fixed siblings inside `viewport` so iframes never reload
  * during overlapping equal-power crossfades.
  */
@@ -242,34 +205,15 @@ export function YouTubeEmbedDeck() {
   const status = usePlayerStore((s) => s.status);
   const volume = usePlayerStore((s) => s.volume);
   const isMuted = usePlayerStore((s) => s.isMuted);
-  const expandedOpen = usePlayerStore((s) => s.expandedOpen);
   const seekRequestSeq = usePlayerStore((s) => s.seekRequestSeq);
   const seekTargetSec = usePlayerStore((s) => s.seekTargetSec);
   const seekMode = usePlayerStore((s) => s.seekMode);
-  const expandedVideoSlotRect = useUIStore((s) => s.expandedVideoSlotRect);
-  const rightPanelVideoSlotRect = useUIStore((s) => s.rightPanelVideoSlotRect);
-  const floatingVideoHidden = useUIStore((s) => s.floatingVideoHidden);
-  const setFloatingVideoHidden = useUIStore((s) => s.setFloatingVideoHidden);
-  const videoCinemaMode = useUIStore((s) => s.videoCinemaMode);
-  const setVideoCinemaMode = useUIStore((s) => s.setVideoCinemaMode);
-  const toggleVideoCinemaMode = useUIStore((s) => s.toggleVideoCinemaMode);
-  const { language, t } = useTranslation();
-  const isVi = language === "vi";
 
   const videoId = getSafeVideoId(
     currentTrack?.audioSourceType,
     currentTrack?.externalVideoId,
   );
   const isYouTubeActive = Boolean(currentTrack && videoId);
-
-  const [minimizedTrackId, setMinimizedTrackId] = useState<string | null>(null);
-  const isPlayingOrActive = status !== "paused" && status !== "idle";
-  const isMinimized =
-    !isPlayingOrActive &&
-    !expandedOpen &&
-    !floatingVideoHidden &&
-    currentTrack !== null &&
-    minimizedTrackId === currentTrack.id;
 
   const deckARef = useRef<HTMLDivElement | null>(null);
   const deckBRef = useRef<HTMLDivElement | null>(null);
@@ -1179,44 +1123,11 @@ export function YouTubeEmbedDeck() {
     return null;
   }
 
-  const handleMinimize = () => {
-    setMinimizedTrackId(currentTrack.id);
-    const store = usePlayerStore.getState();
-    if (store.status !== "paused" && store.status !== "idle") {
-      store.togglePlayPause();
-    }
-  };
-
-  const handleResume = () => {
-    setMinimizedTrackId(null);
-    const store = usePlayerStore.getState();
-    if (
-      store.status === "paused" ||
-      store.status === "idle" ||
-      store.status === "error"
-    ) {
-      store.togglePlayPause();
-    }
-  };
-
-  const isOutsideHidden = floatingVideoHidden;
-  const isDockedInRightPanel =
-    !expandedOpen && !isOutsideHidden && Boolean(rightPanelVideoSlotRect);
-  const isFloatingPip = !expandedOpen && !isOutsideHidden && !isDockedInRightPanel;
-  const isPaused = status === "paused" || status === "idle";
-
-  const handleOpenExpandedCinema = () => {
-    setVideoCinemaMode(true);
-    usePlayerStore.getState().setExpandedOpen(true);
-  };
-
-  const handleOpenExpandedSplit = () => {
-    setVideoCinemaMode(false);
-    usePlayerStore.getState().setExpandedOpen(true);
-  };
-
-  const stageStyle: React.CSSProperties | undefined = isOutsideHidden
-    ? {
+  return (
+    <div
+      data-testid="youtube-embed-stage"
+      aria-hidden="true"
+      style={{
         position: "fixed",
         right: "0px",
         bottom: "0px",
@@ -1225,347 +1136,25 @@ export function YouTubeEmbedDeck() {
         opacity: 0.002,
         pointerEvents: "none",
         zIndex: 1,
-      }
-    : expandedOpen && expandedVideoSlotRect
-      ? {
-          position: "fixed",
-          top: `${expandedVideoSlotRect.top}px`,
-          left: `${expandedVideoSlotRect.left}px`,
-          width: `${expandedVideoSlotRect.width}px`,
-          height: `${expandedVideoSlotRect.height}px`,
-          zIndex: 60,
-          borderRadius: "22px",
-          boxShadow: "0 28px 70px -16px rgba(0, 0, 0, 0.85)",
-          border: "1px solid rgba(255, 255, 255, 0.14)",
-        }
-      : isDockedInRightPanel && rightPanelVideoSlotRect
-        ? {
-            position: "fixed",
-            top: `${rightPanelVideoSlotRect.top}px`,
-            left: `${rightPanelVideoSlotRect.left}px`,
-            width: `${rightPanelVideoSlotRect.width}px`,
-            height: `${rightPanelVideoSlotRect.height}px`,
-            zIndex: 25,
-            borderRadius: "16px",
-            boxShadow: "0 16px 40px -10px rgba(0, 0, 0, 0.72)",
-            border: "1px solid rgba(255, 255, 255, 0.12)",
-          }
-        : undefined;
-
-  return (
-    <>
+      }}
+      className="min-w-[260px] min-h-[200px] overflow-hidden bg-black pointer-events-none"
+    >
       <div
-        data-testid="youtube-embed-stage"
-        aria-label="Official YouTube player stage"
-        style={stageStyle}
-        className={cn(
-          "group overflow-hidden bg-black transition-[opacity,transform,width,height,top,left,border-radius] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-          isDockedInRightPanel
-            ? "min-w-0 min-h-0"
-            : "min-w-[260px] min-h-[200px]",
-          isOutsideHidden
-            ? "pointer-events-none"
-            : expandedOpen
-              ? expandedVideoSlotRect
-                ? "pointer-events-auto z-[60] opacity-100 scale-100 translate-y-0"
-                : "fixed top-20 left-1/2 z-[60] aspect-video w-[calc(100vw-32px)] max-w-[520px] -translate-x-1/2 rounded-[22px] border border-white/14 shadow-[0_28px_70px_-16px_rgba(0,0,0,0.85)] opacity-100 scale-100"
-              : isDockedInRightPanel
-                ? "pointer-events-auto z-[25] opacity-100 scale-100 translate-y-0"
-                : "fixed right-4 bottom-[128px] z-30 aspect-video w-[calc(100vw-32px)] max-w-[400px] sm:w-[392px] rounded-[18px] border border-white/15 bg-black shadow-[0_24px_64px_-12px_rgba(0,0,0,0.82)] opacity-100 scale-100 translate-y-0 md:bottom-[94px]",
-          isMinimized && "hidden",
-        )}
+        data-testid="youtube-embed-viewport"
+        className="relative min-w-[260px] min-h-[200px] h-full w-full bg-black pointer-events-none select-none"
       >
-        <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
-          <div
-            data-testid="youtube-embed-viewport"
-            className={cn(
-              "relative min-w-[260px] min-h-[200px] h-full w-full bg-black pointer-events-none select-none",
-            )}
-          >
-            {/* Fixed sibling Deck A and Deck B containers (never reparented so iframes never reload) */}
-            <div
-              ref={deckARef}
-              data-testid="youtube-deck-a"
-              className="absolute inset-0 transition-opacity duration-700 ease-out"
-            />
-            <div
-              ref={deckBRef}
-              data-testid="youtube-deck-b"
-              className="absolute inset-0 opacity-0 transition-opacity duration-700 ease-out"
-            />
-          </div>
-
-          {/* Transparent interactive surface: single click toggles play/pause, double click toggles Cinema */}
-          <button
-            type="button"
-            aria-label={status === "playing" ? "Pause video" : "Play video"}
-            onClick={() => usePlayerStore.getState().togglePlayPause()}
-            onDoubleClick={() => {
-              if (expandedOpen) {
-                toggleVideoCinemaMode();
-              } else {
-                handleOpenExpandedCinema();
-              }
-            }}
-            className="mussy-focus-ring absolute inset-0 z-30 h-full w-full cursor-pointer bg-transparent"
-          />
-
-          {/* === FRAMELESS CINEMA HOVER HUD (Floating PiP) === */}
-          {isFloatingPip ? (
-            <>
-              {/* Top Gradient Scrim + Track Identity + Cinema Actions */}
-              <div
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 top-0 z-40 flex items-start justify-between gap-2 bg-gradient-to-b from-black/85 via-black/40 to-transparent px-3 pt-2.5 pb-6 transition-opacity duration-200",
-                  isPaused
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-                )}
-              >
-                <div className="min-w-0 flex-1 pr-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)]/90 px-1.5 py-[1px] text-[9px] font-bold uppercase tracking-wider text-white">
-                      <Clapperboard size={9} strokeWidth={2.3} />
-                      MV
-                    </span>
-                    <p className="truncate text-[12px] font-semibold text-white drop-shadow-sm">
-                      {currentTrack.title}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 truncate text-[10.5px] font-medium text-white/70">
-                    {currentTrack.artistName}
-                  </p>
-                </div>
-
-                <div className="pointer-events-auto flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={isVi ? "Mở rạp chiếu video" : "Open cinema video"}
-                    title={isVi ? "Mở lớn rạp chiếu" : "Expand cinema"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOpenExpandedCinema();
-                    }}
-                    className="mussy-focus-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-90"
-                  >
-                    <Maximize2 size={12} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Minimize video player"
-                    title={isVi ? "Thu gọn & tạm dừng" : "Minimize & pause"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleMinimize();
-                    }}
-                    className="mussy-focus-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-90"
-                  >
-                    <Minimize2 size={12} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t.hideVideoNotice}
-                    title={isVi ? "Ẩn video (vẫn nghe nhạc)" : t.hideVideoNotice}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFloatingVideoHidden(true);
-                    }}
-                    className="mussy-focus-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-90"
-                  >
-                    <X size={13} strokeWidth={2} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Center Glass Transport Controls */}
-              <div
-                className={cn(
-                  "pointer-events-none absolute inset-0 z-40 flex items-center justify-center gap-3 transition-opacity duration-200",
-                  isPaused
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-                )}
-              >
-                <button
-                  type="button"
-                  aria-label={isVi ? "Bài trước" : "Previous track"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    usePlayerStore
-                      .getState()
-                      .previousTrack(
-                        usePlaybackProgressStore.getState().currentTimeSec,
-                      );
-                  }}
-                  className="pointer-events-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-90"
-                >
-                  <SkipBack size={14} strokeWidth={2} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={isPaused ? (isVi ? "Phát" : "Play") : (isVi ? "Tạm dừng" : "Pause")}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    usePlayerStore.getState().togglePlayPause();
-                  }}
-                  className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/65 text-white shadow-xl backdrop-blur-xl transition-[background-color,transform] duration-150 hover:scale-105 hover:bg-black/85 active:scale-90"
-                >
-                  {isPaused ? (
-                    <Play size={18} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  ) : (
-                    <Pause size={18} fill="currentColor" strokeWidth={0} />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  aria-label={isVi ? "Bài tiếp" : "Next track"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    usePlayerStore.getState().nextTrack("manual");
-                  }}
-                  className="pointer-events-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-90"
-                >
-                  <SkipForward size={14} strokeWidth={2} />
-                </button>
-              </div>
-
-              <VideoMiniProgressBar fallbackDurationSec={currentTrack.durationSec} />
-            </>
-          ) : null}
-
-          {/* === DOCKED RIGHT PANEL HOVER HUD === */}
-          {isDockedInRightPanel ? (
-            <>
-              <div
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-between bg-gradient-to-b from-black/75 to-transparent px-2.5 pt-2 pb-5 transition-opacity duration-200",
-                  isPaused
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-                )}
-              >
-                <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-white/90 backdrop-blur-md">
-                  <Clapperboard size={10} strokeWidth={2.2} className="text-[var(--accent)]" />
-                  Video
-                </span>
-                <div className="pointer-events-auto flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={isVi ? "Mở trình phát lớn" : "Open expanded video"}
-                    title={isVi ? "Mở lớn" : "Expand"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOpenExpandedSplit();
-                    }}
-                    className="mussy-focus-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-colors hover:bg-black/80 hover:text-white"
-                  >
-                    <Maximize2 size={12} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Minimize video player"
-                    title={isVi ? "Thu gọn & tạm dừng" : "Minimize & pause"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleMinimize();
-                    }}
-                    className="mussy-focus-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-colors hover:bg-black/80 hover:text-white"
-                  >
-                    <Minimize2 size={12} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t.hideVideoNotice}
-                    title={isVi ? "Đổi về ảnh bìa" : "Switch to cover"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFloatingVideoHidden(true);
-                    }}
-                    className="mussy-focus-ring flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition-colors hover:bg-black/80 hover:text-white"
-                  >
-                    <X size={12} strokeWidth={2} />
-                  </button>
-                </div>
-              </div>
-
-              {isPaused ? (
-                <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white backdrop-blur-md">
-                    <Play size={16} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  </span>
-                </div>
-              ) : null}
-
-              <VideoMiniProgressBar fallbackDurationSec={currentTrack.durationSec} />
-            </>
-          ) : null}
-
-          {/* === EXPANDED PLAYER / CINEMA STAGE HOVER HUD === */}
-          {expandedOpen && !isOutsideHidden ? (
-            <>
-              <div
-                className={cn(
-                  "pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-end gap-1.5 bg-gradient-to-b from-black/65 to-transparent px-3.5 pt-3 pb-7 transition-opacity duration-200",
-                  isPaused
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleVideoCinemaMode();
-                  }}
-                  className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 text-[11.5px] font-medium text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-95"
-                >
-                  {videoCinemaMode ? (
-                    <>
-                      <Minimize2 size={12} strokeWidth={2} />
-                      <span>{isVi ? "Hiện lời bài hát" : "Show lyrics"}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Maximize2 size={12} strokeWidth={2} />
-                      <span>{isVi ? "Rạp phim" : "Theater"}</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setFloatingVideoHidden(true);
-                  }}
-                  className="pointer-events-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 text-[11.5px] font-medium text-white/90 backdrop-blur-md transition-[background-color,transform] duration-150 hover:bg-black/80 hover:text-white active:scale-95"
-                >
-                  <Music2 size={12} strokeWidth={2} />
-                  <span>{isVi ? "Ảnh bìa" : "Cover"}</span>
-                </button>
-              </div>
-
-              {isPaused ? (
-                <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white shadow-2xl backdrop-blur-xl">
-                    <Play size={22} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  </span>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </div>
+        {/* Fixed sibling Deck A and Deck B containers (never reparented so iframes never reload) */}
+        <div
+          ref={deckARef}
+          data-testid="youtube-deck-a"
+          className="absolute inset-0 transition-opacity duration-700 ease-out"
+        />
+        <div
+          ref={deckBRef}
+          data-testid="youtube-deck-b"
+          className="absolute inset-0 opacity-0 transition-opacity duration-700 ease-out"
+        />
       </div>
-
-      {isMinimized ? (
-        <button
-          type="button"
-          onClick={handleResume}
-          className="mussy-focus-ring fixed right-4 bottom-[128px] z-30 flex cursor-pointer items-center gap-2 rounded-full border border-white/15 bg-[var(--bg-card)]/90 px-4 py-2 text-[12px] font-semibold text-[var(--text-primary)] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-all duration-150 ease-[var(--ease-mussy)] hover:border-[var(--accent)]/60 md:bottom-[94px]"
-        >
-          <Play size={14} strokeWidth={1.75} className="text-[var(--accent)]" />
-          <span>{t.youtubePausedResume}</span>
-        </button>
-      ) : null}
-    </>
+    </div>
   );
 }

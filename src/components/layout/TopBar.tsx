@@ -249,7 +249,16 @@ export function TopBar() {
             >
               <X size={13} strokeWidth={1.75} />
             </button>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              title={isVi ? "Mở bảng lệnh nhanh (Ctrl + K)" : "Open Command Palette (Ctrl + K)"}
+              onClick={() => window.dispatchEvent(new Event("mussy:open-command-palette"))}
+              className="mussy-focus-ring absolute right-2.5 hidden cursor-pointer items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] sm:inline-flex"
+            >
+              Ctrl K
+            </button>
+          )}
         </form>
 
         {showDropdown ? (

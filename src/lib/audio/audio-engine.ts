@@ -408,7 +408,10 @@ export class MussyAudioEngine {
       throw createAbortError();
     }
 
-    if (track.id.startsWith("local:url:") && track.externalStreamUrl) {
+    if (
+      (track.id.startsWith("local:url:") || track.id.startsWith("local:file:")) &&
+      track.externalStreamUrl
+    ) {
       const safeLocal = sanitizeMediaUrl(track.externalStreamUrl);
       if (!safeLocal) {
         throw new Error("Imported audio stream URL is invalid.");

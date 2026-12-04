@@ -7,9 +7,11 @@ import {
   Check,
   CornerDownRight,
   Disc3,
+  GripVertical,
   ListMusic,
   Loader2,
   Plus,
+  Radio,
   Search,
   Trash2,
   X,
@@ -72,9 +74,12 @@ export function QueuePanelView({
   tone?: QueuePanelTone;
 } = {}) {
   const palette = getQueuePalette(tone);
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
+  const isVi = language === "vi";
   const queue = usePlayerStore((s) => s.queue);
   const queueIndex = usePlayerStore((s) => s.queueIndex);
+  const autoplayEnabled = usePlayerStore((s) => s.autoplayEnabled);
+  const setAutoplayEnabled = usePlayerStore((s) => s.setAutoplayEnabled);
   const jumpToQueueIndex = usePlayerStore((s) => s.jumpToQueueIndex);
   const moveQueueItem = usePlayerStore((s) => s.moveQueueItem);
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue);
@@ -86,6 +91,8 @@ export function QueuePanelView({
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<PlayerTrack[]>([]);
   const [addedStatus, setAddedStatus] = useState<Record<string, "next" | "queued" | null>>({});
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -406,33 +413,95 @@ export function QueuePanelView({
         />
       ) : (
         <div className="space-y-3">
-          <div className={cn("flex items-center justify-between gap-2 border-b pb-2", palette.border)}>
+          <div className={cn("flex flex-wrap items-center justify-between gap-2 border-b pb-2", palette.border)}>
             <span className={cn("font-mono-time text-[12px] font-medium", palette.textMuted)}>
               {queue.length} {queue.length === 1 ? t.trackInQueueSingular : t.tracksInQueuePlural}
             </span>
-            <button
-              type="button"
-              aria-label="Clear queue"
-              onClick={() => clearQueue()}
-              className={cn(
-                "mussy-focus-ring inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[12px] transition-colors duration-150",
-                palette.textMuted,
-                palette.iconHover,
-              )}
-            >
-              <Trash2 size={13} strokeWidth={1.5} />
-              <span>{t.clear}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={autoplayEnabled}
+                onClick={() => {
+                  const next = !autoplayEnabled;
+                  setAutoplayEnabled(next);
+                  try {
+                    window.localStorage.setItem("mussy:autoplay-enabled", String(next));
+                  } catch {
+                    // ignore
+                  }
+                }}
+                title={
+                  isVi
+                    ? "Tự động phát bài tương tự khi hết hàng chờ"
+                    : "Autoplay similar tracks when queue ends"
+                }
+                className={cn(
+                  "mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors duration-150",
+                  autoplayEnabled
+                    ? "border-[var(--accent)]/45 bg-[var(--accent)]/15 text-[var(--accent)]"
+                    : cn(palette.border, palette.surface, palette.textMuted),
+                )}
+              >
+                <Radio size={11} strokeWidth={2} />
+                <span>{isVi ? "Radio tự động" : "Auto Radio"}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Clear queue"
+                onClick={() => clearQueue()}
+                className={cn(
+                  "mussy-focus-ring inline-flex items-center gap-1 rounded-[8px] px-2 py-1 text-[12px] transition-colors duration-150",
+                  palette.textMuted,
+                  palette.iconHover,
+                )}
+              >
+                <Trash2 size={13} strokeWidth={1.5} />
+                <span>{t.clear}</span>
+              </button>
+            </div>
           </div>
 
           <ul className="space-y-1.5">
             {keyedQueue.map(({ track, index, rowKey }) => {
               const isCurrent = index === queueIndex;
+              const isDragging = draggedIndex === index;
+              const isDropTarget =
+                dragOverIndex === index &&
+                draggedIndex !== null &&
+                draggedIndex !== index;
               const safeCover = upgradeArtworkUrl(track.coverUrl);
 
               return (
                 <li
                   key={rowKey}
+                  draggable
+                  onDragStart={(e) => {
+                    setDraggedIndex(index);
+                    setDragOverIndex(index);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(index));
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragOverIndex !== index) {
+                      setDragOverIndex(index);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggedIndex !== null && draggedIndex !== index) {
+                      const movedKey = keyedQueue[draggedIndex]?.rowKey ?? rowKey;
+                      snapshotRowPositions(movedKey);
+                      moveQueueItem(draggedIndex, index);
+                    }
+                    setDraggedIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedIndex(null);
+                    setDragOverIndex(null);
+                  }}
                   onContextMenu={(e) =>
                     openTrackContextMenu(e, {
                       track,
@@ -449,12 +518,24 @@ export function QueuePanelView({
                     }
                   }}
                   className={cn(
-                    "relative flex items-center gap-2 rounded-xl border p-2 transition-[background-color,border-color,box-shadow] duration-150",
+                    "group relative flex items-center gap-1.5 rounded-xl border p-2 transition-[background-color,border-color,box-shadow,opacity] duration-150",
                     isCurrent
                       ? cn(palette.borderActive, palette.surfaceActive, "shadow-sm")
                       : cn("border-transparent", palette.surfaceHover),
+                    isDragging && "opacity-45",
+                    isDropTarget && "ring-1 ring-[var(--accent)]/70 bg-[var(--accent)]/10",
                   )}
                 >
+                  <span
+                    aria-hidden="true"
+                    title={isVi ? "Kéo để sắp xếp" : "Drag to reorder"}
+                    className={cn(
+                      "hidden shrink-0 cursor-grab items-center justify-center rounded py-1 opacity-35 transition-opacity group-hover:opacity-80 active:cursor-grabbing sm:flex",
+                      palette.textMuted,
+                    )}
+                  >
+                    <GripVertical size={13} strokeWidth={1.75} />
+                  </span>
                   <button
                     type="button"
                     onClick={() => jumpToQueueIndex(index)}

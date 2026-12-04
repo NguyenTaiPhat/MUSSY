@@ -19,7 +19,8 @@ export type ExtendedSourceProvider =
   | SourceProviderDb
   | "deezer"
   | "itunes"
-  | "direct_url";
+  | "direct_url"
+  | "local";
 
 export interface PlayerTrack {
   id: string;
@@ -71,18 +72,20 @@ export interface LyricsPayload {
   syncedLines: SyncedLyricLine[];
   language: string;
   isInstrumental: boolean;
-  sourceProvider: "manual" | "lrclib" | "lyrics_ovh";
+  sourceProvider: "manual" | "lrclib" | "ytmusic" | "netease" | "simpmusic" | "lyrics_ovh";
   rightsAttribution: string | null;
 }
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
+const RASTER_IMAGE_DATA_URL_RE =
+  /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 const STRICT_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
  * Sanitizes a media URL for safe client rendering and audio loading.
- * Allows relative `/...` paths (excluding protocol-relative `//` and backslashes)
- * and valid `https:` URLs only.
+ * Allows relative `/...` paths (excluding protocol-relative `//` and backslashes),
+ * valid `https:` URLs, Tauri's `mussy-local` audio scheme, and raster base64 cover art.
  */
 export function sanitizeMediaUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
@@ -90,6 +93,10 @@ export function sanitizeMediaUrl(url: string | null | undefined): string | null 
   const trimmed = url.trim();
   if (!trimmed || CONTROL_CHARS_RE.test(trimmed) || trimmed.includes("\\")) {
     return null;
+  }
+
+  if (RASTER_IMAGE_DATA_URL_RE.test(trimmed)) {
+    return trimmed;
   }
 
   if (trimmed.startsWith("/")) {
@@ -101,8 +108,11 @@ export function sanitizeMediaUrl(url: string | null | undefined): string | null 
 
   try {
     const parsed = new URL(trimmed);
+    const isLocalScheme =
+      parsed.protocol === "mussy-local:" ||
+      (parsed.protocol === "http:" && parsed.hostname === "mussy-local.localhost");
     if (
-      parsed.protocol !== "https:" ||
+      (!isLocalScheme && parsed.protocol !== "https:") ||
       !parsed.hostname ||
       parsed.username ||
       parsed.password
