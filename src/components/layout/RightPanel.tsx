@@ -473,7 +473,7 @@ export function RightPanel() {
               drift="subtle"
               pauseWhenExpanded
               opacityClassName="opacity-[var(--rp-cover-opacity)]"
-              className="absolute -inset-[20%] scale-125 bg-cover bg-center blur-[40px] saturate-150"
+              className="absolute -inset-[16%] bg-cover bg-center blur-[38px] saturate-[185%] brightness-[1.1]"
             />
             <div
               className="absolute inset-0"

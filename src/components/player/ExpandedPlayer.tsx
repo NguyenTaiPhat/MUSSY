@@ -235,7 +235,7 @@ export function ExpandedPlayer() {
           coverUrl={safeCover}
           drift="aurora"
           opacityClassName="opacity-[var(--ep-cover-opacity)]"
-          className="absolute -inset-[22%] scale-125 bg-cover bg-center blur-[56px] saturate-[200%] md:blur-[72px]"
+          className="absolute -inset-[12%] bg-cover bg-center blur-[48px] saturate-[200%] brightness-[1.12] md:blur-[58px]"
           fallback={
             <div className="absolute inset-0 bg-[var(--ep-bg)]" />
           }

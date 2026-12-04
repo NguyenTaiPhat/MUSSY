@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   getAmbientCoverUrl,
   getArtworkFallbackUrl,
+  handleArtworkImgError,
   useResolvedArtwork,
 } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
@@ -155,13 +156,30 @@ export function AmbientCoverCrossfade({
     }
     return (
       <>
-        <div
-          className={cn(className, driftAClass, pausedClass)}
-          style={{ backgroundImage: `url("${url}")` }}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={url}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={handleArtworkImgError}
+          className={cn(
+            "absolute top-1/2 left-1/2 -mt-[42vmax] -ml-[42vmax] h-[84vmax] w-[84vmax] max-w-none rounded-full object-cover blur-[44px] saturate-[225%] brightness-[1.2] md:blur-[54px]",
+            driftAClass,
+            pausedClass,
+          )}
         />
-        <div
-          className={cn(className, driftBClass, pausedClass)}
-          style={{ backgroundImage: `url("${url}")`, opacity: 0.48 }}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={url}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={handleArtworkImgError}
+          className={cn(
+            "ambient-aurora-blend absolute top-1/2 left-1/2 -mt-[40vmax] -ml-[40vmax] h-[80vmax] w-[80vmax] max-w-none rounded-full object-cover blur-[48px] saturate-[240%] brightness-[1.24] md:blur-[58px]",
+            driftBClass,
+            pausedClass,
+          )}
+          style={{ opacity: 0.72 }}
         />
       </>
     );

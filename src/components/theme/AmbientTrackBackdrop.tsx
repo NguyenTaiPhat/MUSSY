@@ -51,8 +51,8 @@ export function AmbientTrackBackdrop() {
 
   const isLight = theme === "light";
   const filterStyle = isLight
-    ? "blur(44px) saturate(1.85) brightness(1.12)"
-    : "blur(44px) saturate(1.9) brightness(0.86)";
+    ? "blur(42px) saturate(1.9) brightness(1.12)"
+    : "blur(42px) saturate(2.15) brightness(1.06)";
   const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
 
   const renderDriftImages = (src: string) => {
@@ -62,23 +62,35 @@ export function AmbientTrackBackdrop() {
           src={src}
           alt=""
           referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full scale-125 object-cover"
+          className="absolute inset-0 h-full w-full scale-115 object-cover"
           style={{ filter: filterStyle }}
         />
       );
     }
 
     return (
-      <img
-        src={src}
-        alt=""
-        referrerPolicy="no-referrer"
-        className={cn(
-          "absolute -inset-[12%] h-[124%] w-[124%] max-w-none object-cover ambient-subtle-a",
-          pausedClass,
-        )}
-        style={{ filter: filterStyle }}
-      />
+      <>
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={cn(
+            "absolute -inset-[12%] h-[124%] w-[124%] max-w-none object-cover ambient-subtle-a",
+            pausedClass,
+          )}
+          style={{ filter: filterStyle }}
+        />
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={cn(
+            "ambient-aurora-blend absolute -inset-[12%] h-[124%] w-[124%] max-w-none object-cover ambient-subtle-b",
+            pausedClass,
+          )}
+          style={{ filter: filterStyle, opacity: isLight ? 0.38 : 0.5 }}
+        />
+      </>
     );
   };
 
@@ -89,7 +101,7 @@ export function AmbientTrackBackdrop() {
     >
       <div
         className="absolute inset-0 transition-opacity duration-500"
-        style={{ opacity: isLight ? 0.52 : 0.48 }}
+        style={{ opacity: isLight ? 0.54 : 0.56 }}
       >
         {/* Outgoing cover for smooth crossfade */}
         {pair.previous ? (
@@ -120,8 +132,8 @@ export function AmbientTrackBackdrop() {
         className="absolute inset-0 transition-colors duration-500"
         style={{
           background: isLight
-            ? "linear-gradient(160deg, rgba(250,250,252,0.42) 0%, rgba(250,250,252,0.52) 55%, rgba(246,246,250,0.62) 100%)"
-            : "linear-gradient(160deg, rgba(16,16,20,0.46) 0%, rgba(16,16,20,0.58) 55%, rgba(12,12,15,0.68) 100%)",
+            ? "linear-gradient(160deg, rgba(250,250,252,0.40) 0%, rgba(250,250,252,0.50) 55%, rgba(246,246,250,0.60) 100%)"
+            : "linear-gradient(160deg, rgba(14,14,18,0.40) 0%, rgba(14,14,18,0.52) 55%, rgba(10,10,14,0.64) 100%)",
         }}
       />
     </div>

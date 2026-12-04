@@ -485,7 +485,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.11" : "Current version: v1.0.11"}
+              {isVi ? "Phiên bản hiện tại: v1.0.12" : "Current version: v1.0.12"}
             </p>
           </div>
 
