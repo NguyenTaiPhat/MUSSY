@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowDown, Edit3, ListFilter, Loader2, Mic2, RotateCcw, Search } from "lucide-react";
+import {
+  ArrowDown,
+  ChevronUp,
+  Edit3,
+  ListFilter,
+  Loader2,
+  Mic2,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
 import {
@@ -339,6 +349,15 @@ export function LyricsPanelView({
   const [searchOpen, setSearchOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [toolsCollapsed, setToolsCollapsed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem("mussy:lyrics-tools-collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [activeCandidateId, setActiveCandidateId] = useState<string | null>(null);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [candidates, setCandidates] = useState<LyricsCandidateItem[]>([]);
   const [draftTitle, setDraftTitle] = useState("");
@@ -347,8 +366,25 @@ export function LyricsPanelView({
 
   useEffect(() => {
     setPickerOpen(false);
+    setSearchOpen(false);
+    setPasteOpen(false);
+    setActiveCandidateId(null);
     setCandidates([]);
   }, [currentTrack?.id]);
+
+  const toggleToolsCollapsed = (collapsed: boolean) => {
+    setToolsCollapsed(collapsed);
+    if (collapsed) {
+      setPickerOpen(false);
+      setSearchOpen(false);
+      setPasteOpen(false);
+    }
+    try {
+      window.localStorage.setItem("mussy:lyrics-tools-collapsed", String(collapsed));
+    } catch {
+      // ignore
+    }
+  };
 
   const trackId = currentTrack?.id ?? null;
   const activeOverride =
@@ -441,298 +477,428 @@ export function LyricsPanelView({
   );
 
   return (
-    <div className={cn("flex min-w-0 w-full flex-col gap-3", masked && "h-full min-h-0")}>
+    <div className={cn("flex min-w-0 w-full flex-col gap-2.5", masked && "h-full min-h-0")}>
       <div
         className={cn(
-          "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-3",
+          "shrink-0 border-b pb-2.5 transition-[padding] duration-200",
           palette.headerBorder,
         )}
       >
-        {hasSyncedLyrics ? (
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur-md",
-              palette.chip,
-            )}
-          >
-            <span className={cn("mr-0.5 font-medium", palette.chipMuted)}>
-              {t.adjustOffset}
-            </span>
+        {toolsCollapsed ? (
+          <div className="flex items-center justify-end">
             <button
               type="button"
-              title={`${t.offsetSlower} (Shift + [)`}
-              onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.5)}
+              onClick={() => toggleToolsCollapsed(false)}
               className={cn(
-                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
-                palette.chipBtn,
+                "mussy-focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-[background-color,transform] duration-150 active:scale-95",
+                palette.actionChip,
               )}
             >
-              -0.5
-            </button>
-            <button
-              type="button"
-              title={`${t.offsetSlower} ([)`}
-              onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.1)}
-              className={cn(
-                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
-                palette.chipBtn,
-              )}
-            >
-              -0.1
-            </button>
-            <span
-              className={cn(
-                "font-mono-time min-w-[38px] text-center font-bold",
-                offsetSec !== 0 ? "text-[var(--accent)]" : palette.offsetNeutral,
-              )}
-            >
-              {offsetSec > 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
-            </span>
-            <button
-              type="button"
-              title={`${t.offsetFaster} (])`}
-              onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.1)}
-              className={cn(
-                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
-                palette.chipBtn,
-              )}
-            >
-              +0.1
-            </button>
-            <button
-              type="button"
-              title={`${t.offsetFaster} (Shift + ])`}
-              onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.5)}
-              className={cn(
-                "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
-                palette.chipBtn,
-              )}
-            >
-              +0.5
-            </button>
-            {offsetSec !== 0 ? (
-              <button
-                type="button"
-                title={t.offsetReset}
-                onClick={() => trackId && setLyricsOffset(trackId, 0)}
-                className={cn(
-                  "mussy-focus-ring ml-0.5 flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:text-[var(--status-negative)]",
-                  palette.chipReset,
-                )}
-              >
-                <RotateCcw size={11} strokeWidth={2} />
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <div />
-        )}
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {isTauriRuntime() ? (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !pickerOpen;
-                setPickerOpen(next);
-                setSearchOpen(false);
-                setPasteOpen(false);
-                if (next && candidates.length === 0) {
-                  setCandidatesLoading(true);
-                  const dur =
-                    usePlaybackProgressStore.getState().durationSec ||
-                    currentTrack?.durationSec ||
-                    0;
-                  void searchLyricsCandidates(queryTitle, queryArtist, dur)
-                    .then((list) => setCandidates(list))
-                    .finally(() => setCandidatesLoading(false));
-                }
-              }}
-              className={cn(
-                "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
-                pickerOpen
-                  ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
-                  : palette.actionChip,
-              )}
-            >
-              <ListFilter size={12} strokeWidth={1.6} />
-              <span>{language === "vi" ? "Đổi bản lời" : "Switch version"}</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              setDraftTitle(queryTitle);
-              setDraftArtist(queryArtist);
-              setSearchOpen((prev) => !prev);
-              setPasteOpen(false);
-              setPickerOpen(false);
-            }}
-            className={cn(
-              "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
-              palette.actionChip,
-            )}
-          >
-            <Search size={12} strokeWidth={1.5} />
-            <span>{t.matchLyrics}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDraftPaste(customLyrics ?? "");
-              setPasteOpen((prev) => !prev);
-              setSearchOpen(false);
-              setPickerOpen(false);
-            }}
-            className={cn(
-              "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
-              palette.actionChip,
-            )}
-          >
-            <Edit3 size={12} strokeWidth={1.5} />
-            <span>{customLyrics ? t.editPasted : t.pasteLyrics}</span>
-          </button>
-        </div>
-      </div>
-
-      {pickerOpen ? (
-        <div className="shrink-0 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-              {language === "vi"
-                ? "Chọn bản lời khớp nhịp nhất"
-                : "Choose best-synced lyrics"}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPickerOpen(false)}
-              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              {t.cancel}
+              <SlidersHorizontal size={12} strokeWidth={1.7} />
+              <span>{language === "vi" ? "Công cụ lời" : "Lyrics tools"}</span>
+              {offsetSec !== 0 ? (
+                <span className="font-mono-time font-bold text-[var(--accent)]">
+                  {offsetSec > 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
+                </span>
+              ) : null}
             </button>
           </div>
-          {candidatesLoading ? (
-            <div className="flex items-center justify-center gap-2 py-4 text-[12px] text-[var(--text-muted)]">
-              <Loader2 size={14} className="animate-spin" />
-              <span>{language === "vi" ? "Đang tìm các bản lời..." : "Searching versions..."}</span>
-            </div>
-          ) : candidates.length === 0 ? (
-            <p className="py-3 text-center text-[12px] text-[var(--text-muted)]">
-              {language === "vi"
-                ? "Không tìm thấy thêm bản lời nào khác."
-                : "No alternative versions found."}
-            </p>
-          ) : (
-            <ul className="max-h-[210px] space-y-1.5 overflow-y-auto pr-1">
-              {candidates.map((cand) => (
-                <li key={cand.id}>
+        ) : null}
+
+        <div
+          className={cn(
+            "grid transition-[grid-template-rows,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            toolsCollapsed
+              ? "grid-rows-[0fr] opacity-0 pointer-events-none"
+              : "grid-rows-[1fr] opacity-100",
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {hasSyncedLyrics ? (
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] backdrop-blur-md",
+                    palette.chip,
+                  )}
+                >
+                  <span className={cn("mr-0.5 font-medium", palette.chipMuted)}>
+                    {t.adjustOffset}
+                  </span>
+                  <button
+                    type="button"
+                    title={`${t.offsetSlower} (Shift + [)`}
+                    onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.5)}
+                    className={cn(
+                      "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
+                      palette.chipBtn,
+                    )}
+                  >
+                    -0.5
+                  </button>
+                  <button
+                    type="button"
+                    title={`${t.offsetSlower} ([)`}
+                    onClick={() => trackId && setLyricsOffset(trackId, offsetSec - 0.1)}
+                    className={cn(
+                      "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
+                      palette.chipBtn,
+                    )}
+                  >
+                    -0.1
+                  </button>
+                  <span
+                    className={cn(
+                      "font-mono-time min-w-[38px] text-center font-bold",
+                      offsetSec !== 0 ? "text-[var(--accent)]" : palette.offsetNeutral,
+                    )}
+                  >
+                    {offsetSec > 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
+                  </span>
+                  <button
+                    type="button"
+                    title={`${t.offsetFaster} (])`}
+                    onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.1)}
+                    className={cn(
+                      "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
+                      palette.chipBtn,
+                    )}
+                  >
+                    +0.1
+                  </button>
+                  <button
+                    type="button"
+                    title={`${t.offsetFaster} (Shift + ])`}
+                    onClick={() => trackId && setLyricsOffset(trackId, offsetSec + 0.5)}
+                    className={cn(
+                      "mussy-focus-ring font-mono-time rounded-full px-1.5 py-0.5 transition-colors",
+                      palette.chipBtn,
+                    )}
+                  >
+                    +0.5
+                  </button>
+                  {offsetSec !== 0 ? (
+                    <button
+                      type="button"
+                      title={t.offsetReset}
+                      onClick={() => trackId && setLyricsOffset(trackId, 0)}
+                      className={cn(
+                        "mussy-focus-ring ml-0.5 flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:text-[var(--status-negative)]",
+                        palette.chipReset,
+                      )}
+                    >
+                      <RotateCcw size={11} strokeWidth={2} />
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isTauriRuntime() ? (
                   <button
                     type="button"
                     onClick={() => {
-                      setCustomLyrics(trackId, cand.content);
-                      setLyricsOffset(trackId, 0);
-                      setPickerOpen(false);
+                      const next = !pickerOpen;
+                      setPickerOpen(next);
+                      setSearchOpen(false);
+                      setPasteOpen(false);
+                      if (next && candidates.length === 0) {
+                        setCandidatesLoading(true);
+                        const dur =
+                          usePlaybackProgressStore.getState().durationSec ||
+                          currentTrack?.durationSec ||
+                          0;
+                        void searchLyricsCandidates(queryTitle, queryArtist, dur)
+                          .then((list) => setCandidates(list))
+                          .finally(() => setCandidatesLoading(false));
+                      }
                     }}
-                    className="mussy-focus-ring flex w-full cursor-pointer flex-col gap-0.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]/65 px-2.5 py-2 text-left transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--bg-raised)]"
+                    className={cn(
+                      "mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-[background-color,color,transform] duration-150 active:scale-95",
+                      pickerOpen
+                        ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
+                        : palette.actionChip,
+                    )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
-                        {cand.album || cand.title}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {cand.durationSec > 0 ? (
-                          <span className="font-mono-time text-[10.5px] text-[var(--text-muted)]">
-                            {formatDuration(cand.durationSec)}
-                          </span>
-                        ) : null}
-                        <span className="rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--accent)]">
-                          {cand.format === "lrc" ? "Sync" : "Text"}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="truncate font-mono text-[10.5px] text-[var(--text-secondary)]">
-                      {cand.preview}
-                    </p>
+                    <ListFilter size={12} strokeWidth={1.6} />
+                    <span>{language === "vi" ? "Đổi bản lời" : "Switch version"}</span>
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
-      {searchOpen ? (
-        <form
-          onSubmit={handleManualSearchSubmit}
-          className="shrink-0 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
-        >
-          <input
-            type="text"
-            aria-label="Lyrics track title"
-            value={draftTitle}
-            onChange={(e) => setDraftTitle(e.target.value)}
-            placeholder={t.songTitlePlaceholder}
-            className="mussy-focus-ring h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-primary)]"
-          />
-          <input
-            type="text"
-            aria-label="Lyrics artist name"
-            value={draftArtist}
-            onChange={(e) => setDraftArtist(e.target.value)}
-            placeholder={t.artistNamePlaceholder}
-            className="mussy-focus-ring h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-primary)]"
-          />
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSearchOpen(false)}
-            >
-              {t.cancel}
-            </Button>
-            <Button type="submit" variant="primary" size="sm">
-              {t.retryLookup}
-            </Button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftTitle(queryTitle);
+                    setDraftArtist(queryArtist);
+                    setSearchOpen((prev) => !prev);
+                    setPasteOpen(false);
+                    setPickerOpen(false);
+                  }}
+                  className={cn(
+                    "mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-[background-color,color,transform] duration-150 active:scale-95",
+                    searchOpen
+                      ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
+                      : palette.actionChip,
+                  )}
+                >
+                  <Search size={12} strokeWidth={1.5} />
+                  <span>{t.matchLyrics}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftPaste(customLyrics ?? "");
+                    setPasteOpen((prev) => !prev);
+                    setSearchOpen(false);
+                    setPickerOpen(false);
+                  }}
+                  className={cn(
+                    "mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-[background-color,color,transform] duration-150 active:scale-95",
+                    pasteOpen
+                      ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
+                      : palette.actionChip,
+                  )}
+                >
+                  <Edit3 size={12} strokeWidth={1.5} />
+                  <span>{customLyrics ? t.editPasted : t.pasteLyrics}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={language === "vi" ? "Thu gọn công cụ" : "Collapse tools"}
+                  title={language === "vi" ? "Thu gọn" : "Collapse"}
+                  onClick={() => toggleToolsCollapsed(true)}
+                  className={cn(
+                    "mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition-[background-color,color,transform] duration-150 active:scale-95",
+                    palette.actionChip,
+                  )}
+                >
+                  <ChevronUp size={12} strokeWidth={1.8} />
+                  <span>{language === "vi" ? "Thu gọn" : "Hide"}</span>
+                </button>
+              </div>
+            </div>
           </div>
-        </form>
-      ) : null}
+        </div>
+      </div>
 
-      {pasteOpen ? (
-        <form
-          onSubmit={handleSaveCustomLyrics}
-          className="shrink-0 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
-        >
-          <textarea
-            aria-label="Custom lyrics text"
-            rows={5}
-            value={draftPaste}
-            onChange={(e) => setDraftPaste(e.target.value)}
-            placeholder={t.pasteLyricsPlaceholder}
-            className="mussy-focus-ring w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-2.5 text-[12px] text-[var(--text-primary)]"
-          />
-          <div className="flex justify-between gap-2">
-            {customLyrics ? (
+      {/* Smooth Animated Lyrics Version Picker */}
+      <div
+        aria-hidden={!pickerOpen || undefined}
+        className={cn(
+          "grid shrink-0 transition-[grid-template-rows,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          pickerOpen
+            ? "grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0 pointer-events-none",
+        )}
+      >
+        <div className="overflow-hidden">
+          <div
+            className={cn(
+              "space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]",
+              pickerOpen ? "translate-y-0 scale-100" : "-translate-y-1.5 scale-[0.985]",
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+                {language === "vi"
+                  ? "Chọn nhanh bản lời (1, 2, 3, 4...)"
+                  : "Quick-switch lyrics version"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="cursor-pointer text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                {language === "vi" ? "Đóng" : t.cancel}
+              </button>
+            </div>
+            {candidatesLoading ? (
+              <div className="flex items-center justify-center gap-2 py-4 text-[12px] text-[var(--text-muted)]">
+                <Loader2 size={14} className="animate-spin" />
+                <span>{language === "vi" ? "Đang tìm các bản lời..." : "Searching versions..."}</span>
+              </div>
+            ) : candidates.length === 0 ? (
+              <p className="py-3 text-center text-[12px] text-[var(--text-muted)]">
+                {language === "vi"
+                  ? "Không tìm thấy thêm bản lời nào khác."
+                  : "No alternative versions found."}
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                  {candidates.map((cand, idx) => {
+                    const selected = activeCandidateId === cand.id;
+                    return (
+                      <button
+                        key={`quick-${cand.id}`}
+                        type="button"
+                        onClick={() => {
+                          setActiveCandidateId(cand.id);
+                          setCustomLyrics(trackId, cand.content);
+                          setLyricsOffset(trackId, 0);
+                        }}
+                        className={cn(
+                          "mussy-focus-ring cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-[background-color,border-color,color,transform] duration-150 active:scale-95",
+                          selected
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)]",
+                        )}
+                      >
+                        {language === "vi" ? `Bản ${idx + 1}` : `#${idx + 1}`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <ul className="max-h-[195px] space-y-1.5 overflow-y-auto pr-1">
+                  {candidates.map((cand, idx) => {
+                    const selected = activeCandidateId === cand.id;
+                    return (
+                      <li key={cand.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveCandidateId(cand.id);
+                            setCustomLyrics(trackId, cand.content);
+                            setLyricsOffset(trackId, 0);
+                            setPickerOpen(false);
+                          }}
+                          className={cn(
+                            "mussy-focus-ring flex w-full cursor-pointer flex-col gap-0.5 rounded-[8px] border px-2.5 py-2 text-left transition-colors",
+                            selected
+                              ? "border-[var(--accent)]/70 bg-[var(--accent)]/10"
+                              : "border-[var(--border-hairline)] bg-[var(--bg-raised)]/65 hover:border-[var(--accent)]/50 hover:bg-[var(--bg-raised)]",
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="shrink-0 rounded bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
+                                {language === "vi" ? `Bản ${idx + 1}` : `#${idx + 1}`}
+                              </span>
+                              <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                                {cand.album || cand.title}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {cand.durationSec > 0 ? (
+                                <span className="font-mono-time text-[10.5px] text-[var(--text-muted)]">
+                                  {formatDuration(cand.durationSec)}
+                                </span>
+                              ) : null}
+                              <span className="rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--accent)]">
+                                {cand.format === "lrc" ? "Sync" : "Text"}
+                              </span>
+                            </div>
+                          </div>
+                          <p className="truncate font-mono text-[10.5px] text-[var(--text-secondary)]">
+                            {cand.preview}
+                          </p>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Smooth Animated Search Form */}
+      <div
+        aria-hidden={!searchOpen || undefined}
+        className={cn(
+          "grid shrink-0 transition-[grid-template-rows,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          searchOpen
+            ? "grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0 pointer-events-none",
+        )}
+      >
+        <div className="overflow-hidden">
+          <form
+            onSubmit={handleManualSearchSubmit}
+            className="space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
+          >
+            <input
+              type="text"
+              aria-label="Lyrics track title"
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              placeholder={t.songTitlePlaceholder}
+              className="mussy-focus-ring h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-primary)]"
+            />
+            <input
+              type="text"
+              aria-label="Lyrics artist name"
+              value={draftArtist}
+              onChange={(e) => setDraftArtist(e.target.value)}
+              placeholder={t.artistNamePlaceholder}
+              className="mussy-focus-ring h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-primary)]"
+            />
+            <div className="flex justify-end gap-2">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  setCustomLyrics(trackId, null);
-                  setPasteOpen(false);
-                }}
+                onClick={() => setSearchOpen(false)}
               >
-                {t.clearCustom}
+                {t.cancel}
               </Button>
-            ) : (
-              <span />
-            )}
-            <Button type="submit" variant="primary" size="sm">
-              {t.saveLyrics}
-            </Button>
-          </div>
-        </form>
-      ) : null}
+              <Button type="submit" variant="primary" size="sm">
+                {t.retryLookup}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Smooth Animated Paste Form */}
+      <div
+        aria-hidden={!pasteOpen || undefined}
+        className={cn(
+          "grid shrink-0 transition-[grid-template-rows,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          pasteOpen
+            ? "grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0 pointer-events-none",
+        )}
+      >
+        <div className="overflow-hidden">
+          <form
+            onSubmit={handleSaveCustomLyrics}
+            className="space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
+          >
+            <textarea
+              aria-label="Custom lyrics text"
+              rows={5}
+              value={draftPaste}
+              onChange={(e) => setDraftPaste(e.target.value)}
+              placeholder={t.pasteLyricsPlaceholder}
+              className="mussy-focus-ring w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-2.5 text-[12px] text-[var(--text-primary)]"
+            />
+            <div className="flex justify-between gap-2">
+              {customLyrics ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setCustomLyrics(trackId, null);
+                    setActiveCandidateId(null);
+                    setPasteOpen(false);
+                  }}
+                >
+                  {t.clearCustom}
+                </Button>
+              ) : (
+                <span />
+              )}
+              <Button type="submit" variant="primary" size="sm">
+                {t.saveLyrics}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       <div
         data-lyrics-scroll={masked ? "true" : undefined}
