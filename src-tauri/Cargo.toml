@@ -1,6 +1,6 @@
 [package]
 name = "mussy"
-version = "1.0.13"
+version = "1.0.14"
 description = "Mussy — Windows Music Player with YouTube Music Sync"
 authors = ["NguyenTaiPhat"]
 edition = "2021"

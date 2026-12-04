@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowDown, Edit3, Mic2, RotateCcw, Search } from "lucide-react";
+import { ArrowDown, Edit3, ListFilter, Loader2, Mic2, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
+import {
+  isTauriRuntime,
+  searchLyricsCandidates,
+  type LyricsCandidateItem,
+} from "@/lib/desktop/tauri-bridge";
 import { findActiveLyricIndex } from "@/lib/lyrics/lrc-parser";
 import { useTrackLyrics } from "@/lib/lyrics/use-track-lyrics";
 import { cn } from "@/lib/utils/cn";
@@ -333,9 +338,17 @@ export function LyricsPanelView({
   } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidates, setCandidates] = useState<LyricsCandidateItem[]>([]);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftArtist, setDraftArtist] = useState("");
   const [draftPaste, setDraftPaste] = useState("");
+
+  useEffect(() => {
+    setPickerOpen(false);
+    setCandidates([]);
+  }, [currentTrack?.id]);
 
   const trackId = currentTrack?.id ?? null;
   const activeOverride =
@@ -515,7 +528,37 @@ export function LyricsPanelView({
           <div />
         )}
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isTauriRuntime() ? (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !pickerOpen;
+                setPickerOpen(next);
+                setSearchOpen(false);
+                setPasteOpen(false);
+                if (next && candidates.length === 0) {
+                  setCandidatesLoading(true);
+                  const dur =
+                    usePlaybackProgressStore.getState().durationSec ||
+                    currentTrack?.durationSec ||
+                    0;
+                  void searchLyricsCandidates(queryTitle, queryArtist, dur)
+                    .then((list) => setCandidates(list))
+                    .finally(() => setCandidatesLoading(false));
+                }
+              }}
+              className={cn(
+                "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
+                pickerOpen
+                  ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
+                  : palette.actionChip,
+              )}
+            >
+              <ListFilter size={12} strokeWidth={1.6} />
+              <span>{language === "vi" ? "Đổi bản lời" : "Switch version"}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => {
@@ -523,6 +566,7 @@ export function LyricsPanelView({
               setDraftArtist(queryArtist);
               setSearchOpen((prev) => !prev);
               setPasteOpen(false);
+              setPickerOpen(false);
             }}
             className={cn(
               "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
@@ -538,6 +582,7 @@ export function LyricsPanelView({
               setDraftPaste(customLyrics ?? "");
               setPasteOpen((prev) => !prev);
               setSearchOpen(false);
+              setPickerOpen(false);
             }}
             className={cn(
               "mussy-focus-ring inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors",
@@ -549,6 +594,72 @@ export function LyricsPanelView({
           </button>
         </div>
       </div>
+
+      {pickerOpen ? (
+        <div className="shrink-0 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+              {language === "vi"
+                ? "Chọn bản lời khớp nhịp nhất"
+                : "Choose best-synced lyrics"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPickerOpen(false)}
+              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              {t.cancel}
+            </button>
+          </div>
+          {candidatesLoading ? (
+            <div className="flex items-center justify-center gap-2 py-4 text-[12px] text-[var(--text-muted)]">
+              <Loader2 size={14} className="animate-spin" />
+              <span>{language === "vi" ? "Đang tìm các bản lời..." : "Searching versions..."}</span>
+            </div>
+          ) : candidates.length === 0 ? (
+            <p className="py-3 text-center text-[12px] text-[var(--text-muted)]">
+              {language === "vi"
+                ? "Không tìm thấy thêm bản lời nào khác."
+                : "No alternative versions found."}
+            </p>
+          ) : (
+            <ul className="max-h-[210px] space-y-1.5 overflow-y-auto pr-1">
+              {candidates.map((cand) => (
+                <li key={cand.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomLyrics(trackId, cand.content);
+                      setLyricsOffset(trackId, 0);
+                      setPickerOpen(false);
+                    }}
+                    className="mussy-focus-ring flex w-full cursor-pointer flex-col gap-0.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]/65 px-2.5 py-2 text-left transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--bg-raised)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                        {cand.album || cand.title}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {cand.durationSec > 0 ? (
+                          <span className="font-mono-time text-[10.5px] text-[var(--text-muted)]">
+                            {formatDuration(cand.durationSec)}
+                          </span>
+                        ) : null}
+                        <span className="rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--accent)]">
+                          {cand.format === "lrc" ? "Sync" : "Text"}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="truncate font-mono text-[10.5px] text-[var(--text-secondary)]">
+                      {cand.preview}
+                    </p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
 
       {searchOpen ? (
         <form

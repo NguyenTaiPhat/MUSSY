@@ -43,9 +43,17 @@ export function useTrackLyrics(
   const queryTitle = titleOverride ?? track?.title ?? "";
   const queryArtist = artistOverride ?? track?.artistName ?? "";
   const trackAlbum = track?.albumTitle ?? "";
-  const trackDuration = track?.durationSec ?? 0;
+  const liveDuration = usePlaybackProgressStore((s) =>
+    track && s.trackId === track.id && s.durationSec > 0
+      ? Math.round(s.durationSec)
+      : 0,
+  );
+  const trackDuration =
+    liveDuration > 0 ? liveDuration : Math.round(track?.durationSec ?? 0);
   const requestKey =
-    enabled && trackId ? `${trackId}::${queryTitle}::${queryArtist}` : null;
+    enabled && trackId
+      ? `${trackId}::${queryTitle}::${queryArtist}::${trackDuration}`
+      : null;
   const cachedPayload =
     requestKey && lyricsPayloadCache.has(requestKey)
       ? lyricsPayloadCache.get(requestKey) ?? null

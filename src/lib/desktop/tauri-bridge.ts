@@ -332,3 +332,31 @@ export async function scanLocalMusicFolder(
   );
   return Array.isArray(items) ? items : [];
 }
+
+export interface LyricsCandidateItem {
+  id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  durationSec: number;
+  format: "lrc" | "plain";
+  content: string;
+  preview: string;
+  source: string;
+}
+
+export async function searchLyricsCandidates(
+  title: string,
+  artist: string,
+  durationSec?: number | null,
+): Promise<LyricsCandidateItem[]> {
+  const items = await safeInvoke<LyricsCandidateItem[]>(
+    "search_lyrics_candidates",
+    {
+      title,
+      artist,
+      durationSec: durationSec && durationSec > 0 ? Math.round(durationSec) : null,
+    },
+  );
+  return Array.isArray(items) ? items : [];
+}

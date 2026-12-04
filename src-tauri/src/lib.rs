@@ -418,6 +418,7 @@ pub fn run() {
             ytmusic::ytm_get_artist,
             ytmusic::ytm_search_artists,
             ytmusic::fetch_lyrics_remote,
+            ytmusic::search_lyrics_candidates,
             ytmusic::import_link_remote,
             ytmusic::ytm_get_radio,
             media_integrations::update_native_media_state,
