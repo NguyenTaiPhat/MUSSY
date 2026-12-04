@@ -97,7 +97,7 @@ describe("Mussy Landing Page UI & Real Screenshot Showcase", () => {
     const fixTab = within(changelogSection).getByRole("tab", { name: "Sửa lỗi" });
     fireEvent.click(fixTab);
     expect(fixTab).toHaveAttribute("aria-selected", "true");
-    expect(within(changelogSection).getByText("v1.0.4")).toBeInTheDocument();
+    expect(within(changelogSection).getByText("v1.0.11")).toBeInTheDocument();
     expect(within(changelogSection).queryByText("v1.0.2")).not.toBeInTheDocument();
 
     const enBtn = screen.getByRole("button", { name: /^en$/i });

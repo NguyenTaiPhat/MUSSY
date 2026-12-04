@@ -15,6 +15,48 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate release notes from git commits
+        id: changelog
+        shell: pwsh
+        run: |
+          $prevTag = ""
+          try {
+            $prevTag = (git describe --tags --abbrev=0 "HEAD~1" 2>$null).Trim()
+          } catch {
+            $prevTag = ""
+          }
+
+          if ($prevTag) {
+            $rawCommits = git log "$prevTag..HEAD" --no-merges --pretty=format:"%s"
+          } else {
+            $rawCommits = git log -n 10 --no-merges --pretty=format:"%s"
+          }
+
+          $bullets = @()
+          foreach ($line in $rawCommits) {
+            $msg = $line.Trim()
+            if (-not $msg) { continue }
+            if ($msg -match '^(feat|fix|polish|chore|docs)\(landing\):') { continue }
+            $bullets += "- $msg"
+          }
+
+          if ($bullets.Count -eq 0) {
+            $bullets = @("- Cập nhật cải tiến hiệu năng và độ ổn định cho Mussy Windows.")
+          }
+
+          $body = @(
+            "### Có gì mới"
+            ($bullets -join "`n")
+            ""
+            "Tải file .exe (NSIS) hoặc .msi bên dưới, hoặc cập nhật tự động ngay trong ứng dụng."
+          ) -join "`n"
+
+          "body<<EOF_CHANGELOG" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $body | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "EOF_CHANGELOG" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -42,7 +84,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "Mussy v__VERSION__"
-          releaseBody: "Cập nhật Mussy cho Windows. Tải file `.exe` (NSIS) hoặc `.msi` bên dưới, hoặc cập nhật tự động ngay trong ứng dụng."
+          releaseBody: ${{ steps.changelog.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: --config '{"bundle":{"createUpdaterArtifacts":true}}'
