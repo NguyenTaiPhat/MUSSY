@@ -2424,3 +2424,106 @@ pub async fn ytm_get_radio(
 
     Ok(tracks)
 }
+
+#[tauri::command]
+pub async fn ytm_get_hero_video_stream(video_id: String) -> Result<Option<String>, String> {
+    let trimmed = video_id.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 64
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Ok(None);
+    }
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return Ok(None),
+    };
+
+    let body = json!({
+        "videoId": trimmed,
+        "context": {
+            "client": {
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.60.19",
+                "androidSdkVersion": 32,
+                "hl": "en",
+                "gl": "US"
+            }
+        }
+    });
+
+    let resp = match client
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(None),
+    };
+
+    let data: Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+
+    let mut candidates: Vec<(bool, u64, String)> = Vec::new();
+    for list_key in ["adaptiveFormats", "formats"] {
+        if let Some(arr) = data
+            .pointer(&format!("/streamingData/{list_key}"))
+            .and_then(|v| v.as_array())
+        {
+            for fmt in arr {
+                let Some(url) = fmt
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                else {
+                    continue;
+                };
+                let mime = fmt
+                    .get("mimeType")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !mime.starts_with("video/mp4") {
+                    continue;
+                }
+                let height = fmt.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
+                let is_avc1 = mime.contains("avc1");
+                candidates.push((is_avc1, height, url.to_string()));
+            }
+        }
+    }
+
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+
+    let best = candidates
+        .iter()
+        .filter(|(avc, h, _)| *avc && (720..=1080).contains(h))
+        .max_by_key(|(_, h, _)| *h)
+        .or_else(|| {
+            candidates
+                .iter()
+                .filter(|(avc, h, _)| *avc && *h <= 1080)
+                .max_by_key(|(_, h, _)| *h)
+        })
+        .or_else(|| {
+            candidates
+                .iter()
+                .filter(|(_, h, _)| *h <= 1080)
+                .max_by_key(|(_, h, _)| *h)
+        })
+        .or_else(|| candidates.first());
+
+    Ok(best.map(|(_, _, url)| url.clone()))
+}

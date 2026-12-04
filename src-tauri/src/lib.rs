@@ -416,6 +416,7 @@ pub fn run() {
             ytmusic::ytm_get_history,
             ytmusic::ytm_set_like,
             ytmusic::ytm_get_artist,
+            ytmusic::ytm_get_hero_video_stream,
             ytmusic::ytm_search_artists,
             ytmusic::fetch_lyrics_remote,
             ytmusic::search_lyrics_candidates,

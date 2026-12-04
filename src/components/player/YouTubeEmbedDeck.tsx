@@ -32,6 +32,7 @@ export interface YTPlayerInstance {
 export interface YTPlayerOptions {
   width?: string | number;
   height?: string | number;
+  host?: string;
   videoId: string;
   playerVars?: {
     playsinline?: 0 | 1;
@@ -43,6 +44,8 @@ export interface YTPlayerOptions {
     iv_load_policy?: 1 | 3;
     autohide?: 0 | 1 | 2;
     start?: number;
+    mute?: 0 | 1;
+    autoplay?: 0 | 1;
   };
   events?: {
     onReady?: (event: { target: YTPlayerInstance }) => void;

@@ -13,6 +13,7 @@ import {
   Disc3,
   ExternalLink,
   Image as ImageIcon,
+  Loader2,
   Pause,
   Play,
   Search,
@@ -23,6 +24,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { TrackRow } from "@/components/catalog/TrackRow";
 import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import {
@@ -37,6 +39,7 @@ import {
 import { StateCard } from "@/components/ui/StateCard";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { ArtistProfile, ArtistRelease } from "@/lib/audio/artist-catalog";
+import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { formatCollabText } from "@/lib/utils/artist-credits";
 import {
   handleArtworkImgError,
@@ -95,28 +98,78 @@ export interface ArtistViewProps {
 }
 
 /**
- * Muted looping YouTube backdrop using the official YT.Player API without
- * `playlist=` (which triggers YouTube's centered Prev/Pause/Next overlay) and
- * fading in only after PLAYING + initial YouTube HUD fade-out.
+ * Muted looping artist hero backdrop.
+ * On Tauri desktop, resolves a direct 720p/1080p H.264 MP4 stream via Rust
+ * so a native hardware-accelerated <video> plays with zero cross-origin focus
+ * steal (never pausing the playing music) and crisp 1:1 pixels.
+ * Falls back to `youtube-nocookie.com` iframe on web or if direct stream fails.
  */
-function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
+function ArtistHeroVideoBackdrop({
+  videoIds,
+  onStatusChange,
+}: {
+  videoIds: string[];
+  onStatusChange?: (status: "loading" | "ready" | "error") => void;
+}) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [candidateIdx, setCandidateIdx] = useState(0);
+  const [mode, setMode] = useState<"native" | "iframe">(() =>
+    isTauriRuntime() ? "native" : "iframe",
+  );
+  const [streamUrl, setStreamUrl] = useState<string | null>(null);
 
   const activeVideoId = videoIds[candidateIdx] ?? null;
 
   useEffect(() => {
     setCandidateIdx(0);
     setVisible(false);
+    setStreamUrl(null);
+    setMode(isTauriRuntime() ? "native" : "iframe");
   }, [videoIds.join(",")]);
 
+  // Primary path: resolve direct HD H.264 MP4 stream on Tauri desktop
   useEffect(() => {
-    if (!activeVideoId) return;
+    if (mode !== "native" || !activeVideoId) return;
+    let active = true;
+    setVisible(false);
+    setStreamUrl(null);
+    onStatusChange?.("loading");
+
+    void invoke<string | null>("ytm_get_hero_video_stream", {
+      videoId: activeVideoId,
+    })
+      .then((url) => {
+        if (!active) return;
+        if (url) {
+          setStreamUrl(url);
+        } else if (candidateIdx + 1 < videoIds.length) {
+          setCandidateIdx((prev) => prev + 1);
+        } else {
+          setCandidateIdx(0);
+          setMode("iframe");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setCandidateIdx(0);
+        setMode("iframe");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [mode, activeVideoId, candidateIdx, videoIds.length]);
+
+  // Fallback path: youtube-nocookie.com iframe (isolated origin, never pauses active music)
+  useEffect(() => {
+    if (mode !== "iframe" || !activeVideoId) return;
     let active = true;
     let player: YTPlayerInstance | null = null;
     let revealTimer: number | null = null;
     setVisible(false);
+    onStatusChange?.("loading");
 
     const mount = async () => {
       try {
@@ -129,10 +182,13 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
         hostRef.current.appendChild(targetEl);
 
         player = new YT.Player(targetEl, {
+          host: "https://www.youtube-nocookie.com",
           width: "100%",
           height: "100%",
           videoId: activeVideoId,
           playerVars: {
+            mute: 1,
+            autoplay: 1,
             playsinline: 1,
             controls: 0,
             disablekb: 1,
@@ -156,10 +212,11 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
             },
             onError: () => {
               if (!active) return;
-              // Skip embed-blocked MVs automatically to the next real MV
-              setCandidateIdx((prev) =>
-                prev + 1 < videoIds.length ? prev + 1 : prev,
-              );
+              if (candidateIdx + 1 < videoIds.length) {
+                setCandidateIdx((prev) => prev + 1);
+              } else {
+                onStatusChange?.("error");
+              }
             },
             onStateChange: (e) => {
               if (!active) return;
@@ -167,10 +224,12 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
               const ENDED = YT.PlayerState?.ENDED ?? 0;
               if (e.data === PLAYING) {
                 if (revealTimer !== null) window.clearTimeout(revealTimer);
-                // Wait 4.8s after PLAYING so YouTube's centered || HUD completely fades out
                 revealTimer = window.setTimeout(() => {
-                  if (active) setVisible(true);
-                }, 4800);
+                  if (active) {
+                    setVisible(true);
+                    onStatusChange?.("ready");
+                  }
+                }, 2400);
               } else if (e.data === ENDED) {
                 setVisible(false);
                 try {
@@ -187,7 +246,9 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
           },
         });
       } catch {
-        // Keep photo backdrop if YT API fails
+        if (active) {
+          onStatusChange?.("error");
+        }
       }
     };
 
@@ -202,18 +263,64 @@ function ArtistHeroVideoBackdrop({ videoIds }: { videoIds: string[] }) {
         // Ignore cleanup error
       }
     };
-  }, [activeVideoId, videoIds.length]);
+  }, [mode, activeVideoId, candidateIdx, videoIds.length]);
+
+  if (mode === "native") {
+    if (!streamUrl) {
+      return null;
+    }
+    return (
+      <video
+        ref={videoRef}
+        key={streamUrl}
+        src={streamUrl}
+        muted
+        autoPlay
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          if (Number.isFinite(el.duration) && el.duration > 30) {
+            el.currentTime = Math.min(18, Math.floor(el.duration * 0.12));
+          }
+          void el.play().catch(() => {});
+        }}
+        onCanPlay={() => {
+          setVisible(true);
+          onStatusChange?.("ready");
+        }}
+        onPlaying={() => {
+          setVisible(true);
+          onStatusChange?.("ready");
+        }}
+        onError={() => {
+          if (candidateIdx + 1 < videoIds.length) {
+            setCandidateIdx((prev) => prev + 1);
+          } else {
+            setCandidateIdx(0);
+            setMode("iframe");
+          }
+        }}
+        className={cn(
+          "pointer-events-none h-full w-full object-cover object-center transition-opacity duration-700 ease-out",
+          visible ? "opacity-100" : "opacity-0",
+        )}
+      />
+    );
+  }
 
   return (
     <div
       aria-hidden="true"
       ref={hostRef}
       style={{
-        width: "max(100%, 960px)",
+        width: "max(116%, 1280px)",
         aspectRatio: "16 / 9",
       }}
       className={cn(
-        "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-[1.38] overflow-hidden transition-opacity duration-1000 ease-out [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0",
+        "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden transition-opacity duration-700 ease-out [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0",
         visible ? "opacity-100" : "opacity-0",
       )}
     />
@@ -248,6 +355,9 @@ export function ArtistView({ artistId }: ArtistViewProps) {
     }
   }, [loading, profile]);
   const [heroMode, setHeroMode] = useState<"image" | "video">("image");
+  const [heroVideoStatus, setHeroVideoStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_TRACKS);
   const [trackFilter, setTrackFilter] = useState<TrackFilterTab>("all");
   const [selectedRelease, setSelectedRelease] = useState<ArtistRelease | null>(
@@ -557,6 +667,18 @@ export function ArtistView({ artistId }: ArtistViewProps) {
             <ArtistHeroVideoBackdrop
               key={heroVideoCandidates[0]}
               videoIds={heroVideoCandidates}
+              onStatusChange={(nextStatus) => {
+                setHeroVideoStatus(nextStatus);
+                if (nextStatus === "error") {
+                  setHeroMode("image");
+                  toast({
+                    title: isVi
+                      ? "Không tải được video bìa cho nghệ sĩ này"
+                      : "Couldn't load cover video for this artist",
+                    tone: "negative",
+                  });
+                }
+              }}
             />
           ) : null}
 
@@ -603,9 +725,11 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                       ? "Đổi sang video nền"
                       : "Switch to video"
                 }
-                onClick={() =>
-                  setHeroMode((prev) => (prev === "video" ? "image" : "video"))
-                }
+                onClick={() => {
+                  const next = heroMode === "video" ? "image" : "video";
+                  setHeroMode(next);
+                  setHeroVideoStatus(next === "video" ? "loading" : "idle");
+                }}
                 className={cn(
                   "mussy-focus-ring flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition-[background-color,color,transform] duration-150 active:scale-90",
                   showHeroVideo
@@ -613,7 +737,9 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                     : "border-white/15 bg-black/40 text-white hover:bg-black/60",
                 )}
               >
-                {showHeroVideo ? (
+                {showHeroVideo && heroVideoStatus === "loading" ? (
+                  <Loader2 size={17} strokeWidth={2} className="animate-spin" />
+                ) : showHeroVideo ? (
                   <ImageIcon size={17} strokeWidth={2} />
                 ) : (
                   <Clapperboard size={17} strokeWidth={2} />
