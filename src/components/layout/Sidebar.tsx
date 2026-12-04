@@ -14,6 +14,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
 } from "lucide-react";
 import { MussyLogo } from "@/components/brand/MussyLogo";
 import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
@@ -50,6 +51,7 @@ export function Sidebar() {
       items: [
         { href: "/library", label: t.library, icon: Library },
         { href: "/liked", label: t.likedSongs, icon: Heart },
+        { href: "/recap", label: "Mussy Recap", icon: Sparkles },
       ],
     },
   ];

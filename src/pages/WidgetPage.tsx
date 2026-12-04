@@ -31,7 +31,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 
-type WidgetStyle = "card" | "compact" | "vinyl";
+type WidgetStyle = "card" | "compact" | "vinyl" | "poster" | "cassette";
 
 const WIDGET_STYLE_KEY = "mussy:widget-style:v1";
 
@@ -42,9 +42,11 @@ const STYLE_PRESETS: Record<
   card: { width: 348, height: 204, label: "Thẻ đầy đủ" },
   compact: { width: 368, height: 86, label: "Thanh gọn" },
   vinyl: { width: 280, height: 320, label: "Đĩa xoay" },
+  poster: { width: 268, height: 300, label: "Tràn viền" },
+  cassette: { width: 356, height: 224, label: "Băng Cassette" },
 };
 
-const STYLE_ORDER: WidgetStyle[] = ["card", "compact", "vinyl"];
+const STYLE_ORDER: WidgetStyle[] = ["card", "compact", "vinyl", "poster", "cassette"];
 
 export function WidgetPage() {
   const [state, setState] = useState<PlaybackSyncPayload>(() => {
@@ -71,6 +73,7 @@ export function WidgetPage() {
 
   // Default NOT pinned — user clicks Pin to pin on top
   const [pinned, setPinned] = useState(false);
+  const [styleToast, setStyleToast] = useState<string | null>(null);
 
   const [style, setStyle] = useState<WidgetStyle>(() => {
     try {
@@ -133,6 +136,10 @@ export function WidgetPage() {
       // ignore
     }
     const preset = STYLE_PRESETS[next];
+    setStyleToast(preset.label);
+    window.setTimeout(() => {
+      setStyleToast((cur) => (cur === preset.label ? null : cur));
+    }, 1400);
     await resizeWidgetWindow(preset.width, preset.height);
   };
 
@@ -196,13 +203,22 @@ export function WidgetPage() {
   return (
     <div
       className={cn(
-        "relative flex h-screen w-screen select-none flex-col justify-between overflow-hidden rounded-[20px] border backdrop-blur-2xl transition-colors duration-300",
-        style === "compact" ? "px-3 py-2.5" : "p-[clamp(12px,4vmin,22px)]",
+        "group relative flex h-screen w-screen select-none flex-col justify-between overflow-hidden rounded-[20px] border backdrop-blur-2xl transition-colors duration-300",
+        style === "compact"
+          ? "px-3 py-2.5"
+          : style === "poster"
+            ? "p-0"
+            : "p-[clamp(12px,4vmin,22px)]",
         isLight
           ? "border-black/12 bg-[#fafafc]/86 text-[#141417]"
           : "border-white/15 bg-[#121318]/88 text-white",
       )}
     >
+      {styleToast ? (
+        <div className="pointer-events-none absolute top-2.5 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-[10.5px] font-semibold text-white shadow-lg backdrop-blur-md">
+          {styleToast}
+        </div>
+      ) : null}
       {/* Dynamic Ambient Cover Backdrop */}
       {ambientBackdropUrl ? (
         <img
@@ -572,6 +588,238 @@ export function WidgetPage() {
               </p>
             </div>
           ) : null}
+        </div>
+      ) : style === "poster" ? (
+        /* === STYLE 3: FULL-BLEED POSTER ARTWORK === */
+        <div className="relative z-10 h-full w-full overflow-hidden">
+          {artwork.src ? (
+            <img
+              src={artwork.src}
+              alt={state.track?.title ?? "Cover"}
+              referrerPolicy="no-referrer"
+              onLoad={artwork.onLoad}
+              onError={artwork.onError}
+              className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center bg-[#181920]">
+              <Music2 size={42} className="text-white/25" />
+            </div>
+          )}
+
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+          />
+          <div className="relative z-20 flex items-center justify-between px-3 pt-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+            <span
+              data-tauri-drag-region
+              className="flex-1 cursor-grab text-[11px] font-semibold text-white/85 active:cursor-grabbing"
+            >
+              Mussy
+            </span>
+            <div className="rounded-full bg-black/45 px-1 py-0.5 text-white backdrop-blur-md">
+              {actionControls}
+            </div>
+          </div>
+
+          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/92 via-black/72 to-transparent px-3.5 pt-10 pb-3 text-white">
+            <button
+              type="button"
+              onClick={handleOpenApp}
+              title="Nhấn để mở ứng dụng Mussy"
+              className="mb-2 block w-full cursor-pointer text-left"
+            >
+              <p className="truncate text-[14px] font-bold leading-tight text-white">
+                {state.track?.title ?? "Mussy"}
+              </p>
+              <p className="mt-0.5 truncate text-[11.5px] font-medium text-white/75">
+                {state.activeLyricLine || state.track?.artistName || "Chưa có bài hát"}
+              </p>
+            </button>
+
+            <div
+              className="mb-2 h-1 w-full cursor-pointer overflow-hidden rounded-full bg-white/20"
+              onClick={(e) => {
+                if (!state.durationSec) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                void emitRemoteCommand({ action: "seek", value: ratio * state.durationSec });
+              }}
+            >
+              <div
+                className="h-full rounded-full bg-[#ff6b3d] transition-[width] duration-150"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => void emitRemoteCommand({ action: "prev" })}
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/80 hover:bg-white/15 hover:text-white"
+                title="Bài trước"
+              >
+                <SkipBack size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void emitRemoteCommand({ action: "toggle_play" })}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[#111114] shadow transition-transform hover:scale-105 active:scale-95"
+                title={isPlaying ? "Tạm dừng" : "Phát"}
+              >
+                {isPlaying ? (
+                  <Pause size={14} fill="currentColor" />
+                ) : (
+                  <Play size={14} fill="currentColor" className="translate-x-[0.5px]" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void emitRemoteCommand({ action: "next" })}
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/80 hover:bg-white/15 hover:text-white"
+                title="Bài tiếp"
+              >
+                <SkipForward size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : style === "cassette" ? (
+        /* === STYLE 4: RETRO CASSETTE TAPE === */
+        <div className="relative z-10 flex h-full flex-col justify-between gap-2">
+          <div className="flex items-center justify-between">
+            <span
+              data-tauri-drag-region
+              className={cn(
+                "flex-1 cursor-grab font-mono text-[10px] font-bold uppercase tracking-widest active:cursor-grabbing",
+                isLight ? "text-black/55" : "text-white/60",
+              )}
+            >
+              MUSSY · C-60 STEREO
+            </span>
+            {actionControls}
+          </div>
+
+          {/* Cassette Paper Label + Dual Spinning Reels */}
+          <div
+            className={cn(
+              "relative flex flex-1 flex-col justify-between overflow-hidden rounded-[14px] border p-2.5",
+              isLight
+                ? "border-black/15 bg-[#f4efe4]/90 text-[#1b1a18]"
+                : "border-white/15 bg-[#1b1917]/92 text-[#f6f1e7]",
+            )}
+          >
+            <button
+              type="button"
+              onClick={handleOpenApp}
+              title="Nhấn để mở ứng dụng Mussy"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 border-b border-current/15 pb-1.5 text-left"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-bold leading-tight">
+                  {state.track?.title ?? "Mussy Mixtape"}
+                </p>
+                <p className="truncate font-mono text-[10px] opacity-65">
+                  {state.track?.artistName ?? "Side A · Ready"}
+                </p>
+              </div>
+              <span className="shrink-0 rounded bg-[#ff6b3d]/20 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#ff6b3d]">
+                SIDE A
+              </span>
+            </button>
+
+            <div className="my-1.5 flex items-center justify-center gap-4 rounded-lg border border-current/15 bg-black/25 px-3 py-2">
+              <div
+                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-white/45"
+                style={{
+                  animation: "spin 4s linear infinite",
+                  animationPlayState: isPlaying ? "running" : "paused",
+                }}
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-white/75" />
+              </div>
+
+              <div className="h-9 w-9 shrink-0 overflow-hidden rounded-md border border-white/15 bg-black/40">
+                {artwork.src ? (
+                  <img
+                    src={artwork.src}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center opacity-40">
+                    <Music2 size={14} />
+                  </div>
+                )}
+              </div>
+
+              <div
+                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-white/45"
+                style={{
+                  animation: "spin 4s linear infinite",
+                  animationPlayState: isPlaying ? "running" : "paused",
+                }}
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-white/75" />
+              </div>
+            </div>
+
+            <div
+              className="h-1 w-full cursor-pointer overflow-hidden rounded-full bg-current/15"
+              onClick={(e) => {
+                if (!state.durationSec) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                void emitRemoteCommand({ action: "seek", value: ratio * state.durationSec });
+              }}
+            >
+              <div
+                className="h-full rounded-full bg-[#ff6b3d] transition-[width] duration-150"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-1">
+            <span className="font-mono text-[10px] opacity-60">
+              {formatDuration(state.currentTimeSec)} / {formatDuration(state.durationSec)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void emitRemoteCommand({ action: "prev" })}
+                className={iconBtnClass}
+                title="Bài trước"
+              >
+                <SkipBack size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void emitRemoteCommand({ action: "toggle_play" })}
+                className={cn(
+                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full shadow transition-transform hover:scale-105 active:scale-95",
+                  isLight ? "bg-[#141417] text-white" : "bg-white text-[#111114]",
+                )}
+                title={isPlaying ? "Tạm dừng" : "Phát"}
+              >
+                {isPlaying ? (
+                  <Pause size={12} fill="currentColor" />
+                ) : (
+                  <Play size={12} fill="currentColor" className="translate-x-[0.5px]" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void emitRemoteCommand({ action: "next" })}
+                className={iconBtnClass}
+                title="Bài tiếp"
+              >
+                <SkipForward size={13} />
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
         /* === STYLE 3 (DEFAULT): FULL CARD WITH FLUID SCALING & LYRICS BELOW === */

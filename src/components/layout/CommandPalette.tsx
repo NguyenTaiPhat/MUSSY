@@ -15,6 +15,7 @@ import {
   Radio,
   Search,
   Settings,
+  Sparkles,
   Sun,
   User,
 } from "lucide-react";
@@ -206,6 +207,14 @@ export function CommandPalette() {
             // ignore
           }
         },
+      },
+      {
+        id: "act-recap",
+        section: "action",
+        title: isVi ? "Mở Mussy Recap & Nhãn dán" : "Open Mussy Recap & Stickers",
+        subtitle: isVi ? "Thống kê nghe nhạc & tạo thẻ PNG" : "Listening stats & PNG card",
+        icon: Sparkles,
+        run: () => router.push("/recap"),
       },
       {
         id: "act-settings",

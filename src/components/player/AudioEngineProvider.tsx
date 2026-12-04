@@ -30,6 +30,7 @@ import {
 } from "@/lib/audio/player-persistence";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLanguageStore } from "@/stores/language-store";
+import { useListeningStatsStore } from "@/stores/listening-stats-store";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
@@ -157,6 +158,7 @@ export function AudioEngineProvider() {
     if (!hasHydratedRef.current) {
       hasHydratedRef.current = true;
       useUserLibraryStore.getState().hydrate();
+      useListeningStatsStore.getState().hydrate();
       const snapshot = loadPlayerSnapshot();
       if (snapshot) {
         usePlayerStore.getState().hydrateSavedState(snapshot);
@@ -368,6 +370,18 @@ export function AudioEngineProvider() {
       useUserLibraryStore.getState().recordRecentlyPlayed(currentTrack);
     }
   }, [currentTrack, status]);
+
+  // Record real listening duration every 15s while playing (zero work when paused)
+  useEffect(() => {
+    if (status !== "playing" || !currentTrack) return;
+    const timer = window.setInterval(() => {
+      const latest = usePlayerStore.getState();
+      if (latest.status === "playing" && latest.currentTrack) {
+        useListeningStatsStore.getState().recordListeningTick(latest.currentTrack, 15);
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [status, currentTrack?.id]);
 
   // Smart Radio Autoplay: when reaching the final track in queue, seamlessly queue related songs
   useEffect(() => {

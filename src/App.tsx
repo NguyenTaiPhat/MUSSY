@@ -24,6 +24,7 @@ import { ExplorePage } from "@/pages/ExplorePage";
 import { HomePage } from "@/pages/HomePage";
 import { LikedPage } from "@/pages/LikedPage";
 import { MiniLyricsPage } from "@/pages/MiniLyricsPage";
+import { RecapPage } from "@/pages/RecapPage";
 import { WidgetPage } from "@/pages/WidgetPage";
 
 function ScrollToTop() {
@@ -82,6 +83,7 @@ function MainDesktopApp() {
                 />
                 <Route path="/library" element={<LibraryView />} />
                 <Route path="/liked" element={<LikedPage />} />
+                <Route path="/recap" element={<RecapPage />} />
                 <Route path="/import" element={<ImportLinkView />} />
                 <Route path="/artist/:id" element={<ArtistRouteWrapper />} />
                 <Route path="/settings" element={<DesktopSettingsPage />} />
