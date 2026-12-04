@@ -705,6 +705,9 @@ export class MussyAudioEngine {
       try {
         activeDeck.currentTime = clamped;
         this.pendingSeekByDeck[this.activeDeckIndex] = null;
+        if (usePlayerStore.getState().status === "playing" && activeDeck.paused) {
+          void activeDeck.play().catch(() => {});
+        }
       } catch {
         // Keep pendingSeekByDeck so loadedmetadata applies it once seekable
       }

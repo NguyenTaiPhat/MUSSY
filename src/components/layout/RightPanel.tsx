@@ -11,6 +11,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { Link } from "@/lib/router";
 import { ArtistCredits } from "@/components/catalog/ArtistCredits";
 import {
   AmbientCoverCrossfade,
@@ -18,6 +19,7 @@ import {
   getTrackMetaMotionClass,
   getTrackTransitionDirection,
 } from "@/components/player/CrossfadeCover";
+import type { ArtistProfile, ArtistSummary } from "@/lib/audio/artist-catalog";
 import {
   formatCollabText,
   parseTrackArtistCredits,
@@ -264,10 +266,114 @@ function NowPlayingTabContent({
   );
 }
 
+const artistSummaryCache = new Map<string, ArtistSummary | null>();
+
+function formatSourceProviderLabel(
+  provider: string | undefined,
+  isVi: boolean,
+): string {
+  switch (provider) {
+    case "local":
+      return isVi ? "Nhạc cục bộ" : "Local file";
+    case "youtube":
+      return "YouTube Music";
+    case "deezer":
+      return "Deezer";
+    case "itunes":
+      return "iTunes";
+    default:
+      return "Mussy";
+  }
+}
+
 function ArtistTabContent() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const requestSeek = usePlayerStore((s) => s.requestSeek);
-  const { t } = useTranslation();
+  const progressDurationSec = usePlaybackProgressStore((s) => s.durationSec);
+  const progressTrackId = usePlaybackProgressStore((s) => s.trackId);
+  const { language, t } = useTranslation();
+  const isVi = language === "vi";
+
+  const credits = currentTrack
+    ? parseTrackArtistCredits({
+        artistName: currentTrack.artistName,
+        albumTitle: currentTrack.albumTitle,
+        trackTitle: currentTrack.title,
+      })
+    : null;
+  const artists = credits?.artists ?? [];
+  const primaryArtist = artists[0] ?? currentTrack?.artistName ?? "";
+  const lookupKey = currentTrack
+    ? currentTrack.artistId?.startsWith("UC")
+      ? currentTrack.artistId
+      : primaryArtist
+    : "";
+
+  const [artistSummary, setArtistSummary] = useState<ArtistSummary | null>(() =>
+    lookupKey ? (artistSummaryCache.get(lookupKey) ?? null) : null,
+  );
+  const [loadingArtist, setLoadingArtist] = useState(false);
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setBioExpanded(false);
+    setAvatarFailed(false);
+
+    if (!lookupKey) {
+      setArtistSummary(null);
+      setLoadingArtist(false);
+      return;
+    }
+
+    if (artistSummaryCache.has(lookupKey)) {
+      setArtistSummary(artistSummaryCache.get(lookupKey) ?? null);
+      setLoadingArtist(false);
+      return;
+    }
+
+    let active = true;
+    const controller = new AbortController();
+    setLoadingArtist(true);
+    setArtistSummary(null);
+
+    void fetch(`/api/artists/${encodeURIComponent(lookupKey)}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = (await res.json()) as Partial<ArtistProfile>;
+        return data.artist ?? null;
+      })
+      .then((summary) => {
+        if (!active) return;
+        artistSummaryCache.set(lookupKey, summary);
+        setArtistSummary(summary);
+      })
+      .catch(() => {
+        if (!active) return;
+        setArtistSummary(null);
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingArtist(false);
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [lookupKey]);
+
+  const avatarUrl = upgradeArtworkUrl(artistSummary?.avatarUrl, {
+    mode: "avatar",
+    size: 160,
+  });
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
 
   if (!currentTrack) {
     return (
@@ -279,34 +385,210 @@ function ArtistTabContent() {
     );
   }
 
+  const displayDurationSec =
+    progressTrackId === currentTrack.id && progressDurationSec > 0
+      ? progressDurationSec
+      : currentTrack.durationSec;
+
+  const bioText =
+    artistSummary?.bio?.trim() ||
+    currentTrack.artistBio?.trim() ||
+    t.artistBioFallback;
+  const isLongBio = bioText.length > 200;
+  const artistHref = `/artist/${encodeURIComponent(
+    artistSummary?.browseId || lookupKey,
+  )}`;
+  const sourceLabel = formatSourceProviderLabel(
+    currentTrack.sourceProvider,
+    isVi,
+  );
+
   return (
     <div className="space-y-4">
-      <div className="space-y-2 rounded-[12px] border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 backdrop-blur-md">
-        <p className="text-[11px] uppercase tracking-[0.06em] text-[var(--rp-text-muted)]">
-          {t.artistCredit}
-        </p>
-        <p className="text-[16px] font-medium text-[var(--rp-text)]">
-          {currentTrack.artistName}
-        </p>
-        <p className="text-[13px] leading-relaxed text-[var(--rp-text-secondary)]">
-          {currentTrack.artistBio?.trim() || t.artistBioFallback}
-        </p>
+      {/* Artist Profile & Biography */}
+      <div className="space-y-3 rounded-[12px] border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 backdrop-blur-md">
+        <Link
+          href={artistHref}
+          className="mussy-focus-ring group flex items-center gap-3 rounded-[10px] transition-opacity hover:opacity-90"
+        >
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--rp-border)] bg-[var(--bg-raised)]">
+            {avatarUrl && !avatarFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarUrl}
+                alt={artistSummary?.name || primaryArtist}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <User size={22} className="text-[var(--rp-text-muted)]" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--rp-text-muted)]">
+              {t.artistCredit}
+            </p>
+            <p className="truncate text-[15.5px] font-semibold text-[var(--rp-text)] group-hover:underline">
+              {artistSummary?.name || primaryArtist}
+            </p>
+            {artistSummary?.subscriberCount ? (
+              <p className="truncate text-[11.5px] text-[var(--rp-text-secondary)]">
+                {artistSummary.subscriberCount}
+              </p>
+            ) : null}
+          </div>
+          <ChevronRight
+            size={16}
+            className="shrink-0 text-[var(--rp-text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--rp-text)]"
+          />
+        </Link>
+
+        {artists.length > 1 ? (
+          <div className="flex flex-wrap items-center gap-1 text-[12px] text-[var(--rp-text-secondary)]">
+            <span className="text-[var(--rp-text-muted)]">
+              {isVi ? "Kết hợp:" : "Featuring:"}
+            </span>
+            <ArtistCredits
+              artistName={currentTrack.artistName}
+              albumTitle={currentTrack.albumTitle}
+              trackTitle={currentTrack.title}
+              linkClassName="hover:text-[var(--rp-text)]"
+            />
+          </div>
+        ) : null}
+
+        <div className="space-y-1.5 border-t border-[var(--rp-border)] pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--rp-text-muted)]">
+              {isVi ? "Tiểu sử" : "Biography"}
+            </p>
+            {artistSummary?.bioSourceName ? (
+              <span className="rounded-full border border-[var(--rp-border)] bg-[var(--rp-surface)] px-2 py-0.5 text-[10px] text-[var(--rp-text-muted)]">
+                {artistSummary.bioSourceName}
+              </span>
+            ) : null}
+          </div>
+
+          {loadingArtist ? (
+            <div className="space-y-2 py-1" aria-hidden="true">
+              <div className="h-3 w-full animate-pulse rounded-full bg-current opacity-15" />
+              <div className="h-3 w-[88%] animate-pulse rounded-full bg-current opacity-15" />
+              <div className="h-3 w-[68%] animate-pulse rounded-full bg-current opacity-15" />
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <p
+                className={cn(
+                  "text-[12.5px] leading-relaxed text-[var(--rp-text-secondary)] whitespace-pre-line",
+                  isLongBio && !bioExpanded && "line-clamp-5",
+                )}
+              >
+                {bioText}
+              </p>
+              {isLongBio ? (
+                <button
+                  type="button"
+                  onClick={() => setBioExpanded((prev) => !prev)}
+                  className="mussy-focus-ring cursor-pointer text-[11.5px] font-semibold text-[var(--accent)] hover:underline"
+                >
+                  {bioExpanded
+                    ? isVi
+                      ? "Thu gọn"
+                      : "Show less"
+                    : isVi
+                      ? "Xem thêm"
+                      : "Show more"}
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
       </div>
 
-      {currentTrack.albumTitle ? (
-        <div className="space-y-1 rounded-[12px] border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 backdrop-blur-md">
-          <p className="text-[11px] text-[var(--rp-text-muted)]">{t.releaseLabel}</p>
-          <p className="text-[14px] font-medium text-[var(--rp-text)]">
-            {currentTrack.albumTitle}
-          </p>
-        </div>
-      ) : null}
+      {/* Track Information */}
+      <div className="space-y-2.5 rounded-[12px] border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 backdrop-blur-md">
+        <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--rp-text-muted)]">
+          {isVi ? "Thông tin bài hát" : "Track information"}
+        </p>
+        <dl className="space-y-2 text-[12.5px]">
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-[var(--rp-text-muted)]">
+              {isVi ? "Bài hát" : "Title"}
+            </dt>
+            <dd className="min-w-0 text-right font-medium text-[var(--rp-text)]">
+              {formatCollabText(currentTrack.title)}
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-[var(--rp-text-muted)]">
+              {isVi ? "Nghệ sĩ" : "Artists"}
+            </dt>
+            <dd className="min-w-0 text-right text-[var(--rp-text-secondary)]">
+              <ArtistCredits
+                artistName={currentTrack.artistName}
+                albumTitle={currentTrack.albumTitle}
+                trackTitle={currentTrack.title}
+                linkClassName="hover:text-[var(--rp-text)]"
+              />
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-[var(--rp-text-muted)]">
+              {t.releaseLabel}
+            </dt>
+            <dd className="min-w-0 text-right font-medium text-[var(--rp-text)]">
+              {currentTrack.albumTitle || (isVi ? "Đĩa đơn" : "Single")}
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-[var(--rp-text-muted)]">
+              {isVi ? "Thời lượng" : "Duration"}
+            </dt>
+            <dd className="font-mono-time text-right text-[var(--rp-text)]">
+              {formatDuration(displayDurationSec)}
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="shrink-0 text-[var(--rp-text-muted)]">
+              {isVi ? "Nguồn phát" : "Source"}
+            </dt>
+            <dd className="text-right text-[var(--rp-text-secondary)]">
+              {sourceLabel}
+            </dd>
+          </div>
+          {currentTrack.mood ? (
+            <div className="flex items-start justify-between gap-3">
+              <dt className="shrink-0 text-[var(--rp-text-muted)]">
+                {isVi ? "Tâm trạng" : "Mood"}
+              </dt>
+              <dd className="text-right text-[var(--rp-text-secondary)]">
+                {currentTrack.mood}
+              </dd>
+            </div>
+          ) : null}
+          {currentTrack.bpm ? (
+            <div className="flex items-start justify-between gap-3">
+              <dt className="shrink-0 text-[var(--rp-text-muted)]">BPM</dt>
+              <dd className="font-mono-time text-right text-[var(--rp-text-secondary)]">
+                {currentTrack.bpm}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
 
       <Button
         variant="secondary"
         size="sm"
         className="w-full"
-        onClick={() => requestSeek(0)}
+        onClick={() => {
+          requestSeek(0);
+          const playerState = usePlayerStore.getState();
+          if (playerState.status !== "playing") {
+            playerState.setStatus("playing");
+          }
+        }}
       >
         {t.playTrackFromStart}
       </Button>

@@ -1023,6 +1023,9 @@ export function YouTubeEmbedDeck() {
       } else {
         clearMicroFade();
         player.seekTo(seekTargetSec, true);
+        if (latest.status === "playing") {
+          player.playVideo();
+        }
       }
     } else {
       activeSlot.pendingSeek = seekTargetSec;
@@ -1082,7 +1085,7 @@ export function YouTubeEmbedDeck() {
           const nextVid = nextTrack
             ? getSafeVideoId(nextTrack.audioSourceType, nextTrack.externalVideoId)
             : null;
-          if (nextTrack && nextVid) {
+          if (nextTrack && nextVid && nextTrack.id !== activeTrackId) {
             const standbyId = getOtherDeck(activeId);
             const standbySlot = decksRef.current[standbyId];
             if (
@@ -1100,7 +1103,7 @@ export function YouTubeEmbedDeck() {
           autoCrossfadeTriggeredRef.current !== activeTrackId
         ) {
           const nextInfo = storeState.getNextTrackInfo("crossfade");
-          if (nextInfo?.track) {
+          if (nextInfo?.track && nextInfo.track.id !== activeTrackId) {
             autoCrossfadeTriggeredRef.current = activeTrackId;
             storeState.nextTrack("crossfade");
           }
