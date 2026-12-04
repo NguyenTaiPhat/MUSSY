@@ -20,6 +20,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { ArtistCredits } from "@/components/catalog/ArtistCredits";
+import { MussyLogo } from "@/components/brand/MussyLogo";
 import {
   AmbientCoverCrossfade,
   PosterCrossfade,
@@ -197,7 +198,7 @@ export function ExpandedPlayer() {
 
       {/* Main Content Grid */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 md:px-8 md:py-5">
-        <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_440px]">
+        <div className="mx-auto grid w-full max-w-[1380px] grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,1fr)_520px] xl:grid-cols-[minmax(0,1fr)_620px] xl:gap-12">
           {/* Left Column: Poster & Controls */}
           <div className="flex min-w-0 w-full flex-col items-center justify-center space-y-4 sm:space-y-5">
             <PosterStageWithHandoff className="aspect-square w-full max-w-[280px] sm:max-w-[360px] lg:max-w-[390px]">
@@ -612,6 +613,11 @@ export function ExpandedPlayer() {
           </div>
         </div>
       </div>
+
+      {/* Bottom Brand Signature */}
+      <footer className="pointer-events-none flex shrink-0 items-center justify-center pb-4 pt-1 select-none md:pb-5">
+        <MussyLogo className="gap-2 opacity-80 [&_svg]:h-6 [&_svg]:w-6 [&_span]:text-[14px] [&_span]:tracking-tight [&_span]:text-[var(--ep-text)]" />
+      </footer>
     </div>
   );
 }
