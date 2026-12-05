@@ -422,7 +422,32 @@ export function AudioEngineProvider() {
     const timer = window.setInterval(() => {
       const latest = usePlayerStore.getState();
       if (latest.status === "playing" && latest.currentTrack) {
-        useListeningStatsStore.getState().recordListeningTick(latest.currentTrack, 15);
+        const dsp = useAudioDspStore.getState();
+        useListeningStatsStore
+          .getState()
+          .recordListeningTick(latest.currentTrack, 15, {
+            durationSec: latest.currentTrack.durationSec,
+            dspActive:
+              dsp.dspActiveForCurrentTrack &&
+              (dsp.eqEnabled ||
+                dsp.eightDEnabled ||
+                dsp.reverbEnabled ||
+                dsp.delayEnabled ||
+                dsp.spatialEnabled),
+            eightD: dsp.dspActiveForCurrentTrack && dsp.eightDEnabled,
+            eqEnabled: dsp.dspActiveForCurrentTrack && dsp.eqEnabled,
+            reverb: dsp.dspActiveForCurrentTrack && dsp.reverbEnabled,
+            delay: dsp.dspActiveForCurrentTrack && dsp.delayEnabled,
+            spatial: dsp.dspActiveForCurrentTrack && dsp.spatialEnabled,
+            eqPreset: dsp.presetId,
+            bands: dsp.bands,
+            autoEqName: dsp.autoeqProfileName,
+            codec:
+              dsp.activeStreamInfo?.codec ??
+              (latest.currentTrack.sourceProvider === "local"
+                ? "local"
+                : "iframe"),
+          });
       }
     }, 15_000);
     return () => window.clearInterval(timer);

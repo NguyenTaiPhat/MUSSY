@@ -5,6 +5,7 @@ import {
   shouldUseYouTubeIframe,
 } from "@/lib/audio/playback-routing";
 import { findSponsorBlockSkipTarget } from "@/lib/audio/sponsorblock";
+import { useListeningStatsStore } from "@/stores/listening-stats-store";
 import {
   isDevServerProxyAvailable,
   resolveYtmAudioStream,
@@ -222,6 +223,12 @@ export class MussyAudioEngine {
 
     skippedSet.add(match.segment.uuid);
     dsp.setLastSkippedSegmentLabel(match.category);
+    useListeningStatsStore
+      .getState()
+      .recordSponsorSkip(
+        Math.max(0, match.segment.endSec - match.segment.startSec),
+        match.category,
+      );
     this.applySeek(match.seekTargetSec, track, false);
   }
 

@@ -13,6 +13,18 @@ const ALLOWED_RELAY_HOSTS = new Set([
   "www.gstatic.com",
 ]);
 
+const ALLOWED_ARTWORK_GET_HOSTS = new Set([
+  "lh3.googleusercontent.com",
+  "lh4.googleusercontent.com",
+  "lh5.googleusercontent.com",
+  "lh6.googleusercontent.com",
+  "yt3.googleusercontent.com",
+  "yt3.ggpht.com",
+  "i.ytimg.com",
+  "i9.ytimg.com",
+  "img.youtube.com",
+]);
+
 const ALLOWED_RELAY_HEADERS = new Set([
   "accept",
   "accept-language",
@@ -28,14 +40,16 @@ const ALLOWED_RELAY_HEADERS = new Set([
   "x-youtube-client-version",
 ]);
 
-function isAllowedRelayUrl(raw: string): URL | null {
+function isAllowedRelayUrl(raw: string, method = "GET"): URL | null {
   try {
     const u = new URL(raw);
     if (u.protocol !== "https:") return null;
     if (u.username || u.password) return null;
     if (u.port && u.port !== "443") return null;
-    if (!ALLOWED_RELAY_HOSTS.has(u.hostname.toLowerCase())) return null;
-    return u;
+    const host = u.hostname.toLowerCase();
+    if (ALLOWED_RELAY_HOSTS.has(host)) return u;
+    if (method === "GET" && ALLOWED_ARTWORK_GET_HOSTS.has(host)) return u;
+    return null;
   } catch {
     return null;
   }
@@ -339,13 +353,13 @@ function createMussyDevAudioProxyPlugin(): Plugin {
           try {
             if (pathname === "/http" && req.method === "POST") {
               const payload = await readJsonBody(req, 512 * 1024);
+              const method = payload.method === "POST" ? "POST" : "GET";
               const targetUrlRaw = typeof payload.url === "string" ? payload.url : "";
-              const targetUrl = isAllowedRelayUrl(targetUrlRaw);
+              const targetUrl = isAllowedRelayUrl(targetUrlRaw, method);
               if (!targetUrl) {
                 sendJson(res, 403, { error: "Disallowed relay target host" });
                 return;
               }
-              const method = payload.method === "POST" ? "POST" : "GET";
               const outHeaders: Record<string, string> = {};
               if (payload.headers && typeof payload.headers === "object") {
                 for (const [k, v] of Object.entries(payload.headers as Record<string, unknown>)) {

@@ -91,6 +91,17 @@ const ALLOWED_RELAY_HOSTS: &[&str] = &[
     "youtubei.googleapis.com",
     "www.gstatic.com",
 ];
+const ALLOWED_ARTWORK_GET_HOSTS: &[&str] = &[
+    "lh3.googleusercontent.com",
+    "lh4.googleusercontent.com",
+    "lh5.googleusercontent.com",
+    "lh6.googleusercontent.com",
+    "yt3.googleusercontent.com",
+    "yt3.ggpht.com",
+    "i.ytimg.com",
+    "i9.ytimg.com",
+    "img.youtube.com",
+];
 const ALLOWED_RELAY_HEADERS: &[&str] = &[
     "accept",
     "accept-language",
@@ -228,7 +239,7 @@ fn is_allowed_googlevideo_url(raw: &str) -> bool {
     lower == "googlevideo.com" || lower.ends_with(".googlevideo.com")
 }
 
-fn is_allowed_relay_url(raw: &str) -> Option<Url> {
+fn is_allowed_relay_url(raw: &str, method: &str) -> Option<Url> {
     let parsed = Url::parse(raw).ok()?;
     if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
         return None;
@@ -238,10 +249,16 @@ fn is_allowed_relay_url(raw: &str) -> Option<Url> {
     }
     let host = parsed.host_str()?.to_ascii_lowercase();
     if ALLOWED_RELAY_HOSTS.iter().any(|allowed| *allowed == host) {
-        Some(parsed)
-    } else {
-        None
+        return Some(parsed);
     }
+    if method.eq_ignore_ascii_case("GET")
+        && ALLOWED_ARTWORK_GET_HOSTS
+            .iter()
+            .any(|allowed| *allowed == host)
+    {
+        return Some(parsed);
+    }
+    None
 }
 
 fn parse_expire_ms_from_url(raw: &str) -> Option<u64> {
@@ -1160,8 +1177,6 @@ pub async fn ytm_proxy_http(
     body: Option<String>,
     body_base64: Option<String>,
 ) -> Result<HttpRelayResponse, String> {
-    let target = is_allowed_relay_url(&url)
-        .ok_or_else(|| "Disallowed HTTP relay target host".to_string())?;
     let method_upper = method
         .as_deref()
         .unwrap_or("GET")
@@ -1172,6 +1187,8 @@ pub async fn ytm_proxy_http(
         "POST" => reqwest::Method::POST,
         _ => return Err("Unsupported HTTP method".into()),
     };
+    let target = is_allowed_relay_url(&url, &method_upper)
+        .ok_or_else(|| "Disallowed HTTP relay target host".to_string())?;
 
     let host_lower = target
         .host_str()
@@ -1893,11 +1910,13 @@ Filter 10: ON PK Fc 16000 Hz Gain 0.0 dB Q 1.41
 
     #[test]
     fn validates_relay_hosts_strictly() {
-        assert!(is_allowed_relay_url("https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/Create").is_some());
-        assert!(is_allowed_relay_url("https://www.youtube.com/youtubei/v1/player").is_some());
-        assert!(is_allowed_relay_url("http://www.youtube.com/").is_none());
-        assert!(is_allowed_relay_url("https://127.0.0.1:8080/").is_none());
-        assert!(is_allowed_relay_url("https://evil.com/").is_none());
+        assert!(is_allowed_relay_url("https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa/Create", "POST").is_some());
+        assert!(is_allowed_relay_url("https://www.youtube.com/youtubei/v1/player", "POST").is_some());
+        assert!(is_allowed_relay_url("https://lh3.googleusercontent.com/abc=w800-h800", "GET").is_some());
+        assert!(is_allowed_relay_url("https://lh3.googleusercontent.com/abc=w800-h800", "POST").is_none());
+        assert!(is_allowed_relay_url("http://www.youtube.com/", "GET").is_none());
+        assert!(is_allowed_relay_url("https://127.0.0.1:8080/", "GET").is_none());
+        assert!(is_allowed_relay_url("https://evil.com/", "GET").is_none());
     }
 
     #[test]
