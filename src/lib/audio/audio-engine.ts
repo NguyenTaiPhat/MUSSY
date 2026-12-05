@@ -1,4 +1,16 @@
 import { AudioDspGraph } from "@/lib/audio/audio-dsp";
+import {
+  isCorsEnabledAudioSrc,
+  isProxiedStreamUrl,
+  shouldUseYouTubeIframe,
+} from "@/lib/audio/playback-routing";
+import { findSponsorBlockSkipTarget } from "@/lib/audio/sponsorblock";
+import {
+  isDevServerProxyAvailable,
+  resolveYtmAudioStream,
+  type ResolvedAudioStream,
+} from "@/lib/desktop/audio-stream-bridge";
+import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import {
   usePlaybackProgressStore,
@@ -149,9 +161,143 @@ export class MussyAudioEngine {
   private retryCount = 0;
   private lastHandledSeekSeq = 0;
 
+  private resolvedStreamMeta = new Map<string, ResolvedAudioStream>();
+  private skippedSponsorUuidsByTrack = new Map<string, Set<string>>();
+  private streamRefreshAttemptedTrackIds = new Set<string>();
+
   constructor(options: AudioEngineOptions = {}) {
     this.createAudioFn = options.createAudio;
     this.fetchFn = options.fetchImpl;
+  }
+
+  private shouldRouteToYouTubeIframe(
+    track: PlayerTrack | null | undefined,
+  ): boolean {
+    const dsp = useAudioDspStore.getState();
+    return shouldUseYouTubeIframe(track, {
+      isTauri: isTauriRuntime(),
+      canUseDevProxy: isDevServerProxyAvailable(),
+      directAudioEnabled: dsp.directAudioEnabled,
+      preferVideoPlayback: dsp.preferVideoPlayback,
+      fallbackTrackIds: dsp.youtubeFallbackTrackIds,
+    });
+  }
+
+  private applyDeckCorsAttribute(
+    deck: HTMLAudioElement,
+    safeUrl: string,
+  ): void {
+    if (isCorsEnabledAudioSrc(safeUrl)) {
+      deck.crossOrigin = "anonymous";
+    } else if (deck.crossOrigin !== null) {
+      deck.crossOrigin = null;
+      deck.removeAttribute?.("crossorigin");
+    }
+  }
+
+  private maybeSkipSponsorBlock(
+    track: PlayerTrack,
+    currentTimeSec: number,
+    durationSec: number,
+  ): void {
+    if (track.audioSourceType !== "youtube_embed") return;
+    const dsp = useAudioDspStore.getState();
+    if (!dsp.sponsorBlockEnabled || dsp.activeSponsorSegments.length === 0) {
+      return;
+    }
+
+    let skippedSet = this.skippedSponsorUuidsByTrack.get(track.id);
+    if (!skippedSet) {
+      skippedSet = new Set<string>();
+      this.skippedSponsorUuidsByTrack.set(track.id, skippedSet);
+    }
+
+    const match = findSponsorBlockSkipTarget(
+      currentTimeSec,
+      dsp.activeSponsorSegments,
+      skippedSet,
+      durationSec,
+    );
+    if (!match) return;
+
+    skippedSet.add(match.segment.uuid);
+    dsp.setLastSkippedSegmentLabel(match.category);
+    this.applySeek(match.seekTargetSec, track, false);
+  }
+
+  private handleRoutingOrQualityChange(
+    qualityChanged: boolean,
+    explicitPreferenceChanged = false,
+  ): void {
+    if (!this.started || this.destroyed) return;
+
+    const dspStore = useAudioDspStore.getState();
+
+    if (qualityChanged) {
+      for (const [id, entry] of this.descriptorCache.entries()) {
+        if (
+          entry.descriptor.sourceProvider === "youtube_embed" ||
+          isProxiedStreamUrl(entry.descriptor.streamUrl)
+        ) {
+          this.descriptorCache.delete(id);
+        }
+      }
+      this.resolvedStreamMeta.clear();
+      this.streamRefreshAttemptedTrackIds.clear();
+      this.clearPreload();
+    }
+
+    const store = usePlayerStore.getState();
+    const track = store.currentTrack;
+    if (!track || track.audioSourceType !== "youtube_embed") {
+      return;
+    }
+
+    if (
+      explicitPreferenceChanged &&
+      dspStore.directAudioEnabled &&
+      !dspStore.preferVideoPlayback &&
+      dspStore.youtubeFallbackTrackIds[track.id]
+    ) {
+      dspStore.clearYoutubeFallback(track.id);
+    }
+
+    const needsIframe = this.shouldRouteToYouTubeIframe(track);
+    const activeIndex = this.activeDeckIndex;
+    const currentlyPlayingOnDeck =
+      this.deckTrackIds[activeIndex] === track.id &&
+      Boolean(this.deckResolvedSrc[activeIndex]);
+
+    if (needsIframe && currentlyPlayingOnDeck) {
+      const resumeSec = Math.max(
+        0,
+        usePlaybackProgressStore.getState().currentTimeSec,
+      );
+      if (resumeSec > 1) {
+        store.requestSeek(resumeSec, { fade: false });
+        this.lastHandledSeekSeq = usePlayerStore.getState().seekRequestSeq;
+      }
+      useAudioDspStore.getState().setActiveStreamInfo(null);
+      this.stopAndResetAllHtml5(true);
+      if (store.status === "error" || store.status === "retrying") {
+        store.setStatus("loading");
+      }
+      return;
+    }
+
+    if (
+      !needsIframe &&
+      (!currentlyPlayingOnDeck || qualityChanged) &&
+      (store.status === "playing" ||
+        store.status === "loading" ||
+        store.status === "buffering")
+    ) {
+      const resumeSec = Math.max(
+        0,
+        usePlaybackProgressStore.getState().currentTimeSec,
+      );
+      void this.loadAndPlayTrack(track, resumeSec);
+    }
   }
 
   private getFetch(): typeof fetch {
@@ -196,7 +342,7 @@ export class MussyAudioEngine {
       if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
       const state = usePlayerStore.getState();
       if (
-        state.currentTrack?.audioSourceType === "youtube_embed" ||
+        this.shouldRouteToYouTubeIframe(state.currentTrack) ||
         state.status === "paused" ||
         state.status === "idle" ||
         state.status === "retrying"
@@ -209,7 +355,7 @@ export class MussyAudioEngine {
     const onPlayingOrCanPlay = () => {
       if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
       const state = usePlayerStore.getState();
-      if (state.currentTrack?.audioSourceType === "youtube_embed") return;
+      if (this.shouldRouteToYouTubeIframe(state.currentTrack)) return;
 
       if (
         state.status === "loading" ||
@@ -226,7 +372,7 @@ export class MussyAudioEngine {
     const onPlaying = () => {
       if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
       const state = usePlayerStore.getState();
-      if (state.currentTrack?.audioSourceType === "youtube_embed") return;
+      if (this.shouldRouteToYouTubeIframe(state.currentTrack)) return;
       this.retryCount = 0;
       if (state.status !== "paused" && state.status !== "idle") {
         state.setStatus("playing");
@@ -252,7 +398,10 @@ export class MussyAudioEngine {
 
       if (deckIndex !== this.activeDeckIndex) return;
       const state = usePlayerStore.getState();
-      if (!state.currentTrack || state.currentTrack.audioSourceType === "youtube_embed") {
+      if (
+        !state.currentTrack ||
+        this.shouldRouteToYouTubeIframe(state.currentTrack)
+      ) {
         return;
       }
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
@@ -313,8 +462,21 @@ export class MussyAudioEngine {
     const dspState = useAudioDspStore.getState();
     dspState.hydrate();
     this.dspGraph.applySettings(useAudioDspStore.getState());
-    this.unsubscribeDsp = useAudioDspStore.subscribe((next) => {
+    this.unsubscribeDsp = useAudioDspStore.subscribe((next, prev) => {
       this.dspGraph.applySettings(next);
+      const qualityChanged = next.audioQuality !== prev.audioQuality;
+      const explicitPreferenceChanged =
+        qualityChanged ||
+        next.directAudioEnabled !== prev.directAudioEnabled ||
+        next.preferVideoPlayback !== prev.preferVideoPlayback;
+      const fallbackChanged =
+        next.youtubeFallbackTrackIds !== prev.youtubeFallbackTrackIds;
+      if (explicitPreferenceChanged || fallbackChanged) {
+        this.handleRoutingOrQualityChange(
+          qualityChanged,
+          explicitPreferenceChanged,
+        );
+      }
     });
 
     this.tickTimer = setInterval(() => {
@@ -323,7 +485,7 @@ export class MussyAudioEngine {
 
     if (
       initial.currentTrack &&
-      initial.currentTrack.audioSourceType !== "youtube_embed" &&
+      !this.shouldRouteToYouTubeIframe(initial.currentTrack) &&
       (initial.status === "playing" || initial.status === "loading")
     ) {
       this.syncWithStore(initial, null);
@@ -377,6 +539,9 @@ export class MussyAudioEngine {
     this.deckCleanupFns = [];
     this.decks = null;
     this.descriptorCache.clear();
+    this.resolvedStreamMeta.clear();
+    this.skippedSponsorUuidsByTrack.clear();
+    this.streamRefreshAttemptedTrackIds.clear();
     this.handedOffTrackId = null;
   }
 
@@ -425,6 +590,90 @@ export class MussyAudioEngine {
         sourceProvider: track.sourceProvider,
         licenseType: track.licenseType,
         licenseAttribution: track.licenseAttribution ?? "Added from Link",
+        expiresAt: null,
+      };
+    }
+
+    if (track.audioSourceType === "youtube_embed") {
+      if (this.shouldRouteToYouTubeIframe(track) || !track.externalVideoId) {
+        return {
+          trackId: track.id,
+          sourceType: "youtube_embed",
+          streamUrl: null,
+          videoId: track.externalVideoId ?? null,
+          mimeType: null,
+          sourceProvider: track.sourceProvider,
+          licenseType: track.licenseType,
+          licenseAttribution:
+            track.licenseAttribution ?? "YouTube Music / Embedded",
+          expiresAt: null,
+        };
+      }
+
+      const now = Date.now();
+      const cachedDirect = this.descriptorCache.get(track.id);
+      if (
+        cachedDirect &&
+        now - cachedDirect.cachedAt < DESCRIPTOR_CACHE_TTL_MS &&
+        (cachedDirect.expiresAtMs === null || now < cachedDirect.expiresAtMs) &&
+        cachedDirect.descriptor.sourceType !== "youtube_embed"
+      ) {
+        return cachedDirect.descriptor;
+      }
+
+      const quality = useAudioDspStore.getState().audioQuality;
+      const resolved = await resolveYtmAudioStream(
+        track.externalVideoId,
+        quality,
+      );
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
+
+      if (resolved && resolved.streamUrl) {
+        const safeProxy = sanitizeMediaUrl(resolved.streamUrl);
+        if (safeProxy) {
+          console.info(
+            `[MussyAudio] Direct stream resolved (${track.externalVideoId}): ${resolved.codec} ${resolved.bitrateKbps} kbps itag=${resolved.itag}`,
+          );
+          this.resolvedStreamMeta.set(track.id, resolved);
+          const directDescriptor: PlaybackDescriptor = {
+            trackId: track.id,
+            sourceType: "external_licensed",
+            streamUrl: safeProxy,
+            videoId: track.externalVideoId,
+            mimeType: resolved.mimeType,
+            sourceProvider: track.sourceProvider,
+            licenseType: track.licenseType,
+            licenseAttribution: `YouTube Music · ${resolved.codec.toUpperCase()} ${resolved.bitrateKbps} kbps`,
+            expiresAt: resolved.expiresAtMs
+              ? new Date(resolved.expiresAtMs).toISOString()
+              : null,
+          };
+          this.descriptorCache.set(track.id, {
+            descriptor: directDescriptor,
+            cachedAt: now,
+            expiresAtMs: resolved.expiresAtMs,
+          });
+          return directDescriptor;
+        }
+      }
+
+      console.warn(
+        `[MussyAudio] Direct stream unavailable for ${track.externalVideoId} (quality=${quality}); falling back to YouTube IFrame.`,
+      );
+      // Automatic silent fallback to YouTube IFrame when direct extraction fails
+      useAudioDspStore.getState().markYoutubeFallback(track.id);
+      return {
+        trackId: track.id,
+        sourceType: "youtube_embed",
+        streamUrl: null,
+        videoId: track.externalVideoId,
+        mimeType: null,
+        sourceProvider: track.sourceProvider,
+        licenseType: track.licenseType,
+        licenseAttribution:
+          track.licenseAttribution ?? "YouTube Music / Embedded",
         expiresAt: null,
       };
     }
@@ -487,7 +736,10 @@ export class MussyAudioEngine {
 
   public seekTo(sec: number): void {
     const state = usePlayerStore.getState();
-    if (!state.currentTrack || state.currentTrack.audioSourceType === "youtube_embed") {
+    if (
+      !state.currentTrack ||
+      this.shouldRouteToYouTubeIframe(state.currentTrack)
+    ) {
       return;
     }
     this.applySeek(sec, state.currentTrack);
@@ -736,15 +988,21 @@ export class MussyAudioEngine {
 
     if (!next.currentTrack || next.status === "idle") {
       this.lastHandledSeekSeq = next.seekRequestSeq;
+      useAudioDspStore.getState().setActiveStreamInfo(null);
       this.stopAndResetAllHtml5(true);
       return;
     }
 
-    if (next.currentTrack.audioSourceType === "youtube_embed") {
+    if (this.shouldRouteToYouTubeIframe(next.currentTrack)) {
       // Preserve seekTargetSec for YouTubeEmbedDeck while updating sequence cursor
       this.lastHandledSeekSeq = next.seekRequestSeq;
+      useAudioDspStore.getState().setActiveStreamInfo(null);
       this.stopAndResetAllHtml5(true);
       return;
+    }
+
+    if (next.status === "loading" || next.status === "playing") {
+      this.dspGraph.warmUp();
     }
 
     // Check seamless crossfade/gapless handoff BEFORE loading or reloading
@@ -893,15 +1151,7 @@ export class MussyAudioEngine {
   }
 
   private isSameOriginAudioSrc(src: string | null): boolean {
-    if (!src || typeof window === "undefined") return false;
-    if (src.startsWith("/") || src.startsWith("blob:") || src.startsWith("data:")) {
-      return true;
-    }
-    try {
-      return new URL(src, window.location.origin).origin === window.location.origin;
-    } catch {
-      return false;
-    }
+    return isCorsEnabledAudioSrc(src);
   }
 
   private maybeAttachDspForDeck(deck: HTMLAudioElement): void {
@@ -1026,6 +1276,7 @@ export class MussyAudioEngine {
       }
 
       if (descriptor.sourceType === "youtube_embed") {
+        useAudioDspStore.getState().setActiveStreamInfo(null);
         this.resetDeck(deckIndex, deck);
         return;
       }
@@ -1036,10 +1287,15 @@ export class MussyAudioEngine {
         return;
       }
 
+      useAudioDspStore
+        .getState()
+        .setActiveStreamInfo(this.resolvedStreamMeta.get(track.id) ?? null);
+
       const isCrossfadeIncoming =
         this.crossfadeState !== null &&
         this.crossfadeState.incomingIndex === deckIndex;
       const masterVolume = storeState.isMuted ? 0 : clampUnit(storeState.volume);
+      this.applyDeckCorsAttribute(deck, safeUrl);
       deck.preload = "auto";
       if (!isCrossfadeIncoming) {
         deck.volume = masterVolume;
@@ -1104,6 +1360,7 @@ export class MussyAudioEngine {
         deck.volume = 0;
       }
       await Promise.resolve(deck.play());
+      this.dspGraph.resume();
       if (shouldFadeIn && !this.destroyed) {
         this.softFadeInDeck(deck);
       }
@@ -1151,7 +1408,7 @@ export class MussyAudioEngine {
 
     const state = usePlayerStore.getState();
     const activeTrack = state.currentTrack;
-    if (!activeTrack || activeTrack.audioSourceType === "youtube_embed") {
+    if (!activeTrack || this.shouldRouteToYouTubeIframe(activeTrack)) {
       return;
     }
 
@@ -1185,6 +1442,8 @@ export class MussyAudioEngine {
       bufferedSec,
     });
 
+    this.maybeSkipSponsorBlock(activeTrack, currentTime, duration);
+
     if (duration <= 0 || this.crossfadeState) {
       return;
     }
@@ -1193,7 +1452,7 @@ export class MussyAudioEngine {
     if (
       !nextInfo ||
       nextInfo.track.id === activeTrack.id ||
-      nextInfo.track.audioSourceType === "youtube_embed" ||
+      this.shouldRouteToYouTubeIframe(nextInfo.track) ||
       state.repeatMode === "one" ||
       state.sleepAfterTrack
     ) {
@@ -1272,6 +1531,7 @@ export class MussyAudioEngine {
       // Ensure targetIndex is still the inactive deck before assigning
       if (targetIndex === this.activeDeckIndex) return;
 
+      this.applyDeckCorsAttribute(targetDeck, safeUrl);
       targetDeck.preload = "auto";
       targetDeck.volume = 0;
       targetDeck.src = safeUrl;
@@ -1371,7 +1631,10 @@ export class MussyAudioEngine {
     if (deckIndex !== this.activeDeckIndex) return;
 
     const state = usePlayerStore.getState();
-    if (!state.currentTrack || state.currentTrack.audioSourceType === "youtube_embed") {
+    if (
+      !state.currentTrack ||
+      this.shouldRouteToYouTubeIframe(state.currentTrack)
+    ) {
       return;
     }
 
@@ -1386,7 +1649,7 @@ export class MussyAudioEngine {
       state.gaplessEnabled &&
       this.preloadedTrackId === nextInfo.track.id &&
       this.preloadedDeckIndex !== null &&
-      nextInfo.track.audioSourceType !== "youtube_embed"
+      !this.shouldRouteToYouTubeIframe(nextInfo.track)
     ) {
       const incomingIndex = this.preloadedDeckIndex;
       const outgoingIndex = this.activeDeckIndex;
@@ -1422,8 +1685,52 @@ export class MussyAudioEngine {
 
     const state = usePlayerStore.getState();
     const track = state.currentTrack;
-    if (!track || track.audioSourceType === "youtube_embed") return;
+    if (!track || this.shouldRouteToYouTubeIframe(track)) return;
     if (state.status === "paused" || state.status === "idle") return;
+
+    const currentSrc = this.deckResolvedSrc[deckIndex];
+    if (track.audioSourceType === "youtube_embed" && isProxiedStreamUrl(currentSrc)) {
+      const preservedTime =
+        Number.isFinite(audio.currentTime) && audio.currentTime > 0
+          ? audio.currentTime
+          : usePlaybackProgressStore.getState().currentTimeSec;
+
+      if (
+        !this.streamRefreshAttemptedTrackIds.has(track.id) &&
+        track.externalVideoId
+      ) {
+        this.streamRefreshAttemptedTrackIds.add(track.id);
+        this.descriptorCache.delete(track.id);
+        const videoId = track.externalVideoId;
+        state.setStatus("retrying");
+        void resolveYtmAudioStream(
+          videoId,
+          useAudioDspStore.getState().audioQuality,
+          true,
+        ).then((refreshed) => {
+          if (this.destroyed) return;
+          const latest = usePlayerStore.getState();
+          if (latest.currentTrack?.id !== track.id) return;
+          if (refreshed && refreshed.streamUrl) {
+            void this.loadAndPlayTrack(track, preservedTime);
+            return;
+          }
+          useAudioDspStore.getState().setActiveStreamInfo(null);
+          useAudioDspStore.getState().markYoutubeFallback(track.id);
+        });
+        return;
+      }
+
+      console.warn(
+        `[MussyAudio] Direct stream deck error on ${track.id} (code=${audio.error?.code}); falling back to YouTube IFrame.`,
+      );
+      if (preservedTime > 1) {
+        state.requestSeek(preservedTime, { fade: false });
+      }
+      useAudioDspStore.getState().setActiveStreamInfo(null);
+      useAudioDspStore.getState().markYoutubeFallback(track.id);
+      return;
+    }
 
     const code = audio.error?.code;
     if (code === MEDIA_ERR_NETWORK && this.retryCount < RETRY_DELAYS_MS.length) {
@@ -1484,6 +1791,7 @@ export class MussyAudioEngine {
         return;
       }
 
+      this.applyDeckCorsAttribute(deck, safeUrl);
       this.deckResolvedSrc[deckIndex] = safeUrl;
       deck.src = safeUrl;
       deck.load?.();

@@ -1,6 +1,6 @@
 {
   "name": "mussy",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,11 +22,13 @@
     "@tauri-apps/plugin-process": "^2.2.1",
     "@tauri-apps/plugin-store": "^2.2.0",
     "@tauri-apps/plugin-updater": "^2.7.1",
+    "bgutils-js": "^4.0.3",
     "lucide-react": "^1.84.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.6.0",
+    "youtubei.js": "^18.3.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },

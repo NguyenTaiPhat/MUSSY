@@ -17,7 +17,12 @@ import {
 import { YouTubeEmbedDeck } from "@/components/player/YouTubeEmbedDeck";
 import { useToast } from "@/components/ui/ToastProvider";
 import { getAudioEngine } from "@/lib/audio/audio-engine";
+import {
+  canResolveAudioStream,
+  fetchSponsorBlockSegments,
+} from "@/lib/desktop/audio-stream-bridge";
 import { fetchYtmRadio, isTauriRuntime } from "@/lib/desktop/tauri-bridge";
+import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import {
   bindMediaSessionHandlers,
   syncMediaSessionMetadata,
@@ -93,6 +98,10 @@ export function AudioEngineProvider() {
   const queueLength = usePlayerStore((s) => s.queue.length);
   const autoplayEnabled = usePlayerStore((s) => s.autoplayEnabled);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
+  const sponsorBlockEnabled = useAudioDspStore((s) => s.sponsorBlockEnabled);
+  const sponsorBlockCategories = useAudioDspStore(
+    (s) => s.sponsorBlockCategories,
+  );
 
   const lastAppliedPrefsUpdatedAtRef = useRef<string | null>(null);
   const lastSyncedServerJsonRef = useRef<string | null>(null);
@@ -360,6 +369,42 @@ export function AudioEngineProvider() {
   useEffect(() => {
     syncMediaSessionMetadata(currentTrack);
   }, [currentTrack]);
+
+  // Load SponsorBlock skip segments for YouTube tracks when enabled
+  useEffect(() => {
+    if (process.env.NODE_ENV === "test") return;
+    const videoId =
+      currentTrack?.audioSourceType === "youtube_embed"
+        ? currentTrack.externalVideoId
+        : null;
+    if (!sponsorBlockEnabled || !videoId || !canResolveAudioStream()) {
+      useAudioDspStore.getState().setActiveSponsorSegments([]);
+      useAudioDspStore.getState().setLastSkippedSegmentLabel(null);
+      return;
+    }
+
+    let cancelled = false;
+    void fetchSponsorBlockSegments(videoId, sponsorBlockCategories).then(
+      (segments) => {
+        if (cancelled) return;
+        if (usePlayerStore.getState().currentTrack?.id !== currentTrack?.id) {
+          return;
+        }
+        useAudioDspStore.getState().setActiveSponsorSegments(segments);
+        useAudioDspStore.getState().setLastSkippedSegmentLabel(null);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentTrack?.id,
+    currentTrack?.audioSourceType,
+    currentTrack?.externalVideoId,
+    sponsorBlockEnabled,
+    sponsorBlockCategories,
+  ]);
 
   // Record track in local recently played when playback activates
   useEffect(() => {

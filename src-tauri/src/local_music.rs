@@ -291,7 +291,7 @@ pub fn handle_local_audio_protocol(
             .status(204)
             .header("Access-Control-Allow-Origin", "*")
             .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-            .header("Access-Control-Allow-Headers", "Range")
+            .header("Access-Control-Allow-Headers", "Range, Content-Type")
             .body(Vec::new())
             .unwrap_or_else(|_| empty_response(204));
     }
@@ -336,6 +336,10 @@ pub fn handle_local_audio_protocol(
                         format!("bytes {start}-{actual_end}/{total_len}"),
                     )
                     .header("Access-Control-Allow-Origin", "*")
+                    .header(
+                        "Access-Control-Expose-Headers",
+                        "Content-Range, Content-Length, Accept-Ranges",
+                    )
                     .body(buf)
                     .unwrap_or_else(|_| empty_response(500));
             }
@@ -353,6 +357,10 @@ pub fn handle_local_audio_protocol(
         .header("Accept-Ranges", "bytes")
         .header("Content-Length", buf.len().to_string())
         .header("Access-Control-Allow-Origin", "*")
+        .header(
+            "Access-Control-Expose-Headers",
+            "Content-Range, Content-Length, Accept-Ranges",
+        )
         .body(buf)
         .unwrap_or_else(|_| empty_response(500))
 }

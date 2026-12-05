@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Download,
   Globe,
+  Headphones,
   Keyboard,
   LogIn,
   LogOut,
@@ -12,13 +13,21 @@ import {
   PictureInPicture2,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
   Sun,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { CircleCheck } from "@/components/ui/CircleCheck";
 import { YouTubeMusicLogo } from "@/components/brand/YouTubeMusicLogo";
 import { SupportCard } from "@/components/desktop/SupportCard";
+import { SPONSORBLOCK_CATEGORY_LABELS } from "@/lib/audio/sponsorblock";
+import type { StreamAudioQuality } from "@/lib/desktop/audio-stream-bridge";
 import { DEFAULT_HOTKEYS, type HotkeyBindings } from "@/lib/desktop/tauri-bridge";
+import {
+  ALL_SPONSORBLOCK_CATEGORIES,
+  useAudioDspStore,
+} from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
 import { useTranslation } from "@/stores/language-store";
 import { useUIStore } from "@/stores/ui-store";
@@ -28,6 +37,35 @@ export function DesktopSettingsPage() {
   const { language, setLanguage } = useTranslation();
   const theme = useUIStore((s) => s.theme);
   const setTheme = useUIStore((s) => s.setTheme);
+
+  const audioQuality = useAudioDspStore((s) => s.audioQuality);
+  const setAudioQuality = useAudioDspStore((s) => s.setAudioQuality);
+  const directAudioEnabled = useAudioDspStore((s) => s.directAudioEnabled);
+  const setDirectAudioEnabled = useAudioDspStore(
+    (s) => s.setDirectAudioEnabled,
+  );
+  const preferVideoPlayback = useAudioDspStore((s) => s.preferVideoPlayback);
+  const setPreferVideoPlayback = useAudioDspStore(
+    (s) => s.setPreferVideoPlayback,
+  );
+  const eightDEnabled = useAudioDspStore((s) => s.eightDEnabled);
+  const setEightDEnabled = useAudioDspStore((s) => s.setEightDEnabled);
+  const reverbEnabled = useAudioDspStore((s) => s.reverbEnabled);
+  const setReverbEnabled = useAudioDspStore((s) => s.setReverbEnabled);
+  const delayEnabled = useAudioDspStore((s) => s.delayEnabled);
+  const setDelayEnabled = useAudioDspStore((s) => s.setDelayEnabled);
+  const eqEnabled = useAudioDspStore((s) => s.eqEnabled);
+  const setEqEnabled = useAudioDspStore((s) => s.setEqEnabled);
+  const sponsorBlockEnabled = useAudioDspStore((s) => s.sponsorBlockEnabled);
+  const setSponsorBlockEnabled = useAudioDspStore(
+    (s) => s.setSponsorBlockEnabled,
+  );
+  const sponsorBlockCategories = useAudioDspStore(
+    (s) => s.sponsorBlockCategories,
+  );
+  const toggleSponsorBlockCategory = useAudioDspStore(
+    (s) => s.toggleSponsorBlockCategory,
+  );
 
   const ytmStatus = useYtMusicStore((s) => s.status);
   const ytmAccount = useYtMusicStore((s) => s.account);
@@ -504,7 +542,7 @@ export function DesktopSettingsPage() {
               </h2>
             </div>
             <p className="text-[12px] text-[var(--text-secondary)]">
-              {isVi ? "Phiên bản hiện tại: v1.0.20" : "Current version: v1.0.20"}
+              {isVi ? "Phiên bản hiện tại: v1.0.21" : "Current version: v1.0.21"}
             </p>
           </div>
 
@@ -591,6 +629,195 @@ export function DesktopSettingsPage() {
             onChange={(checked) => setAutoUpdateEnabled(checked)}
           />
         </label>
+      </section>
+
+      {/* 5B. Audio Quality, 8D DSP & SponsorBlock */}
+      <section className="space-y-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5">
+        <div className="flex items-center gap-2.5">
+          <Headphones size={16} className="text-[var(--accent)]" />
+          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            {isVi
+              ? "Âm thanh, Hiệu ứng 8D & SponsorBlock"
+              : "Audio Quality, 8D DSP & SponsorBlock"}
+          </h2>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-[12.5px] font-medium text-[var(--text-secondary)]">
+            {isVi
+              ? "Chất lượng phát trực tuyến (YouTube Music)"
+              : "Streaming Audio Quality (YouTube Music)"}
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(
+              [
+                { id: "low", label: "Low · 66k Opus" },
+                { id: "medium", label: "Med · 129k Opus" },
+                { id: "high_opus", label: "High · 256k Opus" },
+                { id: "high_aac", label: "High · 256k AAC" },
+              ] as Array<{ id: StreamAudioQuality; label: string }>
+            ).map((opt) => (
+              <Button
+                key={opt.id}
+                variant={audioQuality === opt.id ? "primary" : "secondary"}
+                size="sm"
+                onClick={() => setAudioQuality(opt.id)}
+              >
+                <span>{opt.label}</span>
+              </Button>
+            ))}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {isVi
+              ? "Luồng 256 kbps tự động dùng cookies YouTube Music Premium nếu bạn đã đồng bộ tài khoản, hoặc chọn bit-rate cao nhất khả dụng."
+              : "256 kbps streams use synced YouTube Music Premium cookies when available, falling back smoothly to best available quality."}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--text-secondary)]">
+            <SlidersHorizontal size={13} />
+            <span>
+              {isVi
+                ? "Bật nhanh hiệu ứng (Điều chỉnh chi tiết tại Studio Âm thanh dưới thanh phát)"
+                : "Quick DSP Toggles (Fine-tune in Sound Studio from the player dock)"}
+            </span>
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[
+              {
+                label: isVi ? "Bộ chỉnh âm 10 dải tần (EQ)" : "10-Band EQ",
+                checked: eqEnabled,
+                onChange: setEqEnabled,
+              },
+              {
+                label: isVi ? "8D Audio (Xoay 360°)" : "8D Audio Rotation",
+                checked: eightDEnabled,
+                onChange: setEightDEnabled,
+              },
+              {
+                label: isVi ? "Độ vang (Convolution Reverb)" : "Convolution Reverb",
+                checked: reverbEnabled,
+                onChange: setReverbEnabled,
+              },
+              {
+                label: isVi ? "Độ trễ (Delay / Echo)" : "Delay / Echo",
+                checked: delayEnabled,
+                onChange: setDelayEnabled,
+              },
+            ].map((item) => (
+              <label
+                key={item.label}
+                className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 hover:bg-[var(--bg-raised)]/35"
+              >
+                <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                  {item.label}
+                </span>
+                <CircleCheck checked={item.checked} onChange={item.onChange} />
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-3">
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 hover:bg-[var(--bg-raised)]/35">
+            <div>
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                {isVi
+                  ? "Ưu tiên luồng Audio trực tiếp (Bật DSP & phát nền mượt)"
+                  : "Direct Audio Streaming (Enables DSP & seamless background play)"}
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                {isVi
+                  ? "Tự động quay về trình phát IFrame nếu luồng trực tiếp không khả dụng."
+                  : "Automatically falls back to YouTube IFrame when direct streams are unavailable."}
+              </p>
+            </div>
+            <CircleCheck
+              checked={directAudioEnabled}
+              onChange={(checked) => setDirectAudioEnabled(checked)}
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 hover:bg-[var(--bg-raised)]/35">
+            <div>
+              <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                {isVi
+                  ? "Phát Video / MV nếu có thay vì chỉ âm thanh"
+                  : "Prefer Video / MV instead of audio-only"}
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                {isVi
+                  ? "Bật nếu muốn xem MV qua trình phát YouTube nhúng."
+                  : "Uses embedded YouTube Video playback instead of audio proxy."}
+              </p>
+            </div>
+            <CircleCheck
+              checked={preferVideoPlayback}
+              onChange={(checked) => setPreferVideoPlayback(checked)}
+            />
+          </label>
+        </div>
+
+        <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-3">
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[10px] border border-[var(--border-hairline)] px-3.5 py-2.5 hover:bg-[var(--bg-raised)]/35">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck size={16} className="mt-0.5 text-[var(--accent)]" />
+              <div>
+                <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                  {isVi ? "Bật SponsorBlock" : "Enable SponsorBlock"}
+                </p>
+                <p className="text-[11.5px] text-[var(--text-secondary)]">
+                  {isVi
+                    ? "Tự động bỏ qua các đoạn tài trợ, intro, outro hoặc ngoài âm nhạc trên YouTube."
+                    : "Automatically skip sponsor segments, intros, outros, and non-music sections."}
+                </p>
+              </div>
+            </div>
+            <CircleCheck
+              checked={sponsorBlockEnabled}
+              onChange={(checked) => setSponsorBlockEnabled(checked)}
+            />
+          </label>
+
+          {sponsorBlockEnabled ? (
+            <div className="space-y-2 pt-1">
+              <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+                {isVi
+                  ? "Phân đoạn tự động bỏ qua"
+                  : "Segments to auto-skip"}
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {ALL_SPONSORBLOCK_CATEGORIES.map((cat) => {
+                  const active = sponsorBlockCategories.includes(cat);
+                  const label =
+                    SPONSORBLOCK_CATEGORY_LABELS[cat]?.[isVi ? "vi" : "en"] ?? cat;
+                  return (
+                    <label
+                      key={cat}
+                      className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]/20 px-3.5 py-2.5 transition-colors hover:border-[color-mix(in_srgb,var(--text-muted)_26%,transparent)] hover:bg-[var(--bg-raised)]/40"
+                    >
+                      <span
+                        className={`text-[12.5px] font-medium ${
+                          active
+                            ? "text-[var(--text-primary)]"
+                            : "text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      <CircleCheck
+                        size="sm"
+                        checked={active}
+                        onChange={() => toggleSponsorBlockCategory(cat)}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </section>
 
       {/* 6. Support Author & Open Source */}

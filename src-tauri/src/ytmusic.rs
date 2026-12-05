@@ -125,7 +125,7 @@ fn save_cookies(app: &AppHandle, cookie_header: &str) -> Result<(), String> {
     std::fs::write(&path, cookie_header).map_err(|e| e.to_string())
 }
 
-fn load_cookies(app: &AppHandle) -> Option<String> {
+pub(crate) fn load_cookies(app: &AppHandle) -> Option<String> {
     let path = session_file_path(app)?;
     std::fs::read_to_string(&path)
         .ok()
@@ -153,7 +153,7 @@ fn extract_cookie_value(cookie_header: &str, name: &str) -> Option<String> {
     None
 }
 
-fn compute_sapisidhash(cookie_header: &str) -> Option<String> {
+pub(crate) fn compute_sapisidhash(cookie_header: &str) -> Option<String> {
     let sapisid = extract_cookie_value(cookie_header, "__Secure-3PAPISID")
         .or_else(|| extract_cookie_value(cookie_header, "SAPISID"))?;
     let ts = SystemTime::now()

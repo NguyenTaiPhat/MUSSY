@@ -1,86 +1,325 @@
 "use client";
 
 import { create } from "zustand";
+import type {
+  ResolvedAudioStream,
+  SponsorBlockSegment,
+  StreamAudioQuality,
+} from "@/lib/desktop/audio-stream-bridge";
+
+const STORAGE_KEY = "mussy:audio-dsp";
+
+export const EQ_BAND_FREQUENCIES = [
+  31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
+] as const;
+
+export const EQ_BAND_LABELS = [
+  "31",
+  "62",
+  "125",
+  "250",
+  "500",
+  "1k",
+  "2k",
+  "4k",
+  "8k",
+  "16k",
+] as const;
+
+const LEGACY_5_BAND_FREQUENCIES = [60, 230, 910, 3600, 12000] as const;
+
+export type EqBands = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
 
 export type EqPresetId =
   | "flat"
   | "bass_boost"
   | "vocal"
   | "acoustic"
+  | "electronic"
+  | "rock"
   | "late_night"
+  | "autoeq"
   | "custom";
 
-export type EqBands = [number, number, number, number, number];
+export type EightDDirection = "left_to_right" | "right_to_left";
 
-export const EQ_BAND_FREQUENCIES = [60, 230, 910, 3600, 12000] as const;
-export const EQ_BAND_LABELS = ["60Hz", "230Hz", "910Hz", "3.6k", "12k"] as const;
+export type ReverbPresetId = "room" | "hall" | "plate" | "cathedral";
 
-export const EQ_PRESETS: Record<Exclude<EqPresetId, "custom">, EqBands> = {
-  flat: [0, 0, 0, 0, 0],
-  bass_boost: [5.5, 3, 0, 1, 2],
-  vocal: [-1.5, 0.5, 4, 3.5, 1.5],
-  acoustic: [2, 2.5, 1.5, 2.5, 3],
-  late_night: [3, 1.5, 1, -1.5, -2.5],
+export type { StreamAudioQuality, ResolvedAudioStream, SponsorBlockSegment };
+
+export const DEFAULT_SPONSORBLOCK_CATEGORIES = [
+  "sponsor",
+  "selfpromo",
+  "interaction",
+  "intro",
+  "outro",
+  "music_offtopic",
+] as const;
+
+export const ALL_SPONSORBLOCK_CATEGORIES = [
+  "sponsor",
+  "selfpromo",
+  "interaction",
+  "intro",
+  "outro",
+  "preview",
+  "music_offtopic",
+  "filler",
+] as const;
+
+export const EQ_PRESETS: Record<
+  Exclude<EqPresetId, "custom" | "autoeq">,
+  EqBands
+> = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bass_boost: [5.5, 4.5, 3.0, 1.5, 0.5, 0, 0, 0.5, 1.0, 1.0],
+  vocal: [-2.0, -1.5, -0.5, 1.0, 2.5, 3.5, 3.5, 2.5, 1.0, -0.5],
+  acoustic: [2.0, 1.5, 1.0, 0.5, 1.0, 1.5, 2.0, 2.5, 2.0, 1.5],
+  electronic: [4.5, 3.5, 1.5, -0.5, -1.0, 0.5, 2.0, 3.0, 3.5, 4.0],
+  rock: [3.5, 2.5, 1.0, -0.5, -1.0, 0.5, 2.0, 3.0, 3.5, 3.0],
+  late_night: [2.5, 2.0, 1.0, 0.5, 0.5, 1.0, 1.0, -0.5, -1.5, -2.5],
 };
 
-const STORAGE_KEY = "mussy:audio-dsp";
-
 export interface AudioDspSettings {
-  preset: EqPresetId;
+  eqEnabled: boolean;
+  preampDb: number;
+  presetId: EqPresetId;
   bands: EqBands;
+  autoeqProfileName: string | null;
+  spatialEnabled: boolean;
+  spatialWidth: number;
+  balance: number;
   loudnessEnabled: boolean;
-  spatialWidth: number; // 0 .. 1
-  stereoBalance: number; // -1 .. 1
   softFadeEnabled: boolean;
+  eightDEnabled: boolean;
+  eightDDirection: EightDDirection;
+  eightDPeriodSec: number;
+  reverbEnabled: boolean;
+  reverbPreset: ReverbPresetId;
+  reverbMix: number;
+  delayEnabled: boolean;
+  delayTimeMs: number;
+  delayFeedback: number;
+  delayMix: number;
+  audioQuality: StreamAudioQuality;
+  directAudioEnabled: boolean;
+  preferVideoPlayback: boolean;
+  sponsorBlockEnabled: boolean;
+  sponsorBlockCategories: string[];
 }
 
 export interface AudioDspState extends AudioDspSettings {
   hydrated: boolean;
   dspActiveForCurrentTrack: boolean;
+  activeStreamInfo: ResolvedAudioStream | null;
+  activeSponsorSegments: SponsorBlockSegment[];
+  lastSkippedSegmentLabel: string | null;
+  youtubeFallbackTrackIds: Record<string, true>;
+
   hydrate: () => void;
-  setPreset: (preset: Exclude<EqPresetId, "custom">) => void;
-  setBandGain: (index: 0 | 1 | 2 | 3 | 4, gainDb: number) => void;
-  setLoudnessEnabled: (enabled: boolean) => void;
+  setEqEnabled: (enabled: boolean) => void;
+  setPreampDb: (db: number) => void;
+  setPreset: (preset: Exclude<EqPresetId, "custom" | "autoeq">) => void;
+  setBandGain: (index: number, db: number) => void;
+  applyAutoEqProfile: (profile: {
+    name: string;
+    preampDb: number;
+    bands: number[];
+  }) => void;
+  setSpatialEnabled: (enabled: boolean) => void;
   setSpatialWidth: (width: number) => void;
-  setStereoBalance: (balance: number) => void;
+  setBalance: (balance: number) => void;
+  setLoudnessEnabled: (enabled: boolean) => void;
   setSoftFadeEnabled: (enabled: boolean) => void;
+  setEightDEnabled: (enabled: boolean) => void;
+  setEightDDirection: (direction: EightDDirection) => void;
+  setEightDPeriodSec: (sec: number) => void;
+  setReverbEnabled: (enabled: boolean) => void;
+  setReverbPreset: (preset: ReverbPresetId) => void;
+  setReverbMix: (mix: number) => void;
+  setDelayEnabled: (enabled: boolean) => void;
+  setDelayTimeMs: (ms: number) => void;
+  setDelayFeedback: (feedback: number) => void;
+  setDelayMix: (mix: number) => void;
+  setAudioQuality: (quality: StreamAudioQuality) => void;
+  setDirectAudioEnabled: (enabled: boolean) => void;
+  setPreferVideoPlayback: (preferVideo: boolean) => void;
+  setSponsorBlockEnabled: (enabled: boolean) => void;
+  toggleSponsorBlockCategory: (category: string) => void;
   setDspActiveForCurrentTrack: (active: boolean) => void;
-  resetDsp: () => void;
+  setActiveStreamInfo: (info: ResolvedAudioStream | null) => void;
+  setActiveSponsorSegments: (segments: SponsorBlockSegment[]) => void;
+  setLastSkippedSegmentLabel: (label: string | null) => void;
+  markYoutubeFallback: (trackId: string) => void;
+  clearYoutubeFallback: (trackId?: string) => void;
+  resetEffects: () => void;
+  resetAll: () => void;
 }
 
 const DEFAULT_SETTINGS: AudioDspSettings = {
-  preset: "flat",
-  bands: [0, 0, 0, 0, 0],
-  loudnessEnabled: true,
-  spatialWidth: 0,
-  stereoBalance: 0,
+  eqEnabled: true,
+  preampDb: 0,
+  presetId: "flat",
+  bands: [...EQ_PRESETS.flat],
+  autoeqProfileName: null,
+  spatialEnabled: false,
+  spatialWidth: 1.25,
+  balance: 0,
+  loudnessEnabled: false,
   softFadeEnabled: true,
+  eightDEnabled: false,
+  eightDDirection: "left_to_right",
+  eightDPeriodSec: 10,
+  reverbEnabled: false,
+  reverbPreset: "hall",
+  reverbMix: 0.28,
+  delayEnabled: false,
+  delayTimeMs: 280,
+  delayFeedback: 0.3,
+  delayMix: 0.22,
+  audioQuality: "high_opus",
+  directAudioEnabled: true,
+  preferVideoPlayback: false,
+  sponsorBlockEnabled: true,
+  sponsorBlockCategories: [...DEFAULT_SPONSORBLOCK_CATEGORIES],
 };
 
-function clamp(val: number, min: number, max: number): number {
-  if (!Number.isFinite(val)) return min;
-  return Math.min(max, Math.max(min, val));
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, value));
 }
 
-function persistSettings(settings: AudioDspSettings): void {
+function interpolateLegacy5To10(legacy: number[]): EqBands {
+  const logLegacy = LEGACY_5_BAND_FREQUENCIES.map((f) => Math.log2(f));
+  const firstFreq = logLegacy[0] ?? 0;
+  const lastIdx = logLegacy.length - 1;
+  const lastFreq = logLegacy[lastIdx] ?? 0;
+
+  const result = EQ_BAND_FREQUENCIES.map((targetFreq) => {
+    const logF = Math.log2(targetFreq);
+    if (logF <= firstFreq) {
+      return clamp(legacy[0] ?? 0, -12, 12);
+    }
+    if (logF >= lastFreq) {
+      return clamp(legacy[lastIdx] ?? 0, -12, 12);
+    }
+    for (let i = 0; i < lastIdx; i++) {
+      const f0 = logLegacy[i] ?? 0;
+      const f1 = logLegacy[i + 1] ?? f0;
+      if (logF >= f0 && logF <= f1) {
+        const span = f1 - f0;
+        const t = span > 0 ? (logF - f0) / span : 0;
+        const v0 = legacy[i] ?? 0;
+        const v1 = legacy[i + 1] ?? 0;
+        return clamp(Number((v0 + (v1 - v0) * t).toFixed(1)), -12, 12);
+      }
+    }
+    return 0;
+  });
+  return result as EqBands;
+}
+
+export function normalizeEqBands(raw: unknown): EqBands {
+  if (!Array.isArray(raw)) {
+    return [...EQ_PRESETS.flat];
+  }
+  if (raw.length === 10) {
+    return raw.map((v) => clamp(Number(v ?? 0), -12, 12)) as EqBands;
+  }
+  if (raw.length === 5) {
+    return interpolateLegacy5To10(raw.map((v) => Number(v ?? 0)));
+  }
+  return [...EQ_PRESETS.flat];
+}
+
+function isValidQuality(val: unknown): val is StreamAudioQuality {
+  return (
+    val === "low" ||
+    val === "medium" ||
+    val === "high_opus" ||
+    val === "high_aac"
+  );
+}
+
+function isValidReverbPreset(val: unknown): val is ReverbPresetId {
+  return val === "room" || val === "hall" || val === "plate" || val === "cathedral";
+}
+
+function isValidPresetId(val: unknown): val is EqPresetId {
+  return (
+    val === "flat" ||
+    val === "bass_boost" ||
+    val === "vocal" ||
+    val === "acoustic" ||
+    val === "electronic" ||
+    val === "rock" ||
+    val === "late_night" ||
+    val === "autoeq" ||
+    val === "custom"
+  );
+}
+
+function sanitizeSponsorBlockCategories(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [...DEFAULT_SPONSORBLOCK_CATEGORIES];
+  }
+  const allowed = new Set<string>(ALL_SPONSORBLOCK_CATEGORIES);
+  const filtered = raw
+    .map((item) => (typeof item === "string" ? item.trim().toLowerCase() : ""))
+    .filter((item) => allowed.has(item));
+  return Array.from(new Set(filtered));
+}
+
+function extractPersistedSettings(state: AudioDspState): AudioDspSettings {
+  return {
+    eqEnabled: state.eqEnabled,
+    preampDb: state.preampDb,
+    presetId: state.presetId,
+    bands: state.bands,
+    autoeqProfileName: state.autoeqProfileName,
+    spatialEnabled: state.spatialEnabled,
+    spatialWidth: state.spatialWidth,
+    balance: state.balance,
+    loudnessEnabled: state.loudnessEnabled,
+    softFadeEnabled: state.softFadeEnabled,
+    eightDEnabled: state.eightDEnabled,
+    eightDDirection: state.eightDDirection,
+    eightDPeriodSec: state.eightDPeriodSec,
+    reverbEnabled: state.reverbEnabled,
+    reverbPreset: state.reverbPreset,
+    reverbMix: state.reverbMix,
+    delayEnabled: state.delayEnabled,
+    delayTimeMs: state.delayTimeMs,
+    delayFeedback: state.delayFeedback,
+    delayMix: state.delayMix,
+    audioQuality: state.audioQuality,
+    directAudioEnabled: state.directAudioEnabled,
+    preferVideoPlayback: state.preferVideoPlayback,
+    sponsorBlockEnabled: state.sponsorBlockEnabled,
+    sponsorBlockCategories: state.sponsorBlockCategories,
+  };
+}
+
+function persistSettings(state: AudioDspState): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(extractPersistedSettings(state)),
+    );
   } catch {
-    // Ignore storage quota or private mode errors
-  }
-}
-
-function readPersistedSettings(): Partial<AudioDspSettings> | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AudioDspSettings>;
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
-  } catch {
-    return null;
+    // ignore storage quota errors
   }
 }
 
@@ -88,155 +327,355 @@ export const useAudioDspStore = create<AudioDspState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   hydrated: false,
   dspActiveForCurrentTrack: false,
+  activeStreamInfo: null,
+  activeSponsorSegments: [],
+  lastSkippedSegmentLabel: null,
+  youtubeFallbackTrackIds: {},
 
   hydrate: () => {
-    if (get().hydrated) return;
-    const saved = readPersistedSettings();
-    if (!saved) {
+    if (get().hydrated || typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        set({ hydrated: true });
+        return;
+      }
+      const parsed = JSON.parse(raw) as Partial<AudioDspSettings> | null;
+      if (!parsed || typeof parsed !== "object") {
+        set({ hydrated: true });
+        return;
+      }
+
+      const bands = normalizeEqBands(parsed.bands);
+      const presetId = isValidPresetId(parsed.presetId)
+        ? parsed.presetId
+        : DEFAULT_SETTINGS.presetId;
+
+      set({
+        hydrated: true,
+        eqEnabled:
+          typeof parsed.eqEnabled === "boolean"
+            ? parsed.eqEnabled
+            : DEFAULT_SETTINGS.eqEnabled,
+        preampDb:
+          typeof parsed.preampDb === "number"
+            ? clamp(parsed.preampDb, -12, 12)
+            : DEFAULT_SETTINGS.preampDb,
+        presetId,
+        bands,
+        autoeqProfileName:
+          typeof parsed.autoeqProfileName === "string" &&
+          parsed.autoeqProfileName.trim()
+            ? parsed.autoeqProfileName.trim()
+            : null,
+        spatialEnabled:
+          typeof parsed.spatialEnabled === "boolean"
+            ? parsed.spatialEnabled
+            : DEFAULT_SETTINGS.spatialEnabled,
+        spatialWidth:
+          typeof parsed.spatialWidth === "number"
+            ? clamp(parsed.spatialWidth, 0.5, 2.0)
+            : DEFAULT_SETTINGS.spatialWidth,
+        balance:
+          typeof parsed.balance === "number"
+            ? clamp(parsed.balance, -1, 1)
+            : DEFAULT_SETTINGS.balance,
+        loudnessEnabled:
+          typeof parsed.loudnessEnabled === "boolean"
+            ? parsed.loudnessEnabled
+            : DEFAULT_SETTINGS.loudnessEnabled,
+        softFadeEnabled:
+          typeof parsed.softFadeEnabled === "boolean"
+            ? parsed.softFadeEnabled
+            : DEFAULT_SETTINGS.softFadeEnabled,
+        eightDEnabled:
+          typeof parsed.eightDEnabled === "boolean"
+            ? parsed.eightDEnabled
+            : DEFAULT_SETTINGS.eightDEnabled,
+        eightDDirection:
+          parsed.eightDDirection === "right_to_left"
+            ? "right_to_left"
+            : "left_to_right",
+        eightDPeriodSec:
+          typeof parsed.eightDPeriodSec === "number"
+            ? clamp(parsed.eightDPeriodSec, 3, 30)
+            : DEFAULT_SETTINGS.eightDPeriodSec,
+        reverbEnabled:
+          typeof parsed.reverbEnabled === "boolean"
+            ? parsed.reverbEnabled
+            : DEFAULT_SETTINGS.reverbEnabled,
+        reverbPreset: isValidReverbPreset(parsed.reverbPreset)
+          ? parsed.reverbPreset
+          : DEFAULT_SETTINGS.reverbPreset,
+        reverbMix:
+          typeof parsed.reverbMix === "number"
+            ? clamp(parsed.reverbMix, 0, 1)
+            : DEFAULT_SETTINGS.reverbMix,
+        delayEnabled:
+          typeof parsed.delayEnabled === "boolean"
+            ? parsed.delayEnabled
+            : DEFAULT_SETTINGS.delayEnabled,
+        delayTimeMs:
+          typeof parsed.delayTimeMs === "number"
+            ? clamp(parsed.delayTimeMs, 20, 1200)
+            : DEFAULT_SETTINGS.delayTimeMs,
+        delayFeedback:
+          typeof parsed.delayFeedback === "number"
+            ? clamp(parsed.delayFeedback, 0, 0.85)
+            : DEFAULT_SETTINGS.delayFeedback,
+        delayMix:
+          typeof parsed.delayMix === "number"
+            ? clamp(parsed.delayMix, 0, 1)
+            : DEFAULT_SETTINGS.delayMix,
+        audioQuality: isValidQuality(parsed.audioQuality)
+          ? parsed.audioQuality
+          : DEFAULT_SETTINGS.audioQuality,
+        directAudioEnabled:
+          typeof parsed.directAudioEnabled === "boolean"
+            ? parsed.directAudioEnabled
+            : DEFAULT_SETTINGS.directAudioEnabled,
+        preferVideoPlayback:
+          typeof parsed.preferVideoPlayback === "boolean"
+            ? parsed.preferVideoPlayback
+            : DEFAULT_SETTINGS.preferVideoPlayback,
+        sponsorBlockEnabled:
+          typeof parsed.sponsorBlockEnabled === "boolean"
+            ? parsed.sponsorBlockEnabled
+            : DEFAULT_SETTINGS.sponsorBlockEnabled,
+        sponsorBlockCategories: parsed.sponsorBlockCategories
+          ? sanitizeSponsorBlockCategories(parsed.sponsorBlockCategories)
+          : [...DEFAULT_SPONSORBLOCK_CATEGORIES],
+      });
+    } catch {
       set({ hydrated: true });
-      return;
     }
+  },
 
-    const validPreset: EqPresetId =
-      saved.preset === "flat" ||
-      saved.preset === "bass_boost" ||
-      saved.preset === "vocal" ||
-      saved.preset === "acoustic" ||
-      saved.preset === "late_night" ||
-      saved.preset === "custom"
-        ? saved.preset
-        : "flat";
+  setEqEnabled: (eqEnabled) => {
+    set({ eqEnabled });
+    persistSettings(get());
+  },
 
-    const rawBands = Array.isArray(saved.bands) ? saved.bands : null;
-    const bands: EqBands =
-      rawBands && rawBands.length === 5
-        ? [
-            clamp(Number(rawBands[0]), -12, 12),
-            clamp(Number(rawBands[1]), -12, 12),
-            clamp(Number(rawBands[2]), -12, 12),
-            clamp(Number(rawBands[3]), -12, 12),
-            clamp(Number(rawBands[4]), -12, 12),
-          ]
-        : [...DEFAULT_SETTINGS.bands];
-
-    set({
-      hydrated: true,
-      preset: validPreset,
-      bands,
-      loudnessEnabled:
-        typeof saved.loudnessEnabled === "boolean"
-          ? saved.loudnessEnabled
-          : DEFAULT_SETTINGS.loudnessEnabled,
-      spatialWidth:
-        typeof saved.spatialWidth === "number"
-          ? clamp(saved.spatialWidth, 0, 1)
-          : DEFAULT_SETTINGS.spatialWidth,
-      stereoBalance:
-        typeof saved.stereoBalance === "number"
-          ? clamp(saved.stereoBalance, -1, 1)
-          : DEFAULT_SETTINGS.stereoBalance,
-      softFadeEnabled:
-        typeof saved.softFadeEnabled === "boolean"
-          ? saved.softFadeEnabled
-          : DEFAULT_SETTINGS.softFadeEnabled,
-    });
+  setPreampDb: (db) => {
+    set({ preampDb: clamp(db, -12, 12) });
+    persistSettings(get());
   },
 
   setPreset: (preset) => {
     const bands: EqBands = [...EQ_PRESETS[preset]];
-    const next: AudioDspSettings = {
-      preset,
+    set({
+      presetId: preset,
       bands,
-      loudnessEnabled: get().loudnessEnabled,
-      spatialWidth: get().spatialWidth,
-      stereoBalance: get().stereoBalance,
-      softFadeEnabled: get().softFadeEnabled,
-    };
-    persistSettings(next);
-    set(next);
+      autoeqProfileName: null,
+      eqEnabled: true,
+    });
+    persistSettings(get());
   },
 
-  setBandGain: (index, gainDb) => {
-    const nextBands: EqBands = [...get().bands];
-    nextBands[index] = Math.round(clamp(gainDb, -12, 12) * 2) / 2;
-    const next: AudioDspSettings = {
-      preset: "custom",
+  setBandGain: (index, db) => {
+    if (index < 0 || index >= EQ_BAND_FREQUENCIES.length) return;
+    const nextBands = [...get().bands] as EqBands;
+    nextBands[index] = clamp(db, -12, 12);
+    set({
+      presetId: "custom",
       bands: nextBands,
-      loudnessEnabled: get().loudnessEnabled,
-      spatialWidth: get().spatialWidth,
-      stereoBalance: get().stereoBalance,
-      softFadeEnabled: get().softFadeEnabled,
-    };
-    persistSettings(next);
-    set(next);
+      autoeqProfileName: null,
+      eqEnabled: true,
+    });
+    persistSettings(get());
   },
 
-  setLoudnessEnabled: (enabled) => {
-    const next: AudioDspSettings = {
-      preset: get().preset,
-      bands: get().bands,
-      loudnessEnabled: enabled,
-      spatialWidth: get().spatialWidth,
-      stereoBalance: get().stereoBalance,
-      softFadeEnabled: get().softFadeEnabled,
-    };
-    persistSettings(next);
-    set({ loudnessEnabled: enabled });
+  applyAutoEqProfile: (profile) => {
+    const bands = normalizeEqBands(profile.bands);
+    set({
+      eqEnabled: true,
+      presetId: "autoeq",
+      preampDb: clamp(profile.preampDb, -12, 12),
+      bands,
+      autoeqProfileName: profile.name.trim() || "AutoEQ",
+    });
+    persistSettings(get());
+  },
+
+  setSpatialEnabled: (spatialEnabled) => {
+    set({ spatialEnabled });
+    persistSettings(get());
   },
 
   setSpatialWidth: (width) => {
-    const clamped = Math.round(clamp(width, 0, 1) * 100) / 100;
-    const next: AudioDspSettings = {
-      preset: get().preset,
-      bands: get().bands,
-      loudnessEnabled: get().loudnessEnabled,
-      spatialWidth: clamped,
-      stereoBalance: get().stereoBalance,
-      softFadeEnabled: get().softFadeEnabled,
-    };
-    persistSettings(next);
-    set({ spatialWidth: clamped });
+    set({ spatialWidth: clamp(width, 0.5, 2.0) });
+    persistSettings(get());
   },
 
-  setStereoBalance: (balance) => {
-    const clamped = Math.round(clamp(balance, -1, 1) * 20) / 20;
-    const next: AudioDspSettings = {
-      preset: get().preset,
-      bands: get().bands,
-      loudnessEnabled: get().loudnessEnabled,
-      spatialWidth: get().spatialWidth,
-      stereoBalance: clamped,
-      softFadeEnabled: get().softFadeEnabled,
-    };
-    persistSettings(next);
-    set({ stereoBalance: clamped });
+  setBalance: (balance) => {
+    set({ balance: clamp(balance, -1, 1) });
+    persistSettings(get());
   },
 
-  setSoftFadeEnabled: (enabled) => {
-    const next: AudioDspSettings = {
-      preset: get().preset,
-      bands: get().bands,
-      loudnessEnabled: get().loudnessEnabled,
-      spatialWidth: get().spatialWidth,
-      stereoBalance: get().stereoBalance,
-      softFadeEnabled: enabled,
-    };
-    persistSettings(next);
-    set({ softFadeEnabled: enabled });
+  setLoudnessEnabled: (loudnessEnabled) => {
+    set({ loudnessEnabled });
+    persistSettings(get());
   },
 
-  setDspActiveForCurrentTrack: (active) => {
-    if (get().dspActiveForCurrentTrack !== active) {
-      set({ dspActiveForCurrentTrack: active });
+  setSoftFadeEnabled: (softFadeEnabled) => {
+    set({ softFadeEnabled });
+    persistSettings(get());
+  },
+
+  setEightDEnabled: (eightDEnabled) => {
+    set({ eightDEnabled });
+    persistSettings(get());
+  },
+
+  setEightDDirection: (eightDDirection) => {
+    set({ eightDDirection });
+    persistSettings(get());
+  },
+
+  setEightDPeriodSec: (sec) => {
+    set({ eightDPeriodSec: clamp(sec, 3, 30) });
+    persistSettings(get());
+  },
+
+  setReverbEnabled: (reverbEnabled) => {
+    set({ reverbEnabled });
+    persistSettings(get());
+  },
+
+  setReverbPreset: (reverbPreset) => {
+    set({ reverbPreset, reverbEnabled: true });
+    persistSettings(get());
+  },
+
+  setReverbMix: (mix) => {
+    set({ reverbMix: clamp(mix, 0, 1) });
+    persistSettings(get());
+  },
+
+  setDelayEnabled: (delayEnabled) => {
+    set({ delayEnabled });
+    persistSettings(get());
+  },
+
+  setDelayTimeMs: (ms) => {
+    set({ delayTimeMs: clamp(ms, 20, 1200) });
+    persistSettings(get());
+  },
+
+  setDelayFeedback: (feedback) => {
+    set({ delayFeedback: clamp(feedback, 0, 0.85) });
+    persistSettings(get());
+  },
+
+  setDelayMix: (mix) => {
+    set({ delayMix: clamp(mix, 0, 1) });
+    persistSettings(get());
+  },
+
+  setAudioQuality: (audioQuality) => {
+    set({ audioQuality });
+    persistSettings(get());
+  },
+
+  setDirectAudioEnabled: (directAudioEnabled) => {
+    set({ directAudioEnabled });
+    persistSettings(get());
+  },
+
+  setPreferVideoPlayback: (preferVideoPlayback) => {
+    set({ preferVideoPlayback });
+    persistSettings(get());
+  },
+
+  setSponsorBlockEnabled: (sponsorBlockEnabled) => {
+    set({ sponsorBlockEnabled });
+    persistSettings(get());
+  },
+
+  toggleSponsorBlockCategory: (category) => {
+    const clean = category.trim().toLowerCase();
+    if (!clean) return;
+    const current = get().sponsorBlockCategories;
+    const exists = current.includes(clean);
+    const next = exists
+      ? current.filter((c) => c !== clean)
+      : [...current, clean];
+    set({ sponsorBlockCategories: next });
+    persistSettings(get());
+  },
+
+  setDspActiveForCurrentTrack: (dspActiveForCurrentTrack) => {
+    if (get().dspActiveForCurrentTrack === dspActiveForCurrentTrack) return;
+    set({ dspActiveForCurrentTrack });
+  },
+
+  setActiveStreamInfo: (activeStreamInfo) => {
+    set({ activeStreamInfo });
+  },
+
+  setActiveSponsorSegments: (activeSponsorSegments) => {
+    set({ activeSponsorSegments });
+  },
+
+  setLastSkippedSegmentLabel: (lastSkippedSegmentLabel) => {
+    set({ lastSkippedSegmentLabel });
+  },
+
+  markYoutubeFallback: (trackId) => {
+    if (!trackId) return;
+    const current = get().youtubeFallbackTrackIds;
+    if (current[trackId]) return;
+    set({
+      youtubeFallbackTrackIds: {
+        ...current,
+        [trackId]: true,
+      },
+    });
+  },
+
+  clearYoutubeFallback: (trackId) => {
+    if (!trackId) {
+      set({ youtubeFallbackTrackIds: {} });
+      return;
     }
+    const current = get().youtubeFallbackTrackIds;
+    if (!current[trackId]) return;
+    const next = { ...current };
+    delete next[trackId];
+    set({ youtubeFallbackTrackIds: next });
   },
 
-  resetDsp: () => {
-    const next: AudioDspSettings = {
+  resetEffects: () => {
+    set({
+      spatialEnabled: DEFAULT_SETTINGS.spatialEnabled,
+      spatialWidth: DEFAULT_SETTINGS.spatialWidth,
+      balance: DEFAULT_SETTINGS.balance,
+      loudnessEnabled: DEFAULT_SETTINGS.loudnessEnabled,
+      eightDEnabled: DEFAULT_SETTINGS.eightDEnabled,
+      eightDDirection: DEFAULT_SETTINGS.eightDDirection,
+      eightDPeriodSec: DEFAULT_SETTINGS.eightDPeriodSec,
+      reverbEnabled: DEFAULT_SETTINGS.reverbEnabled,
+      reverbPreset: DEFAULT_SETTINGS.reverbPreset,
+      reverbMix: DEFAULT_SETTINGS.reverbMix,
+      delayEnabled: DEFAULT_SETTINGS.delayEnabled,
+      delayTimeMs: DEFAULT_SETTINGS.delayTimeMs,
+      delayFeedback: DEFAULT_SETTINGS.delayFeedback,
+      delayMix: DEFAULT_SETTINGS.delayMix,
+    });
+    persistSettings(get());
+  },
+
+  resetAll: () => {
+    const current = get();
+    set({
       ...DEFAULT_SETTINGS,
-      bands: [...DEFAULT_SETTINGS.bands],
-    };
-    persistSettings(next);
-    set(next);
+      bands: [...EQ_PRESETS.flat],
+      sponsorBlockCategories: [...DEFAULT_SPONSORBLOCK_CATEGORIES],
+      hydrated: current.hydrated,
+      dspActiveForCurrentTrack: current.dspActiveForCurrentTrack,
+      activeStreamInfo: current.activeStreamInfo,
+      activeSponsorSegments: current.activeSponsorSegments,
+    });
+    persistSettings(get());
   },
 }));

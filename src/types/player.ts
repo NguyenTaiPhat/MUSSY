@@ -110,7 +110,10 @@ export function sanitizeMediaUrl(url: string | null | undefined): string | null 
     const parsed = new URL(trimmed);
     const isLocalScheme =
       parsed.protocol === "mussy-local:" ||
-      (parsed.protocol === "http:" && parsed.hostname === "mussy-local.localhost");
+      parsed.protocol === "mussy-stream:" ||
+      (parsed.protocol === "http:" &&
+        (parsed.hostname === "mussy-local.localhost" ||
+          parsed.hostname === "mussy-stream.localhost"));
     if (
       (!isLocalScheme && parsed.protocol !== "https:") ||
       !parsed.hostname ||

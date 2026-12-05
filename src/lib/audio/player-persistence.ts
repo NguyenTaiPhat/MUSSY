@@ -43,6 +43,7 @@ const VALID_SOURCE_PROVIDERS = new Set([
   "deezer",
   "itunes",
   "direct_url",
+  "local",
 ]);
 
 const VALID_LICENSE_TYPES = new Set([

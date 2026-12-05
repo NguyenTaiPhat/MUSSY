@@ -1,3 +1,4 @@
+mod audio_stream;
 mod local_music;
 mod media_integrations;
 mod ytmusic;
@@ -356,9 +357,18 @@ pub fn run() {
         })
         .manage(media_integrations::MediaIntegrationState::new())
         .manage(local_music::LocalMusicState::new())
+        .manage(audio_stream::AudioStreamState::new())
         .register_uri_scheme_protocol("mussy-local", |ctx, request| {
             let state = ctx.app_handle().state::<local_music::LocalMusicState>();
             local_music::handle_local_audio_protocol(&state, &request)
+        })
+        .register_asynchronous_uri_scheme_protocol("mussy-stream", |ctx, request, responder| {
+            let state = ctx
+                .app_handle()
+                .state::<audio_stream::AudioStreamState>()
+                .inner()
+                .clone();
+            audio_stream::handle_audio_stream_protocol(state, request, responder);
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
@@ -427,6 +437,12 @@ pub fn run() {
             local_music::pick_local_music_folder,
             local_music::register_local_music_folders,
             local_music::scan_local_music_folder,
+            audio_stream::ytm_resolve_audio_stream,
+            audio_stream::ytm_proxy_http,
+            audio_stream::ytm_register_resolved_stream,
+            audio_stream::fetch_sponsorblock_segments,
+            audio_stream::search_autoeq_profiles,
+            audio_stream::fetch_autoeq_profile,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mussy desktop application");

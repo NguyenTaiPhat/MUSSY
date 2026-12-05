@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { shouldUseYouTubeIframe } from "@/lib/audio/playback-routing";
+import { findSponsorBlockSkipTarget } from "@/lib/audio/sponsorblock";
+import { isDevServerProxyAvailable } from "@/lib/desktop/audio-stream-bridge";
+import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useLanguageStore } from "@/stores/language-store";
 import {
@@ -211,12 +215,24 @@ export function YouTubeEmbedDeck() {
   const seekRequestSeq = usePlayerStore((s) => s.seekRequestSeq);
   const seekTargetSec = usePlayerStore((s) => s.seekTargetSec);
   const seekMode = usePlayerStore((s) => s.seekMode);
+  const directAudioEnabled = useAudioDspStore((s) => s.directAudioEnabled);
+  const preferVideoPlayback = useAudioDspStore((s) => s.preferVideoPlayback);
+  const youtubeFallbackTrackIds = useAudioDspStore(
+    (s) => s.youtubeFallbackTrackIds,
+  );
+  const skippedSponsorUuidsRef = useRef<Map<string, Set<string>>>(new Map());
 
   const videoId = getSafeVideoId(
     currentTrack?.audioSourceType,
     currentTrack?.externalVideoId,
   );
-  const isYouTubeActive = Boolean(currentTrack && videoId);
+  const isYouTubeActive = shouldUseYouTubeIframe(currentTrack, {
+    isTauri: isTauriRuntime(),
+    canUseDevProxy: isDevServerProxyAvailable(),
+    directAudioEnabled,
+    preferVideoPlayback,
+    fallbackTrackIds: youtubeFallbackTrackIds,
+  });
 
   const deckARef = useRef<HTMLDivElement | null>(null);
   const deckBRef = useRef<HTMLDivElement | null>(null);
@@ -1053,13 +1069,41 @@ export function YouTubeEmbedDeck() {
       if (!player || !activeSlot.ready) return;
       if (usePlayerStore.getState().currentTrack?.id !== activeTrackId) return;
 
-      const currentTime = player.getCurrentTime();
+      let currentTime = player.getCurrentTime();
       const duration = player.getDuration();
       const loadedFraction = player.getVideoLoadedFraction?.() ?? 0;
       const trackDuration =
         usePlayerStore.getState().currentTrack?.durationSec ?? 0;
       const effectiveDuration =
         Number.isFinite(duration) && duration > 0 ? duration : trackDuration;
+
+      const dspState = useAudioDspStore.getState();
+      if (
+        dspState.sponsorBlockEnabled &&
+        dspState.activeSponsorSegments.length > 0
+      ) {
+        let skippedSet = skippedSponsorUuidsRef.current.get(activeTrackId);
+        if (!skippedSet) {
+          skippedSet = new Set<string>();
+          skippedSponsorUuidsRef.current.set(activeTrackId, skippedSet);
+        }
+        const match = findSponsorBlockSkipTarget(
+          currentTime,
+          dspState.activeSponsorSegments,
+          skippedSet,
+          effectiveDuration,
+        );
+        if (match) {
+          skippedSet.add(match.segment.uuid);
+          dspState.setLastSkippedSegmentLabel(match.category);
+          player.seekTo(match.seekTargetSec, true);
+          currentTime = match.seekTargetSec;
+          usePlaybackProgressStore.getState().setProgress({
+            trackId: activeTrackId,
+            currentTimeSec: match.seekTargetSec,
+          });
+        }
+      }
 
       const storeState = usePlayerStore.getState();
       const remaining = effectiveDuration - currentTime;
