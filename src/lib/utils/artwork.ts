@@ -13,6 +13,16 @@ const GOOGLE_IMAGE_HOST_RE =
 const YTIMG_HOST_RE = /^(?:i\d*\.ytimg\.com|img\.youtube\.com)$/i;
 const MZSTATIC_HOST_RE = /\.mzstatic\.com$/i;
 
+let artworkLowResCapEnabled = false;
+
+export function setArtworkLowResCap(enabled: boolean): void {
+  artworkLowResCapEnabled = enabled;
+}
+
+export function isArtworkLowResCapEnabled(): boolean {
+  return artworkLowResCapEnabled;
+}
+
 const YTIMG_VIDEO_PATH_RE =
   /^\/(?:vi|vi_webp)\/([A-Za-z0-9_-]{6,20})\/(default|mqdefault|hqdefault|sddefault|maxresdefault|hq720)\.(?:jpg|webp)$/i;
 
@@ -62,14 +72,15 @@ export function upgradeArtworkUrl(
           let targetH = h;
 
           if (mode === "ambient") {
-            const cap = 226;
+            const cap = artworkLowResCapEnabled ? 160 : 226;
             if (Math.max(w, h) > cap) {
               const scale = cap / Math.max(w, h);
               targetW = Math.max(1, Math.round(w * scale));
               targetH = Math.max(1, Math.round(h * scale));
             }
           } else if (mode === "thumb") {
-            const targetThumb = options?.size ?? 360;
+            const rawThumb = options?.size ?? 360;
+            const targetThumb = artworkLowResCapEnabled ? Math.min(rawThumb, 200) : rawThumb;
             const longest = Math.max(w, h);
             if (longest !== targetThumb) {
               const scale = targetThumb / longest;
@@ -77,17 +88,21 @@ export function upgradeArtworkUrl(
               targetH = Math.max(1, Math.round(h * scale));
             }
           } else if (mode === "banner" || isUltraWideBanner) {
-            const targetBannerW = options?.size ?? 1600;
-            if (w < targetBannerW) {
+            const rawBannerW = options?.size ?? 1600;
+            const targetBannerW = artworkLowResCapEnabled ? Math.min(rawBannerW, 800) : rawBannerW;
+            if (artworkLowResCapEnabled ? w !== targetBannerW : w < targetBannerW) {
               const scale = targetBannerW / w;
               targetW = targetBannerW;
               targetH = Math.max(1, Math.round(h * scale));
             }
           } else {
-            const targetSquare =
+            const rawSquare =
               options?.size ?? (mode === "avatar" ? 544 : 800);
+            const targetSquare = artworkLowResCapEnabled
+              ? Math.min(rawSquare, mode === "avatar" ? 280 : 360)
+              : rawSquare;
             const longest = Math.max(w, h);
-            if (longest < targetSquare) {
+            if (artworkLowResCapEnabled ? longest !== targetSquare : longest < targetSquare) {
               const scale = targetSquare / longest;
               targetW = Math.max(1, Math.round(w * scale));
               targetH = Math.max(1, Math.round(h * scale));
@@ -113,16 +128,22 @@ export function upgradeArtworkUrl(
         if (s > 0) {
           const target =
             mode === "ambient"
-              ? 226
+              ? artworkLowResCapEnabled ? 160 : 226
               : mode === "thumb"
-                ? (options?.size ?? 360)
-                : (options?.size ?? (mode === "banner" ? 1600 : 544));
+                ? artworkLowResCapEnabled
+                  ? Math.min(options?.size ?? 360, 200)
+                  : (options?.size ?? 360)
+                : artworkLowResCapEnabled
+                  ? Math.min(options?.size ?? (mode === "banner" ? 1600 : 544), mode === "banner" ? 800 : 280)
+                  : (options?.size ?? (mode === "banner" ? 1600 : 544));
           const shouldResize =
             mode === "ambient"
               ? s > target
               : mode === "thumb"
                 ? s !== target
-                : s < target;
+                : artworkLowResCapEnabled
+                  ? s !== target
+                  : s < target;
           if (shouldResize) {
             const nextParams = params.replace(
               /(^|-)s\d+(?=-|$)/,
@@ -143,7 +164,7 @@ export function upgradeArtworkUrl(
     if (match) {
       const videoId = match[1]!;
       const variant = match[2]!.toLowerCase();
-      if (mode === "ambient" || mode === "thumb") {
+      if (mode === "ambient" || mode === "thumb" || artworkLowResCapEnabled) {
         return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
       }
       if (variant !== "maxresdefault") {
@@ -164,16 +185,22 @@ export function upgradeArtworkUrl(
       const ext = match[3]!;
       const target =
         mode === "ambient"
-          ? 250
+          ? artworkLowResCapEnabled ? 160 : 250
           : mode === "thumb"
-            ? (options?.size ?? 360)
-            : (options?.size ?? 800);
+            ? artworkLowResCapEnabled
+              ? Math.min(options?.size ?? 360, 200)
+              : (options?.size ?? 360)
+            : artworkLowResCapEnabled
+              ? Math.min(options?.size ?? 800, 360)
+              : (options?.size ?? 800);
       const shouldResize =
         mode === "ambient"
           ? w > target
           : mode === "thumb"
             ? w !== target
-            : w < target;
+            : artworkLowResCapEnabled
+              ? w !== target
+              : w < target;
       if (shouldResize) {
         parsed.pathname = parsed.pathname.replace(
           /\/\d+x\d+bb\.(jpg|jpeg|png|webp)$/i,

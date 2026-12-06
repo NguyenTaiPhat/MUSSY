@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { setArtworkLowResCap } from "@/lib/utils/artwork";
+import { useDesktopStore } from "@/stores/desktop-store";
 import { useLanguageStore } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
@@ -10,10 +12,15 @@ export function ThemeSync() {
   const hydrateTheme = useUIStore((s) => s.hydrateTheme);
   const language = useLanguageStore((s) => s.language);
   const hydrateLanguage = useLanguageStore((s) => s.hydrateLanguage);
+  const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const reduceBlur = useDesktopStore((s) => s.reduceBlur);
+  const reduceMotion = useDesktopStore((s) => s.reduceMotion);
+  const lowResArtwork = useDesktopStore((s) => s.lowResArtwork);
 
   useEffect(() => {
     hydrateLanguage();
     hydrateTheme();
+    void useDesktopStore.getState().hydrate();
     if (process.env.NODE_ENV !== "test") {
       try {
         const savedAutoplay = window.localStorage.getItem("mussy:autoplay-enabled");
@@ -33,6 +40,22 @@ export function ThemeSync() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-bg-mode", backgroundMode);
+    if (reduceBlur) {
+      root.setAttribute("data-reduce-blur", "true");
+    } else {
+      root.removeAttribute("data-reduce-blur");
+    }
+    if (reduceMotion) {
+      root.setAttribute("data-reduce-motion", "true");
+    } else {
+      root.removeAttribute("data-reduce-motion");
+    }
+    setArtworkLowResCap(lowResArtwork);
+  }, [backgroundMode, lowResArtwork, reduceBlur, reduceMotion]);
 
   useEffect(() => {
     const handleDragStart = (event: DragEvent) => {

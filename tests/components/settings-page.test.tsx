@@ -1,0 +1,221 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AmbientTrackBackdrop } from "@/components/theme/AmbientTrackBackdrop";
+import { ThemeSync } from "@/components/theme/ThemeSync";
+import { DEFAULT_HOTKEYS } from "@/lib/desktop/tauri-bridge";
+import { isArtworkLowResCapEnabled, setArtworkLowResCap } from "@/lib/utils/artwork";
+import { DesktopSettingsPage } from "@/pages/DesktopSettingsPage";
+import { useAudioDspStore } from "@/stores/audio-dsp-store";
+import { useDesktopStore } from "@/stores/desktop-store";
+import { useLanguageStore } from "@/stores/language-store";
+import { usePlayerStore } from "@/stores/player-store";
+import { useUIStore } from "@/stores/ui-store";
+import { useYtMusicStore } from "@/stores/ytmusic-store";
+
+const mockRegisterDesktopHotkeys = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("@/lib/desktop/tauri-bridge", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/desktop/tauri-bridge")>(
+    "@/lib/desktop/tauri-bridge",
+  );
+  return {
+    ...actual,
+    registerDesktopHotkeys: (...args: unknown[]) => mockRegisterDesktopHotkeys(...args),
+    setWindowAlwaysOnTop: vi.fn().mockResolvedValue(undefined),
+    safeInvoke: vi.fn().mockResolvedValue(null),
+  };
+});
+
+function renderSettingsShell(initialEntry = "/settings") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <ThemeSync />
+      <AmbientTrackBackdrop />
+      <DesktopSettingsPage />
+    </MemoryRouter>,
+  );
+}
+
+function resetStores() {
+  window.localStorage.clear();
+  setArtworkLowResCap(false);
+  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-bg-mode");
+  document.documentElement.removeAttribute("data-reduce-blur");
+  document.documentElement.removeAttribute("data-reduce-motion");
+
+  useLanguageStore.setState({ language: "en", hydrated: true });
+  useUIStore.setState({ theme: "dark" });
+  useDesktopStore.setState({
+    closeToTray: true,
+    startWithWindows: false,
+    autoUpdateEnabled: true,
+    ambientMotionEnabled: true,
+    backgroundMode: "dynamic",
+    backgroundIntensity: "balanced",
+    performanceProfile: "balanced",
+    reduceBlur: false,
+    reduceMotion: false,
+    lowResArtwork: false,
+    discordRpcEnabled: true,
+    widgetAlwaysOnTop: true,
+    miniLyricsAlwaysOnTop: true,
+    miniLyricsClickThrough: false,
+    widgetOpen: false,
+    miniLyricsOpen: false,
+    hotkeys: DEFAULT_HOTKEYS,
+    updateStatus: "idle",
+    availableVersion: null,
+    updateNotes: null,
+    updateError: null,
+    hydrated: true,
+  });
+  useAudioDspStore.setState({
+    sponsorBlockEnabled: true,
+    sponsorBlockCategories: ["sponsor", "intro", "outro", "music_offtopic"],
+  });
+  useYtMusicStore.setState({
+    status: "unauthenticated",
+    account: null,
+    syncing: false,
+    lastSyncedAt: null,
+    playlists: [],
+    likedSongs: [],
+    error: null,
+  });
+  usePlayerStore.setState({
+    status: "playing",
+    currentTrack: {
+      id: "track-1",
+      title: "Midnight Groove",
+      artistName: "Mussy Artist",
+      coverUrl: "https://lh3.googleusercontent.com/sample-cover=w544-h544-l90-rj",
+      durationSec: 185,
+      source: "ytmusic",
+    },
+  });
+}
+
+describe("DesktopSettingsPage redesigned layout & features", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetStores();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    resetStores();
+  });
+
+  it("renders 2-column categories, switches tabs, and links to /support without embedded QR bloat", () => {
+    renderSettingsShell();
+
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Appearance & Backdrop" })).toBeInTheDocument();
+
+    const performanceTabs = screen.getAllByRole("tab", { name: "Performance & Low-End" });
+    fireEvent.click(performanceTabs[0]);
+    expect(screen.getByRole("heading", { name: "Performance & Low-End" })).toBeInTheDocument();
+
+    const systemTabs = screen.getAllByRole("tab", { name: "Account & System" });
+    fireEvent.click(systemTabs[0]);
+    expect(screen.getByRole("heading", { name: "Account & System" })).toBeInTheDocument();
+
+    const supportLink = screen.getByRole("link", { name: /Support Mussy/i });
+    expect(supportLink).toHaveAttribute("href", "/support");
+    expect(screen.queryByAltText(/QR/i)).not.toBeInTheDocument();
+  });
+
+  it("controls Background Studio dynamic, static, and solid modes live on AmbientTrackBackdrop", async () => {
+    renderSettingsShell();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ambient-track-backdrop")).toHaveAttribute(
+        "data-bg-mode",
+        "dynamic",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Static cover tint/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("ambient-track-backdrop")).toHaveAttribute(
+        "data-bg-mode",
+        "static",
+      );
+      expect(document.documentElement).toHaveAttribute("data-bg-mode", "static");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Solid matte surface/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("ambient-track-backdrop")).not.toBeInTheDocument();
+      expect(document.documentElement).toHaveAttribute("data-bg-mode", "solid");
+    });
+
+    const intensityGroup = screen.getByRole("group", { name: "Backdrop intensity" });
+    expect(within(intensityGroup).getByRole("button", { name: "Vivid" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Dynamic cover motion/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("ambient-track-backdrop")).toHaveAttribute(
+        "data-bg-mode",
+        "dynamic",
+      );
+    });
+  });
+
+  it("applies Low-End PC preset to DOM optimization attributes and low-res artwork cap", async () => {
+    renderSettingsShell("/settings?tab=performance");
+
+    const lowEndButton = screen.getByRole("button", {
+      name: /Low-End PC \/ Battery Saver/i,
+    });
+    fireEvent.click(lowEndButton);
+
+    await waitFor(() => {
+      expect(document.documentElement).toHaveAttribute("data-reduce-blur", "true");
+      expect(document.documentElement).toHaveAttribute("data-reduce-motion", "true");
+      expect(document.documentElement).toHaveAttribute("data-bg-mode", "static");
+    });
+    expect(isArtworkLowResCapEnabled()).toBe(true);
+
+    const blurSwitch = screen.getByRole("switch", {
+      name: "Disable frosted glass blur",
+    });
+    expect(blurSwitch).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(blurSwitch);
+    await waitFor(() => {
+      expect(document.documentElement).not.toHaveAttribute("data-reduce-blur");
+    });
+    expect(screen.getByText("Custom")).toBeInTheDocument();
+  });
+
+  it("filters matching categories via quick search and allows editing global hotkeys", async () => {
+    renderSettingsShell();
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search settings" });
+    fireEvent.change(searchInput, { target: { value: "sponsorblock" } });
+
+    expect(screen.getByRole("heading", { name: "Audio & SponsorBlock" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Widgets & Hotkeys" })).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "nonexistent-setting-xyz" } });
+    expect(screen.getByText(/No settings categories match/i)).toBeInTheDocument();
+
+    const clearButtons = screen.getAllByRole("button", { name: "Clear search" });
+    fireEvent.click(clearButtons[clearButtons.length - 1]!);
+    const widgetTabs = screen.getAllByRole("tab", { name: "Widgets & Hotkeys" });
+    fireEvent.click(widgetTabs[0]);
+
+    const playPauseInput = screen.getByLabelText("Play / Pause") as HTMLInputElement;
+    fireEvent.change(playPauseInput, { target: { value: "Ctrl+Shift+P" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(mockRegisterDesktopHotkeys).toHaveBeenCalledWith(
+        expect.objectContaining({ playPause: "Ctrl+Shift+P" }),
+      );
+    });
+  });
+});

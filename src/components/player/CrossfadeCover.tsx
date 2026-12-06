@@ -19,7 +19,11 @@ export type AmbientDriftMode = "none" | "aurora" | "subtle";
  * obscured by ExpandedPlayer (when requested), or disabled in Settings.
  */
 export function useAmbientMotion(pauseWhenExpanded = false) {
-  const enabled = useDesktopStore((s) => s.ambientMotionEnabled);
+  const ambientMotionEnabled = useDesktopStore((s) => s.ambientMotionEnabled);
+  const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const reduceMotion = useDesktopStore((s) => s.reduceMotion);
+  const enabled =
+    backgroundMode === "dynamic" && ambientMotionEnabled && !reduceMotion;
   const expandedOpen = usePlayerStore((s) => s.expandedOpen);
   const isPlaying = usePlayerStore(
     (s) =>
@@ -101,6 +105,8 @@ export function AmbientCoverCrossfade({
   fallback?: ReactNode;
 }) {
   const motion = useAmbientMotion(pauseWhenExpanded);
+  const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const reduceBlur = useDesktopStore((s) => s.reduceBlur);
   const ambientUrl = getAmbientCoverUrl(coverUrl);
   const [pair, setPair] = useState<CoverPair>({
     current: ambientUrl,
@@ -126,11 +132,11 @@ export function AmbientCoverCrossfade({
     return () => window.clearTimeout(timer);
   }, [pair.previous, pair.seq]);
 
-  if (!pair.current && !pair.previous) {
+  if (backgroundMode === "solid" || (!pair.current && !pair.previous)) {
     return fallback ?? null;
   }
 
-  const shouldDrift = drift !== "none" && motion.enabled;
+  const shouldDrift = drift !== "none" && motion.enabled && !reduceBlur;
   const driftAClass =
     drift === "aurora" ? "ambient-aurora-a" : "ambient-subtle-a";
   const driftBClass =

@@ -24,6 +24,7 @@ import { useTrackLyrics } from "@/lib/lyrics/use-track-lyrics";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import { useTranslation } from "@/stores/language-store";
+import { useDesktopStore } from "@/stores/desktop-store";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
@@ -92,7 +93,15 @@ function getLyricsPalette(tone: LyricsPanelTone, large = false) {
   };
 }
 
-function getInactiveDistanceClass(distance: number): string {
+function getInactiveDistanceClass(
+  distance: number,
+  disableBlur = false,
+): string {
+  if (disableBlur) {
+    if (distance <= 1) return "scale-100 opacity-55 hover:opacity-90";
+    if (distance === 2) return "scale-100 opacity-38 hover:opacity-80";
+    return "scale-100 opacity-24 hover:opacity-70";
+  }
   if (distance <= 1) {
     return "scale-100 opacity-50 blur-[0.35px] hover:opacity-85 hover:blur-0";
   }
@@ -143,6 +152,9 @@ function SyncedLyricsLines({
   const progressTrackId = usePlaybackProgressStore((s) => s.trackId);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const requestSeek = usePlayerStore((s) => s.requestSeek);
+  const reduceMotion = useDesktopStore((s) => s.reduceMotion);
+  const reduceBlur = useDesktopStore((s) => s.reduceBlur);
+  const disableLyricBlur = reduceMotion || reduceBlur;
 
   const isTrackMatched = Boolean(
     currentTrack && (!progressTrackId || progressTrackId === currentTrack.id),
@@ -175,6 +187,7 @@ function SyncedLyricsLines({
 
     if (
       instant ||
+      reduceMotion ||
       (typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     ) {
@@ -291,7 +304,10 @@ function SyncedLyricsLines({
               palette.lineBase,
               active
                 ? palette.activeLine
-                : cn(palette.inactiveColor, getInactiveDistanceClass(distance)),
+                : cn(
+                    palette.inactiveColor,
+                    getInactiveDistanceClass(distance, disableLyricBlur),
+                  ),
             )}
           >
             <span className="min-w-0 flex-1">{line.text}</span>

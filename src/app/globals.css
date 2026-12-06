@@ -17,6 +17,8 @@
   --cta-primary-ink: #141415;
   --status-positive: #4cc38a;
   --status-negative: #e5484d;
+  --seg-track: rgba(12, 12, 15, 0.65);
+  --seg-active: #2c2c34;
   --ease-mussy: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring-snap: cubic-bezier(0.2, 0.9, 0.4, 1.1);
@@ -97,6 +99,8 @@
   --cta-primary-ink: #fafafa;
   --status-positive: #16a34a;
   --status-negative: #dc2626;
+  --seg-track: rgba(23, 23, 23, 0.06);
+  --seg-active: #ffffff;
   --mobile-dock-border: rgba(23, 23, 23, 0.11);
   --mobile-dock-shadow: 0 12px 30px -8px rgba(17, 17, 19, 0.15), 0 1px 0 rgba(255, 255, 255, 0.75) inset;
   --mobile-dock-glass: linear-gradient(125deg, rgba(255, 255, 255, 0.80) 0%, rgba(250, 250, 252, 0.70) 55%, rgba(255, 255, 255, 0.84) 100%);
@@ -1677,4 +1681,59 @@ textarea,
     transform: none !important;
     transition: none !important;
   }
+}
+
+/* --- Mussy Performance & Background Overrides --- */
+[data-reduce-blur="true"][data-theme="dark"] {
+  --bg-rail: #101013;
+  --bg-card: #19191d;
+  --bg-raised: #222228;
+  --dock-bg: #16161b;
+  --rp-bg: #101115;
+  --ep-bg: #0c0d11;
+}
+
+[data-reduce-blur="true"][data-theme="light"] {
+  --bg-rail: #f3f3f6;
+  --bg-card: #ffffff;
+  --bg-raised: #ececf0;
+  --dock-bg: #ffffff;
+  --rp-bg: #f5f5f7;
+  --ep-bg: #f4f4f6;
+}
+
+[data-reduce-blur="true"] .backdrop-blur-xs,
+[data-reduce-blur="true"] .backdrop-blur-sm,
+[data-reduce-blur="true"] .backdrop-blur-md,
+[data-reduce-blur="true"] .backdrop-blur-lg,
+[data-reduce-blur="true"] .backdrop-blur-xl,
+[data-reduce-blur="true"] .backdrop-blur-2xl,
+[data-reduce-blur="true"] .backdrop-blur-3xl,
+[data-reduce-blur="true"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-reduce-motion="true"] .mussy-shimmer::after,
+[data-reduce-motion="true"] .animate-page-enter,
+[data-reduce-motion="true"] .animate-content-reveal,
+[data-reduce-motion="true"] .animate-stagger-item,
+[data-reduce-motion="true"] .animate-hero-text,
+[data-reduce-motion="true"] .animate-hero-pill,
+[data-reduce-motion="true"] .animate-track-fade,
+[data-reduce-motion="true"] .animate-ambient-crossfade,
+[data-reduce-motion="true"] .animate-dock-shutter-next,
+[data-reduce-motion="true"] .animate-dock-shutter-prev,
+[data-reduce-motion="true"] .ambient-subtle-a,
+[data-reduce-motion="true"] .ambient-subtle-b,
+[data-reduce-motion="true"] .ambient-aurora-a,
+[data-reduce-motion="true"] .ambient-aurora-b {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+[data-reduce-motion="true"] .mussy-hero-photo {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
 }

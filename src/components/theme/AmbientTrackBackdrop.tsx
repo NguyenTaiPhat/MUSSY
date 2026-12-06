@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { useAmbientMotion } from "@/components/player/CrossfadeCover";
 import { getAmbientCoverUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
+import {
+  useDesktopStore,
+  type BackgroundIntensity,
+} from "@/stores/desktop-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
 
@@ -11,16 +15,30 @@ interface CoverState {
   seq: number;
 }
 
+const DARK_INTENSITY_OPACITY: Record<BackgroundIntensity, number> = {
+  subtle: 0.3,
+  balanced: 0.56,
+  vivid: 0.78,
+};
+
+const LIGHT_INTENSITY_OPACITY: Record<BackgroundIntensity, number> = {
+  subtle: 0.28,
+  balanced: 0.54,
+  vivid: 0.74,
+};
+
 /**
- * Full-app dynamic ambient background that tints the entire window
- * (TitleBar, Sidebar, TopBar, canvas & frosted cards) from the playing track's cover art.
- * Gently drifts two counter-moving GPU layers while playing, pausing automatically
- * when playback stops, the window is hidden, or ExpandedPlayer covers the canvas.
+ * Full-app ambient background that tints the window from the playing track's cover art.
+ * Honors `backgroundMode` ("dynamic" | "static" | "solid"), `backgroundIntensity`, and
+ * low-end PC toggles (`reduceBlur`, `reduceMotion`).
  */
 export function AmbientTrackBackdrop() {
   const rawCoverUrl = usePlayerStore((s) => s.currentTrack?.coverUrl ?? null);
   const coverUrl = getAmbientCoverUrl(rawCoverUrl);
   const theme = useUIStore((s) => s.theme);
+  const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const backgroundIntensity = useDesktopStore((s) => s.backgroundIntensity);
+  const reduceBlur = useDesktopStore((s) => s.reduceBlur);
   const motion = useAmbientMotion(true);
 
   const [pair, setPair] = useState<CoverState>({
@@ -47,16 +65,32 @@ export function AmbientTrackBackdrop() {
     return () => window.clearTimeout(timer);
   }, [pair.previous, pair.seq]);
 
-  if (!pair.current && !pair.previous) return null;
+  if (backgroundMode === "solid" || (!pair.current && !pair.previous)) {
+    return null;
+  }
 
   const isLight = theme === "light";
+  const blurRadiusPx = reduceBlur ? 22 : 42;
+  const saturateAmount =
+    backgroundIntensity === "subtle"
+      ? 1.45
+      : backgroundIntensity === "vivid"
+        ? isLight
+          ? 2.1
+          : 2.35
+        : isLight
+          ? 1.9
+          : 2.15;
   const filterStyle = isLight
-    ? "blur(42px) saturate(1.9) brightness(1.12)"
-    : "blur(42px) saturate(2.15) brightness(1.06)";
+    ? `blur(${blurRadiusPx}px) saturate(${saturateAmount}) brightness(1.12)`
+    : `blur(${blurRadiusPx}px) saturate(${saturateAmount}) brightness(1.06)`;
   const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
+  const layerOpacity = isLight
+    ? LIGHT_INTENSITY_OPACITY[backgroundIntensity]
+    : DARK_INTENSITY_OPACITY[backgroundIntensity];
 
   const renderDriftImages = (src: string) => {
-    if (!motion.enabled) {
+    if (!motion.enabled || backgroundMode === "static" || reduceBlur) {
       return (
         <img
           src={src}
@@ -97,11 +131,13 @@ export function AmbientTrackBackdrop() {
   return (
     <div
       aria-hidden="true"
+      data-testid="ambient-track-backdrop"
+      data-bg-mode={backgroundMode}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[var(--bg-canvas)]"
     >
       <div
         className="absolute inset-0 transition-opacity duration-500"
-        style={{ opacity: isLight ? 0.54 : 0.56 }}
+        style={{ opacity: layerOpacity }}
       >
         {/* Outgoing cover for smooth crossfade */}
         {pair.previous ? (
@@ -119,7 +155,7 @@ export function AmbientTrackBackdrop() {
             key={`active-${pair.seq}-${pair.current}`}
             className={cn(
               "absolute inset-0",
-              pair.seq > 0 && "animate-ambient-crossfade",
+              pair.seq > 0 && !reduceBlur && "animate-ambient-crossfade",
             )}
           >
             {renderDriftImages(pair.current)}

@@ -8,14 +8,25 @@ import {
   toggleWidgetWindow,
   type HotkeyBindings,
 } from "@/lib/desktop/tauri-bridge";
+import { setArtworkLowResCap } from "@/lib/utils/artwork";
 
 const STORAGE_KEY = "mussy:desktop-settings:v1";
+
+export type BackgroundMode = "dynamic" | "static" | "solid";
+export type BackgroundIntensity = "subtle" | "balanced" | "vivid";
+export type PerformanceProfile = "balanced" | "low_end" | "custom";
 
 export interface DesktopSettingsState {
   closeToTray: boolean;
   startWithWindows: boolean;
   autoUpdateEnabled: boolean;
   ambientMotionEnabled: boolean;
+  backgroundMode: BackgroundMode;
+  backgroundIntensity: BackgroundIntensity;
+  performanceProfile: PerformanceProfile;
+  reduceBlur: boolean;
+  reduceMotion: boolean;
+  lowResArtwork: boolean;
   discordRpcEnabled: boolean;
   widgetAlwaysOnTop: boolean;
   miniLyricsAlwaysOnTop: boolean;
@@ -35,6 +46,12 @@ export interface DesktopSettingsState {
   setStartWithWindows: (value: boolean) => Promise<void>;
   setAutoUpdateEnabled: (value: boolean) => void;
   setAmbientMotionEnabled: (value: boolean) => void;
+  setBackgroundMode: (mode: BackgroundMode) => void;
+  setBackgroundIntensity: (intensity: BackgroundIntensity) => void;
+  setPerformanceProfile: (profile: Exclude<PerformanceProfile, "custom">) => void;
+  setReduceBlur: (value: boolean) => void;
+  setReduceMotion: (value: boolean) => void;
+  setLowResArtwork: (value: boolean) => void;
   setDiscordRpcEnabled: (value: boolean) => void;
   setWidgetAlwaysOnTop: (value: boolean) => void;
   setMiniLyricsSettings: (
@@ -55,6 +72,31 @@ export interface DesktopSettingsState {
   installAvailableUpdate: () => Promise<void>;
 }
 
+function inferPerformanceProfile(cfg: {
+  backgroundMode: BackgroundMode;
+  reduceBlur: boolean;
+  reduceMotion: boolean;
+  lowResArtwork: boolean;
+}): PerformanceProfile {
+  if (
+    !cfg.reduceBlur &&
+    !cfg.reduceMotion &&
+    !cfg.lowResArtwork &&
+    cfg.backgroundMode === "dynamic"
+  ) {
+    return "balanced";
+  }
+  if (
+    cfg.reduceBlur &&
+    cfg.reduceMotion &&
+    cfg.lowResArtwork &&
+    cfg.backgroundMode !== "dynamic"
+  ) {
+    return "low_end";
+  }
+  return "custom";
+}
+
 function saveLocalSettings(state: Partial<DesktopSettingsState>) {
   try {
     localStorage.setItem(
@@ -64,6 +106,12 @@ function saveLocalSettings(state: Partial<DesktopSettingsState>) {
         startWithWindows: state.startWithWindows,
         autoUpdateEnabled: state.autoUpdateEnabled,
         ambientMotionEnabled: state.ambientMotionEnabled,
+        backgroundMode: state.backgroundMode,
+        backgroundIntensity: state.backgroundIntensity,
+        performanceProfile: state.performanceProfile,
+        reduceBlur: state.reduceBlur,
+        reduceMotion: state.reduceMotion,
+        lowResArtwork: state.lowResArtwork,
         discordRpcEnabled: state.discordRpcEnabled,
         widgetAlwaysOnTop: state.widgetAlwaysOnTop,
         miniLyricsAlwaysOnTop: state.miniLyricsAlwaysOnTop,
@@ -83,6 +131,12 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   startWithWindows: false,
   autoUpdateEnabled: true,
   ambientMotionEnabled: true,
+  backgroundMode: "dynamic",
+  backgroundIntensity: "balanced",
+  performanceProfile: "balanced",
+  reduceBlur: false,
+  reduceMotion: false,
+  lowResArtwork: false,
   discordRpcEnabled: true,
   widgetAlwaysOnTop: true,
   miniLyricsAlwaysOnTop: true,
@@ -104,11 +158,44 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<DesktopSettingsState>;
+        const legacyAmbient = parsed.ambientMotionEnabled ?? true;
+        const backgroundMode: BackgroundMode =
+          parsed.backgroundMode === "dynamic" ||
+          parsed.backgroundMode === "static" ||
+          parsed.backgroundMode === "solid"
+            ? parsed.backgroundMode
+            : legacyAmbient
+              ? "dynamic"
+              : "static";
+        const backgroundIntensity: BackgroundIntensity =
+          parsed.backgroundIntensity === "subtle" ||
+          parsed.backgroundIntensity === "balanced" ||
+          parsed.backgroundIntensity === "vivid"
+            ? parsed.backgroundIntensity
+            : "balanced";
+        const reduceBlur = Boolean(parsed.reduceBlur ?? false);
+        const reduceMotion = Boolean(parsed.reduceMotion ?? false);
+        const lowResArtwork = Boolean(parsed.lowResArtwork ?? false);
+        const performanceProfile = inferPerformanceProfile({
+          backgroundMode,
+          reduceBlur,
+          reduceMotion,
+          lowResArtwork,
+        });
+
+        setArtworkLowResCap(lowResArtwork);
+
         set({
           closeToTray: parsed.closeToTray ?? true,
           startWithWindows: parsed.startWithWindows ?? false,
           autoUpdateEnabled: parsed.autoUpdateEnabled ?? true,
-          ambientMotionEnabled: parsed.ambientMotionEnabled ?? true,
+          ambientMotionEnabled: backgroundMode === "dynamic",
+          backgroundMode,
+          backgroundIntensity,
+          performanceProfile,
+          reduceBlur,
+          reduceMotion,
+          lowResArtwork,
           discordRpcEnabled: parsed.discordRpcEnabled ?? true,
           widgetAlwaysOnTop: parsed.widgetAlwaysOnTop ?? true,
           miniLyricsAlwaysOnTop: parsed.miniLyricsAlwaysOnTop ?? true,
@@ -157,7 +244,106 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   },
 
   setAmbientMotionEnabled: (value) => {
-    set({ ambientMotionEnabled: value });
+    const cur = get();
+    const backgroundMode: BackgroundMode = value
+      ? "dynamic"
+      : cur.backgroundMode === "solid"
+        ? "solid"
+        : "static";
+    const performanceProfile = inferPerformanceProfile({
+      backgroundMode,
+      reduceBlur: cur.reduceBlur,
+      reduceMotion: cur.reduceMotion,
+      lowResArtwork: cur.lowResArtwork,
+    });
+    set({
+      ambientMotionEnabled: value,
+      backgroundMode,
+      performanceProfile,
+    });
+    saveLocalSettings(get());
+  },
+
+  setBackgroundMode: (backgroundMode) => {
+    const cur = get();
+    const ambientMotionEnabled = backgroundMode === "dynamic";
+    const performanceProfile = inferPerformanceProfile({
+      backgroundMode,
+      reduceBlur: cur.reduceBlur,
+      reduceMotion: cur.reduceMotion,
+      lowResArtwork: cur.lowResArtwork,
+    });
+    set({ backgroundMode, ambientMotionEnabled, performanceProfile });
+    saveLocalSettings(get());
+  },
+
+  setBackgroundIntensity: (backgroundIntensity) => {
+    set({ backgroundIntensity });
+    saveLocalSettings(get());
+  },
+
+  setPerformanceProfile: (profile) => {
+    const cur = get();
+    if (profile === "low_end") {
+      const backgroundMode: BackgroundMode =
+        cur.backgroundMode === "solid" ? "solid" : "static";
+      setArtworkLowResCap(true);
+      set({
+        performanceProfile: "low_end",
+        backgroundMode,
+        ambientMotionEnabled: false,
+        reduceBlur: true,
+        reduceMotion: true,
+        lowResArtwork: true,
+      });
+    } else {
+      setArtworkLowResCap(false);
+      set({
+        performanceProfile: "balanced",
+        backgroundMode: "dynamic",
+        ambientMotionEnabled: true,
+        reduceBlur: false,
+        reduceMotion: false,
+        lowResArtwork: false,
+      });
+    }
+    saveLocalSettings(get());
+  },
+
+  setReduceBlur: (reduceBlur) => {
+    const cur = get();
+    const performanceProfile = inferPerformanceProfile({
+      backgroundMode: cur.backgroundMode,
+      reduceBlur,
+      reduceMotion: cur.reduceMotion,
+      lowResArtwork: cur.lowResArtwork,
+    });
+    set({ reduceBlur, performanceProfile });
+    saveLocalSettings(get());
+  },
+
+  setReduceMotion: (reduceMotion) => {
+    const cur = get();
+    const performanceProfile = inferPerformanceProfile({
+      backgroundMode: cur.backgroundMode,
+      reduceBlur: cur.reduceBlur,
+      reduceMotion,
+      lowResArtwork: cur.lowResArtwork,
+    });
+    set({ reduceMotion, performanceProfile });
+    saveLocalSettings(get());
+  },
+
+  setLowResArtwork: (lowResArtwork) => {
+    const cur = get();
+    setArtworkLowResCap(lowResArtwork);
+    const performanceProfile = inferPerformanceProfile({
+      backgroundMode: cur.backgroundMode,
+      reduceBlur: cur.reduceBlur,
+      reduceMotion: cur.reduceMotion,
+      lowResArtwork,
+    });
+    set({ lowResArtwork, performanceProfile });
     saveLocalSettings(get());
   },
 
