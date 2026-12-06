@@ -423,7 +423,7 @@ export function DesktopSettingsPage() {
       <div className="mt-6 grid gap-7 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[236px_minmax(0,1fr)]">
         {/* Desktop left rail */}
         <aside className="hidden md:block">
-          <div className="sticky top-5 space-y-4">
+          <div className="space-y-4">
             <nav
               aria-label={isVi ? "Danh mục cài đặt" : "Settings categories"}
               role="tablist"

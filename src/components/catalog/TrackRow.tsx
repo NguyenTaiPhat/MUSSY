@@ -177,12 +177,23 @@ export function TrackRow({
                     artistName: track.artistName,
                     artistId: track.artistId,
                     coverUrl: track.coverUrl,
+                    year: track.releaseYear,
                   })}
                   onClick={(e) => e.stopPropagation()}
                   className="mussy-focus-ring hidden truncate rounded-[4px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] hover:underline sm:inline"
                 >
                   {track.albumTitle}
                 </Link>
+              </>
+            ) : null}
+            {track.releaseYear ? (
+              <>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">
+                  ·
+                </span>
+                <span className="font-mono-time shrink-0 text-[11.5px] text-[var(--text-muted)]">
+                  {track.releaseYear}
+                </span>
               </>
             ) : null}
           </div>

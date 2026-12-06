@@ -135,6 +135,7 @@ export function TrackCard({
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="font-mono-time text-[11px] text-[var(--text-muted)]">
           {track.durationSec > 0 ? formatDuration(track.durationSec) : "--:--"}
+          {track.releaseYear ? ` · ${track.releaseYear}` : ""}
         </span>
         <button
           type="button"

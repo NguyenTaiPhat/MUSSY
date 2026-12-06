@@ -11,10 +11,12 @@ import {
 } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   Clock,
   Disc3,
   Heart,
   Link2,
+  Loader2,
   Pause,
   Play,
   Search,
@@ -68,7 +70,8 @@ export interface SearchExperienceProps {
 }
 
 export function SearchExperience({ localTracks }: SearchExperienceProps) {
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
+  const isVi = language !== "en";
   const searchParams = useSearchParams();
   const urlQuery = searchParams?.get("q") ?? "";
 
@@ -111,9 +114,13 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
   const [hasSearched, setHasSearched] = useState(false);
   const [externalResults, setExternalResults] = useState<PlayerTrack[]>([]);
   const [foundArtist, setFoundArtist] = useState<ArtistSummary | null>(null);
+  const [nextContinuation, setNextContinuation] = useState<string | null>(null);
+  const [hasMoreResults, setHasMoreResults] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeSearchRef = useRef<{ query: string; source: string } | null>(null);
 
   useEffect(() => {
     hydrate();
@@ -133,6 +140,10 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
         setHasSearched(false);
         setErrorMsg(null);
         setLoading(false);
+        setNextContinuation(null);
+        setHasMoreResults(false);
+        setLoadingMore(false);
+        activeSearchRef.current = null;
         return;
       }
 
@@ -143,6 +154,13 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
       setLoading(true);
       setErrorMsg(null);
       setHasSearched(true);
+      setNextContinuation(null);
+      setHasMoreResults(false);
+      setLoadingMore(false);
+      activeSearchRef.current = {
+        query: trimmed,
+        source: selectedSource || "youtube_embed",
+      };
 
       if (recordHistory) {
         addSearchHistory(trimmed);
@@ -152,7 +170,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
         const params = new URLSearchParams({
           q: trimmed,
           source: selectedSource || "youtube_embed",
-          limit: "20",
+          limit: "30",
         });
 
         const [searchResOutcome, artistResOutcome] = await Promise.allSettled([
@@ -180,6 +198,8 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
           const json = (await res.json().catch(() => null)) as {
             data?: {
               tracks?: PlayerTrack[];
+              continuation?: string | null;
+              hasMore?: boolean;
             } | null;
             error?: { message?: string } | null;
           } | null;
@@ -187,13 +207,24 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
           if (!res.ok || !json?.data) {
             setErrorMsg(json?.error?.message || "Search request failed.");
             setExternalResults([]);
+            setNextContinuation(null);
+            setHasMoreResults(false);
             return;
           }
 
+          const cont = json.data.continuation ?? null;
+          const more =
+            typeof json.data.hasMore === "boolean"
+              ? json.data.hasMore
+              : Boolean(cont);
           setExternalResults(json.data.tracks ?? []);
+          setNextContinuation(cont);
+          setHasMoreResults(more);
         } else {
           setErrorMsg("Network error searching music catalogs.");
           setExternalResults([]);
+          setNextContinuation(null);
+          setHasMoreResults(false);
         }
       } catch (err) {
         if (
@@ -213,6 +244,73 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
     },
     [addSearchHistory, source],
   );
+
+  const loadMoreSearchResults = useCallback(async () => {
+    const active = activeSearchRef.current;
+    if (!active || !hasMoreResults || loadingMore || loading) return;
+
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams({
+        q: active.query,
+        source: active.source,
+        limit: "30",
+        offset: String(externalResults.length),
+      });
+      if (nextContinuation) {
+        params.set("continuation", nextContinuation);
+      }
+
+      const res = await fetch(`/api/external/search?${params.toString()}`);
+      if (
+        !activeSearchRef.current ||
+        activeSearchRef.current.query !== active.query ||
+        activeSearchRef.current.source !== active.source
+      ) {
+        return;
+      }
+
+      const json = (await res.json().catch(() => null)) as {
+        data?: {
+          tracks?: PlayerTrack[];
+          continuation?: string | null;
+          hasMore?: boolean;
+        } | null;
+      } | null;
+
+      if (!res.ok || !json?.data) {
+        setHasMoreResults(false);
+        return;
+      }
+
+      const incoming = json.data.tracks ?? [];
+      const existingIds = new Set(externalResults.map((tr) => tr.id));
+      const newTracks = incoming.filter((tr) => !existingIds.has(tr.id));
+      if (newTracks.length > 0) {
+        setExternalResults((prev) => {
+          const seen = new Set(prev.map((tr) => tr.id));
+          const unique = incoming.filter((tr) => !seen.has(tr.id));
+          return unique.length > 0 ? [...prev, ...unique] : prev;
+        });
+      }
+
+      const nextCont = json.data.continuation ?? null;
+      const moreFlag =
+        typeof json.data.hasMore === "boolean"
+          ? json.data.hasMore
+          : Boolean(nextCont);
+      setNextContinuation(nextCont);
+      setHasMoreResults(
+        moreFlag &&
+          (newTracks.length > 0 ||
+            Boolean(nextCont && nextCont !== nextContinuation)),
+      );
+    } catch {
+      // Keep current results if pagination fails
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [externalResults, hasMoreResults, loading, loadingMore, nextContinuation]);
 
   // Trigger search automatically when URL ?q=... param is provided
   useEffect(() => {
@@ -277,7 +375,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
   }
 
   const topResult = combinedResults[0] ?? null;
-  const songRows = combinedResults.slice(0, 12);
+  const songRows = combinedResults;
   const topCover = upgradeArtworkUrl(topResult?.coverUrl);
   const isTopActive = Boolean(topResult && currentTrackId === topResult.id);
   const isTopPlaying =
@@ -314,6 +412,9 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
       const existing = acc.get(key);
       if (existing) {
         existing.tracks.push(item);
+        if (!existing.year && item.releaseYear) {
+          existing.year = item.releaseYear;
+        }
       } else {
         acc.set(key, {
           title: albumTitle,
@@ -321,6 +422,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
           artistId: item.artistId,
           albumId: item.albumId,
           coverUrl: item.coverUrl,
+          year: item.releaseYear ?? null,
           sourceProvider: item.sourceProvider,
           track: item,
           tracks: [item],
@@ -334,12 +436,43 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
       artistId: string | null;
       albumId: string | null;
       coverUrl: string | null;
+      year: string | null;
       sourceProvider: string | undefined;
       track: PlayerTrack;
       tracks: PlayerTrack[];
       isSingle: boolean;
     }>()).values(),
   );
+
+  const loadMoreControl = hasMoreResults ? (
+    <div className="flex justify-center pt-2">
+      <Button
+        type="button"
+        variant="secondary"
+        size="md"
+        disabled={loadingMore}
+        onClick={() => {
+          void loadMoreSearchResults();
+        }}
+        className="gap-2 rounded-full px-6"
+      >
+        {loadingMore ? (
+          <Loader2 size={15} className="animate-spin" />
+        ) : (
+          <ChevronDown size={15} strokeWidth={1.75} />
+        )}
+        <span>
+          {loadingMore
+            ? isVi
+              ? "Đang tìm thêm..."
+              : "Loading more..."
+            : isVi
+              ? "Tìm thêm"
+              : "Load more"}
+        </span>
+      </Button>
+    </div>
+  ) : null;
 
   // Matching playlists from library
   const matchingPlaylists = playlists.filter(
@@ -545,7 +678,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                 </span>
               </div>
               <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
-                {combinedResults.map((track, idx) => (
+                {songRows.map((track, idx) => (
                   <TrackRow
                     key={track.id}
                     track={track}
@@ -554,6 +687,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                   />
                 ))}
               </div>
+              {loadMoreControl}
             </section>
           ) : category === "artists" ? (
             /* Dedicated Artists View */
@@ -648,6 +782,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                     artistName: album.artistName,
                     artistId: album.artistId,
                     coverUrl: album.coverUrl,
+                    year: album.year,
                     type: album.isSingle ? "single" : "album",
                     tracks: album.tracks,
                   });
@@ -694,11 +829,13 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                       </Link>
                       <p className="truncate text-[12px] text-[var(--text-secondary)]">
                         {album.artistName} · {album.isSingle ? t.singleLabel : t.albumLabel}
+                        {album.year ? ` · ${album.year}` : ""}
                       </p>
                     </div>
                   );
                 })}
               </div>
+              {loadMoreControl}
             </section>
           ) : category === "playlists" ? (
             /* Dedicated Playlists View */
@@ -828,7 +965,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                         <h3 className="line-clamp-2 text-[22px] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
                           {topResult.title}
                         </h3>
-                        <div className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
                           <Link
                             href={`/artist/${encodeURIComponent(topResult.artistName)}`}
                             onClick={(e) => e.stopPropagation()}
@@ -836,6 +973,11 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                           >
                             {topResult.artistName}
                           </Link>
+                          {topResult.releaseYear ? (
+                            <span className="font-mono-time text-[12px] text-[var(--text-muted)]">
+                              · {topResult.releaseYear}
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -891,7 +1033,7 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                     {t.songs}
                   </h2>
                   <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
-                    {songRows.slice(0, 6).map((track, idx) => (
+                    {songRows.slice(0, 8).map((track, idx) => (
                       <TrackRow
                         key={track.id}
                         track={track}
@@ -903,23 +1045,34 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                 </section>
               </div>
 
-              {combinedResults.length > 6 ? (
+              {combinedResults.length > 8 ? (
                 <section aria-label="More results" className="min-w-0 space-y-3">
-                  <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
-                    {t.allMatchingReleases}
-                  </h2>
-                  <div className="flex gap-3 overflow-x-auto pb-2">
-                    {combinedResults.slice(6).map((track, idx) => (
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
+                      {t.allMatchingReleases} ({combinedResults.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setCategory("tracks")}
+                      className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
+                    >
+                      {t.songs}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                    {combinedResults.slice(8).map((track, idx) => (
                       <TrackCard
                         key={track.id}
                         track={track}
                         queue={combinedResults}
-                        index={idx + 6}
+                        index={idx + 8}
                       />
                     ))}
                   </div>
                 </section>
               ) : null}
+
+              {loadMoreControl}
             </>
           )}
         </div>

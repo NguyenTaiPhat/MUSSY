@@ -49,6 +49,15 @@ pub struct YtmTrackItem {
     pub album_title: Option<String>,
     pub duration_sec: u32,
     pub cover_url: Option<String>,
+    #[serde(default)]
+    pub release_year: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmSearchPage {
+    pub tracks: Vec<YtmTrackItem>,
+    pub continuation: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -255,6 +264,34 @@ fn parse_duration_text(text: &str) -> u32 {
     }
 }
 
+fn extract_year_token(text: &str) -> Option<String> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .find(|tok| {
+            tok.len() == 4
+                && (tok.starts_with("19") || tok.starts_with("20"))
+                && tok.chars().all(|c| c.is_ascii_digit())
+        })
+        .map(|s| s.to_string())
+}
+
+fn is_standalone_year(text: &str) -> bool {
+    let t = text.trim();
+    t.len() == 4 && (t.starts_with("19") || t.starts_with("20")) && t.chars().all(|c| c.is_ascii_digit())
+}
+
+fn fold_vietnamese_char(c: char) -> char {
+    match c {
+        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' => 'a',
+        'đ' => 'd',
+        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' => 'i',
+        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
+        _ => c,
+    }
+}
+
 fn runs_text(val: &Value) -> String {
     if let Some(s) = val.get("simpleText").and_then(|v| v.as_str()) {
         return s.to_string();
@@ -388,6 +425,7 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
     let mut artist_name = String::from("YouTube Music");
     let mut album_title: Option<String> = None;
     let mut duration_sec: u32 = 0;
+    let mut release_year: Option<String> = None;
 
     fn is_meta_noise(s: &str) -> bool {
         let lower = s.trim().to_lowercase();
@@ -444,7 +482,16 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
             for seg in segments {
                 if seg.contains(':') && parse_duration_text(&seg) > 0 {
                     duration_sec = parse_duration_text(&seg);
+                } else if is_standalone_year(&seg) {
+                    if release_year.is_none() {
+                        release_year = Some(seg.trim().to_string());
+                    }
                 } else if !is_meta_noise(&seg) {
+                    if release_year.is_none() {
+                        if let Some(y) = extract_year_token(&seg) {
+                            release_year = Some(y);
+                        }
+                    }
                     filtered.push(seg);
                 }
             }
@@ -457,27 +504,33 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
         }
     }
 
-    // Artist pages often place album link in flexColumns[2] or flexColumns[3]
-    if album_title.is_none() {
-        for col in flex_cols.iter().skip(2) {
-            if let Some(runs) = col
-                .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
-                .and_then(|v| v.as_array())
-            {
+    // Artist pages often place album link or release year in flexColumns[2] or flexColumns[3]
+    for col in flex_cols.iter().skip(2) {
+        if let Some(runs) = col
+            .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
+            .and_then(|v| v.as_array())
+        {
+            let full_text = col
+                .pointer("/musicResponsiveListItemFlexColumnRenderer/text")
+                .map(runs_text)
+                .unwrap_or_default();
+            let trimmed = full_text.trim();
+            if release_year.is_none() {
+                if is_standalone_year(trimmed) {
+                    release_year = Some(trimmed.to_string());
+                } else if let Some(y) = extract_year_token(trimmed) {
+                    release_year = Some(y);
+                }
+            }
+            if album_title.is_none() && !is_standalone_year(trimmed) {
                 let has_album_link = runs.iter().any(|r| {
                     r.pointer("/navigationEndpoint/browseEndpoint/browseId")
                         .and_then(|v| v.as_str())
                         .map(|bid| bid.starts_with("MPREb_"))
                         .unwrap_or(false)
                 });
-                let full_text = col
-                    .pointer("/musicResponsiveListItemFlexColumnRenderer/text")
-                    .map(runs_text)
-                    .unwrap_or_default();
-                let trimmed = full_text.trim();
                 if has_album_link && !trimmed.is_empty() && !is_meta_noise(trimmed) {
                     album_title = Some(trimmed.to_string());
-                    break;
                 }
             }
         }
@@ -506,6 +559,7 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
         album_title,
         duration_sec,
         cover_url,
+        release_year,
     })
 }
 
@@ -526,11 +580,12 @@ fn parse_two_row_item(item: &Value) -> Option<YtmTrackItem> {
     }
 
     let subtitle = item.get("subtitle").map(runs_text).unwrap_or_default();
+    let release_year = extract_year_token(&subtitle);
     let artist_name = subtitle
         .split('•')
         .next()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && !is_standalone_year(s))
         .unwrap_or_else(|| "YouTube Music".to_string());
 
     let cover_url = item
@@ -551,6 +606,7 @@ fn parse_two_row_item(item: &Value) -> Option<YtmTrackItem> {
         album_title: None,
         duration_sec: 0,
         cover_url,
+        release_year,
     })
 }
 
@@ -807,13 +863,55 @@ pub async fn ytm_logout(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn extract_continuation_token_recursive(val: &Value) -> Option<String> {
+    match val {
+        Value::Object(map) => {
+            if let Some(conts) = map.get("continuations").and_then(|v| v.as_array()) {
+                for c in conts {
+                    if let Some(tok) = c
+                        .pointer("/nextContinuationData/continuation")
+                        .and_then(|v| v.as_str())
+                    {
+                        if !tok.is_empty() {
+                            return Some(tok.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(tok) = val
+                .pointer("/continuationItemRenderer/continuationEndpoint/continuationCommand/token")
+                .and_then(|v| v.as_str())
+            {
+                if !tok.is_empty() {
+                    return Some(tok.to_string());
+                }
+            }
+            for v in map.values() {
+                if let Some(found) = extract_continuation_token_recursive(v) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                if let Some(found) = extract_continuation_token_recursive(item) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn ytm_search(
     app: AppHandle,
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<YtmTrackItem>, String> {
-    let max_items = limit.unwrap_or(20).clamp(1, 50);
+    let max_items = limit.unwrap_or(30).clamp(1, 80);
     let data = innertube_post(
         &app,
         "search",
@@ -827,7 +925,90 @@ pub async fn ytm_search(
 
     let mut tracks = Vec::new();
     collect_tracks_recursive(&data, &mut tracks, max_items);
+    let mut token = extract_continuation_token_recursive(&data);
+    let mut pages = 0;
+    while tracks.len() < max_items && pages < 2 {
+        let Some(tok) = token else {
+            break;
+        };
+        pages += 1;
+        let Ok(next_data) =
+            innertube_post(&app, "search", json!({ "continuation": tok }), true).await
+        else {
+            break;
+        };
+        let prev_len = tracks.len();
+        collect_tracks_recursive(&next_data, &mut tracks, max_items);
+        if tracks.len() == prev_len {
+            break;
+        }
+        token = extract_continuation_token_recursive(&next_data);
+    }
     Ok(tracks)
+}
+
+const SEARCH_CONT_GENERAL_MARKER: &str = "__GENERAL__";
+const SEARCH_CONT_GENERAL_PREFIX: &str = "__GEN__:";
+
+#[tauri::command]
+pub async fn ytm_search_paged(
+    app: AppHandle,
+    query: String,
+    continuation: Option<String>,
+    limit: Option<usize>,
+) -> Result<YtmSearchPage, String> {
+    let max_items = limit.unwrap_or(30).clamp(1, 60);
+    let trimmed_cont = continuation
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let (data, is_general_mode) = match trimmed_cont {
+        Some(SEARCH_CONT_GENERAL_MARKER) => {
+            let d = innertube_post(&app, "search", json!({ "query": query }), true).await?;
+            (d, true)
+        }
+        Some(raw_tok) => {
+            if let Some(tok) = raw_tok.strip_prefix(SEARCH_CONT_GENERAL_PREFIX) {
+                let d = innertube_post(&app, "search", json!({ "continuation": tok }), true).await?;
+                (d, true)
+            } else {
+                let d = innertube_post(&app, "search", json!({ "continuation": raw_tok }), true).await?;
+                (d, false)
+            }
+        }
+        None => {
+            let d = innertube_post(
+                &app,
+                "search",
+                json!({
+                    "query": query,
+                    "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAT"
+                }),
+                true,
+            )
+            .await?;
+            (d, false)
+        }
+    };
+
+    let mut tracks = Vec::new();
+    collect_tracks_recursive(&data, &mut tracks, max_items);
+    let next_raw = extract_continuation_token_recursive(&data);
+
+    let next_cont = if is_general_mode {
+        next_raw.map(|t| format!("{SEARCH_CONT_GENERAL_PREFIX}{t}"))
+    } else if let Some(tok) = next_raw {
+        Some(tok)
+    } else {
+        // Songs filter exhausted: allow one more "Tìm thêm" hop into unfiltered YTM search (covers, live, OSTs)
+        Some(SEARCH_CONT_GENERAL_MARKER.to_string())
+    };
+
+    Ok(YtmSearchPage {
+        tracks,
+        continuation: next_cont,
+    })
 }
 
 #[tauri::command]
@@ -922,8 +1103,9 @@ pub async fn ytm_get_album_tracks(
 
     if let Some(bid) = target_browse {
         if let Ok(data) = innertube_post(&app, "browse", json!({ "browseId": bid }), true).await {
-            let header_cover = find_key_recursive(&data, "musicResponsiveHeaderRenderer")
-                .or_else(|| find_key_recursive(&data, "musicDetailHeaderRenderer"))
+            let header = find_key_recursive(&data, "musicResponsiveHeaderRenderer")
+                .or_else(|| find_key_recursive(&data, "musicDetailHeaderRenderer"));
+            let header_cover = header
                 .and_then(|h| {
                     h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
                         .and_then(|a| a.as_array())
@@ -933,12 +1115,25 @@ pub async fn ytm_get_album_tracks(
                         .map(|s| upscale_thumbnail_url(s, false))
                 })
                 .or_else(|| cover_url.clone());
+            let header_year = header.and_then(|h| {
+                h.get("subtitle")
+                    .map(runs_text)
+                    .and_then(|s| extract_year_token(&s))
+                    .or_else(|| {
+                        h.get("secondSubtitle")
+                            .map(runs_text)
+                            .and_then(|s| extract_year_token(&s))
+                    })
+            });
 
             collect_tracks_recursive(&data, &mut tracks, 60);
 
             for t in &mut tracks {
                 if t.cover_url.is_none() {
                     t.cover_url = header_cover.clone();
+                }
+                if t.release_year.is_none() {
+                    t.release_year = header_year.clone();
                 }
                 if (t.artist_name.is_empty() || t.artist_name == "YouTube Music")
                     && artist_name.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
@@ -1055,8 +1250,34 @@ pub async fn ytm_set_like(
 fn normalize_match_key(s: &str) -> String {
     s.to_lowercase()
         .chars()
+        .map(fold_vietnamese_char)
         .filter(|c| c.is_alphanumeric())
         .collect()
+}
+
+fn track_matches_artist(track: &YtmTrackItem, artist_name: &str) -> bool {
+    let target = normalize_match_key(artist_name);
+    if target.len() < 2 {
+        return false;
+    }
+    let normalized_credits = track
+        .artist_name
+        .to_lowercase()
+        .replace("featuring", ",")
+        .replace("feat.", ",")
+        .replace("ft.", ",")
+        .replace(" và ", ",")
+        .replace(" x ", ",");
+    for part in normalized_credits.split(&[',', '&', '/', '•', '·', '+', ';'][..]) {
+        let part_norm = normalize_match_key(part);
+        if part_norm.is_empty() {
+            continue;
+        }
+        if part_norm == target || (target.len() >= 6 && part_norm.contains(&target)) {
+            return true;
+        }
+    }
+    false
 }
 
 fn find_best_artist_in_search(val: &Value, query: &str) -> Option<YtmRelatedArtist> {
@@ -1215,6 +1436,7 @@ fn value_contains_browse_id(val: &Value, target_browse_id: &str) -> bool {
 fn collect_tracks_for_exact_artist(
     val: &Value,
     target_browse_id: &str,
+    artist_name: Option<&str>,
     out: &mut Vec<YtmTrackItem>,
     limit: usize,
 ) {
@@ -1224,8 +1446,17 @@ fn collect_tracks_for_exact_artist(
     match val {
         Value::Object(map) => {
             if let Some(renderer) = map.get("musicResponsiveListItemRenderer") {
-                if value_contains_browse_id(renderer, target_browse_id) {
-                    if let Some(track) = parse_responsive_item(renderer) {
+                if let Some(mut track) = parse_responsive_item(renderer) {
+                    let matched = value_contains_browse_id(renderer, target_browse_id)
+                        || artist_name
+                            .map(|name| track_matches_artist(&track, name))
+                            .unwrap_or(false);
+                    if matched {
+                        if track.artist_name == "YouTube Music" {
+                            if let Some(name) = artist_name.filter(|n| !n.trim().is_empty()) {
+                                track.artist_name = name.to_string();
+                            }
+                        }
                         if !out.iter().any(|t| t.video_id == track.video_id) {
                             out.push(track);
                         }
@@ -1233,8 +1464,33 @@ fn collect_tracks_for_exact_artist(
                 }
                 return;
             }
+            if let Some(renderer) = map.get("musicTwoRowItemRenderer") {
+                let nav_bid = renderer
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !nav_bid.starts_with("MPREb_") && !nav_bid.starts_with("UC") {
+                    if let Some(mut track) = parse_two_row_item(renderer) {
+                        let matched = value_contains_browse_id(renderer, target_browse_id)
+                            || artist_name
+                                .map(|name| track_matches_artist(&track, name))
+                                .unwrap_or(false);
+                        if matched {
+                            if track.artist_name == "YouTube Music" {
+                                if let Some(name) = artist_name.filter(|n| !n.trim().is_empty()) {
+                                    track.artist_name = name.to_string();
+                                }
+                            }
+                            if !out.iter().any(|t| t.video_id == track.video_id) {
+                                out.push(track);
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             for v in map.values() {
-                collect_tracks_for_exact_artist(v, target_browse_id, out, limit);
+                collect_tracks_for_exact_artist(v, target_browse_id, artist_name, out, limit);
                 if out.len() >= limit {
                     break;
                 }
@@ -1242,7 +1498,7 @@ fn collect_tracks_for_exact_artist(
         }
         Value::Array(arr) => {
             for item in arr {
-                collect_tracks_for_exact_artist(item, target_browse_id, out, limit);
+                collect_tracks_for_exact_artist(item, target_browse_id, artist_name, out, limit);
                 if out.len() >= limit {
                     break;
                 }
@@ -1280,19 +1536,42 @@ pub async fn ytm_search_artists(
     Ok(artists)
 }
 
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum ReleaseShelfKind {
+    Auto,
+    Albums,
+    Singles,
+}
+
 fn collect_artist_releases(
     val: &Value,
     albums: &mut Vec<YtmArtistRelease>,
     singles: &mut Vec<YtmArtistRelease>,
+    shelf_kind: ReleaseShelfKind,
 ) {
     match val {
         Value::Object(map) => {
             if let Some(r) = map.get("musicTwoRowItemRenderer") {
-                if let Some(bid) = r
+                let bid = r
                     .pointer("/navigationEndpoint/browseEndpoint/browseId")
                     .and_then(|v| v.as_str())
-                {
-                    if bid.starts_with("MPREb_") {
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .or_else(|| {
+                        r.pointer("/thumbnailOverlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchPlaylistEndpoint/playlistId")
+                            .or_else(|| r.pointer("/navigationEndpoint/watchPlaylistEndpoint/playlistId"))
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(|s| s.to_string())
+                    });
+                if let Some(bid) = bid {
+                    if bid.starts_with("MPREb_")
+                        || bid.starts_with("OLAK")
+                        || bid.starts_with("VL")
+                        || bid.starts_with("PL")
+                    {
                         let title = r.get("title").map(runs_text).unwrap_or_default();
                         if !title.is_empty() {
                             let subtitle = r.get("subtitle").map(runs_text).filter(|s| !s.is_empty());
@@ -1303,33 +1582,35 @@ fn collect_artist_releases(
                                 .and_then(|t| t.get("url"))
                                 .and_then(|u| u.as_str())
                                 .map(|s| upscale_thumbnail_url(s, false));
-                            let sub_lower = subtitle.as_deref().unwrap_or("").to_lowercase();
-                            let is_single = sub_lower.contains("single")
+                            let sub_raw = subtitle.as_deref().unwrap_or("").trim();
+                            let sub_lower = sub_raw.to_lowercase();
+                            let explicit_single = sub_lower.contains("single")
                                 || sub_lower.contains("đĩa đơn")
+                                || sub_lower.contains("nhạc lẻ")
                                 || sub_lower.contains("ep");
-                            let release_type = if sub_lower.contains("ep") {
+                            let explicit_album = sub_lower.contains("album");
+                            let is_ep = sub_lower.contains("ep");
+                            let is_single = explicit_single
+                                || (shelf_kind == ReleaseShelfKind::Singles && !explicit_album);
+                            let release_type = if is_ep {
                                 "ep"
                             } else if is_single {
                                 "single"
                             } else {
                                 "album"
                             };
-                            let year = subtitle.as_deref().and_then(|s| {
-                                s.split(|c: char| !c.is_ascii_digit())
-                                    .find(|w| w.len() == 4)
-                                    .map(|w| w.to_string())
-                            });
+                            let year = extract_year_token(sub_raw);
                             let entry = YtmArtistRelease {
-                                id: bid.to_string(),
+                                id: bid.clone(),
                                 title,
                                 release_type: release_type.to_string(),
                                 year,
                                 subtitle,
                                 cover_url,
-                                browse_id: Some(bid.to_string()),
+                                browse_id: Some(bid),
                             };
                             let target = if is_single { singles } else { albums };
-                            if !target.iter().any(|x| x.id == entry.id) && target.len() < 16 {
+                            if !target.iter().any(|x| x.id == entry.id) && target.len() < 60 {
                                 target.push(entry);
                             }
                         }
@@ -1338,16 +1619,45 @@ fn collect_artist_releases(
                 return;
             }
             for v in map.values() {
-                collect_artist_releases(v, albums, singles);
+                collect_artist_releases(v, albums, singles, shelf_kind);
             }
         }
         Value::Array(arr) => {
             for item in arr {
-                collect_artist_releases(item, albums, singles);
+                collect_artist_releases(item, albums, singles, shelf_kind);
             }
         }
         _ => {}
     }
+}
+
+fn extract_browse_target(node: &Value) -> Option<(String, Option<String>)> {
+    let bid = node
+        .get("browseId")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let params = node
+        .get("params")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    Some((bid, params))
+}
+
+async fn browse_with_optional_params(
+    app: &AppHandle,
+    browse_id: &str,
+    params: Option<&str>,
+) -> Result<Value, String> {
+    let mut payload = serde_json::Map::new();
+    payload.insert("browseId".to_string(), json!(browse_id));
+    if let Some(p) = params {
+        payload.insert("params".to_string(), json!(p));
+    }
+    innertube_post(app, "browse", Value::Object(payload), true).await
 }
 
 fn extract_music_video_type(val: &Value) -> Option<&str> {
@@ -1573,13 +1883,21 @@ pub async fn ytm_get_artist(
     let mut singles = Vec::new();
     let mut related_artists = Vec::new();
 
+    let mut songs_see_all_target: Option<(String, Option<String>)> = None;
+    let mut release_more_targets: Vec<(String, Option<String>, ReleaseShelfKind)> = Vec::new();
+
     if let Some(sections) = data
         .pointer("/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents")
         .and_then(|v| v.as_array())
     {
         for sec in sections {
             if let Some(shelf) = sec.get("musicShelfRenderer") {
-                collect_tracks_recursive(shelf, &mut tracks, 25);
+                collect_tracks_recursive(shelf, &mut tracks, 120);
+                if songs_see_all_target.is_none() {
+                    songs_see_all_target = shelf
+                        .pointer("/bottomEndpoint/browseEndpoint")
+                        .and_then(extract_browse_target);
+                }
             } else if let Some(carousel) = sec.get("musicCarouselShelfRenderer") {
                 let shelf_title = carousel
                     .pointer("/header/musicCarouselShelfBasicHeaderRenderer/title")
@@ -1588,7 +1906,7 @@ pub async fn ytm_get_artist(
                     .to_lowercase();
 
                 if shelf_title.contains("video") {
-                    collect_videos_from_shelf(carousel, &name, &mut videos, 16);
+                    collect_videos_from_shelf(carousel, &name, &mut videos, 30);
                 } else if shelf_title.contains("fans")
                     || shelf_title.contains("người hâm mộ")
                     || shelf_title.contains("nghệ sĩ")
@@ -1596,14 +1914,89 @@ pub async fn ytm_get_artist(
                 {
                     collect_related_artists(carousel, &mut related_artists, 12);
                 } else {
-                    collect_artist_releases(carousel, &mut albums, &mut singles);
+                    let shelf_kind = if shelf_title.contains("single")
+                        || shelf_title.contains("đĩa đơn")
+                        || shelf_title.contains("nhạc lẻ")
+                        || shelf_title.contains("ep")
+                    {
+                        ReleaseShelfKind::Singles
+                    } else if shelf_title.contains("album") {
+                        ReleaseShelfKind::Albums
+                    } else {
+                        ReleaseShelfKind::Auto
+                    };
+                    collect_artist_releases(carousel, &mut albums, &mut singles, shelf_kind);
+                    if let Some((rel_bid, rel_params)) = carousel
+                        .pointer("/header/musicCarouselShelfBasicHeaderRenderer/moreContentButton/buttonRenderer/navigationEndpoint/browseEndpoint")
+                        .or_else(|| carousel.pointer("/header/musicCarouselShelfBasicHeaderRenderer/title/runs/0/navigationEndpoint/browseEndpoint"))
+                        .or_else(|| carousel.pointer("/bottomEndpoint/browseEndpoint"))
+                        .and_then(extract_browse_target)
+                    {
+                        release_more_targets.push((rel_bid, rel_params, shelf_kind));
+                    }
                 }
             }
         }
     }
 
-    // Enrich with distributed official songs explicitly linked to this exact browse_id (never other artists!)
-    if tracks.len() < 10 {
+    // Follow "See all" Songs playlist on the artist page to load full top songs + continuations
+    if let Some((songs_bid, songs_params)) = songs_see_all_target {
+        if let Ok(full_songs_data) =
+            browse_with_optional_params(&app, &songs_bid, songs_params.as_deref()).await
+        {
+            collect_tracks_recursive(&full_songs_data, &mut tracks, 120);
+            let mut token = extract_continuation_token_recursive(&full_songs_data);
+            let mut pages = 0;
+            while tracks.len() < 120 && pages < 3 {
+                let Some(tok) = token else {
+                    break;
+                };
+                pages += 1;
+                let Ok(next_data) =
+                    innertube_post(&app, "browse", json!({ "continuation": tok }), true).await
+                else {
+                    break;
+                };
+                let prev_len = tracks.len();
+                collect_tracks_recursive(&next_data, &mut tracks, 120);
+                if tracks.len() == prev_len {
+                    break;
+                }
+                token = extract_continuation_token_recursive(&next_data);
+            }
+        }
+    }
+
+    // Follow "More" Albums & Singles discography pages + continuations
+    for (rel_bid, rel_params, shelf_kind) in release_more_targets {
+        if let Ok(rel_data) =
+            browse_with_optional_params(&app, &rel_bid, rel_params.as_deref()).await
+        {
+            collect_artist_releases(&rel_data, &mut albums, &mut singles, shelf_kind);
+            let mut token = extract_continuation_token_recursive(&rel_data);
+            let mut pages = 0;
+            while pages < 2 {
+                let Some(tok) = token else {
+                    break;
+                };
+                pages += 1;
+                let Ok(next_data) =
+                    innertube_post(&app, "browse", json!({ "continuation": tok }), true).await
+                else {
+                    break;
+                };
+                let prev_count = albums.len() + singles.len();
+                collect_artist_releases(&next_data, &mut albums, &mut singles, shelf_kind);
+                if albums.len() + singles.len() == prev_count {
+                    break;
+                }
+                token = extract_continuation_token_recursive(&next_data);
+            }
+        }
+    }
+
+    // Enrich with distributed official songs & singles matching browse_id OR artist credit (including Vietnamese diacritics folding)
+    if tracks.len() < 60 {
         if let Ok(song_search) = innertube_post(
             &app,
             "search",
@@ -1615,17 +2008,106 @@ pub async fn ytm_get_artist(
         )
         .await
         {
-            collect_tracks_for_exact_artist(&song_search, &browse_id, &mut tracks, 25);
+            collect_tracks_for_exact_artist(&song_search, &browse_id, Some(&name), &mut tracks, 100);
+            let mut token = extract_continuation_token_recursive(&song_search);
+            let mut pages = 0;
+            while tracks.len() < 100 && pages < 2 {
+                let Some(tok) = token else {
+                    break;
+                };
+                pages += 1;
+                let Ok(next_data) =
+                    innertube_post(&app, "search", json!({ "continuation": tok }), true).await
+                else {
+                    break;
+                };
+                let prev_len = tracks.len();
+                collect_tracks_for_exact_artist(
+                    &next_data,
+                    &browse_id,
+                    Some(&name),
+                    &mut tracks,
+                    100,
+                );
+                if tracks.len() == prev_len {
+                    break;
+                }
+                token = extract_continuation_token_recursive(&next_data);
+            }
         }
     }
 
-    // For indie/channel artists whose uploads live on the Video shelf rather than Songs shelf
+    // Fallback to unfiltered YTM search for OSTs / independent singles / channel uploads when needed
+    if tracks.len() < 40 {
+        if let Ok(general_search) = innertube_post(
+            &app,
+            "search",
+            json!({ "query": name }),
+            true,
+        )
+        .await
+        {
+            collect_tracks_for_exact_artist(&general_search, &browse_id, Some(&name), &mut tracks, 100);
+            if tracks.len() < 60 {
+                if let Some(tok) = extract_continuation_token_recursive(&general_search) {
+                    if let Ok(next_data) =
+                        innertube_post(&app, "search", json!({ "continuation": tok }), true).await
+                    {
+                        collect_tracks_for_exact_artist(
+                            &next_data,
+                            &browse_id,
+                            Some(&name),
+                            &mut tracks,
+                            100,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // For indie/channel artists whose uploads live on the Video shelf or to surface missing MV releases
     if tracks.is_empty() && !videos.is_empty() {
         tracks = videos.clone();
-    } else if !videos.is_empty() && tracks.len() < 5 {
+    } else if !videos.is_empty() && tracks.len() < 15 {
         for v in &videos {
             if !tracks.iter().any(|t| t.video_id == v.video_id) {
                 tracks.push(v.clone());
+            }
+        }
+    }
+
+    // Backfill track release_year (and album_title for singles) from discovered artist releases
+    let release_lookup: Vec<(String, String, Option<String>)> = albums
+        .iter()
+        .chain(singles.iter())
+        .filter(|r| r.year.is_some())
+        .map(|r| (normalize_match_key(&r.title), r.title.clone(), r.year.clone()))
+        .collect();
+    if !release_lookup.is_empty() {
+        for track in &mut tracks {
+            if track.release_year.is_some() {
+                continue;
+            }
+            if let Some(alb) = track.album_title.as_deref() {
+                let alb_key = normalize_match_key(alb);
+                if let Some((_, _, year)) = release_lookup
+                    .iter()
+                    .find(|(rk, _, _)| !rk.is_empty() && *rk == alb_key)
+                {
+                    track.release_year = year.clone();
+                    continue;
+                }
+            }
+            let title_key = normalize_match_key(&track.title);
+            if let Some((_, rel_title, year)) = release_lookup
+                .iter()
+                .find(|(rk, _, _)| !rk.is_empty() && *rk == title_key)
+            {
+                track.release_year = year.clone();
+                if track.album_title.is_none() {
+                    track.album_title = Some(rel_title.clone());
+                }
             }
         }
     }
@@ -2291,6 +2773,7 @@ pub async fn import_link_remote(url: String) -> Result<Option<YtmTrackItem>, Str
         album_title: None,
         duration_sec: 210,
         cover_url,
+        release_year: None,
     }))
 }
 
@@ -2353,6 +2836,7 @@ pub async fn ytm_get_radio(
 
         let mut artist_parts: Vec<String> = Vec::new();
         let mut album_title: Option<String> = None;
+        let mut release_year: Option<String> = None;
         let mut duration_sec = item
             .get("lengthText")
             .map(runs_text)
@@ -2386,6 +2870,10 @@ pub async fn ytm_get_radio(
                         continue;
                     }
                 }
+                if release_year.is_none() && is_standalone_year(text) {
+                    release_year = Some(text.to_string());
+                    continue;
+                }
                 if !text.chars().all(|c| c.is_ascii_digit())
                     && !text.ends_with("lượt xem")
                     && !text.ends_with("views")
@@ -2415,6 +2903,7 @@ pub async fn ytm_get_radio(
             album_title,
             duration_sec: if duration_sec > 0 { duration_sec } else { 210 },
             cover_url,
+            release_year,
         });
 
         if tracks.len() >= max_items {
@@ -2531,4 +3020,154 @@ pub async fn ytm_get_hero_video_stream(video_id: String) -> Result<Option<String
         .or_else(|| candidates.first());
 
     Ok(best.map(|(_, _, url)| url.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_release_year_tokens_cleanly() {
+        assert_eq!(extract_year_token("2022"), Some("2022".to_string()));
+        assert_eq!(
+            extract_year_token("Single • 2024 • 3:45"),
+            Some("2024".to_string())
+        );
+        assert_eq!(extract_year_token("12 lượt xem"), None);
+        assert!(is_standalone_year("1999"));
+        assert!(is_standalone_year(" 2026 "));
+        assert!(!is_standalone_year("2026 hits"));
+    }
+
+    #[test]
+    fn vietnamese_normalization_matches_artist_variants() {
+        assert_eq!(normalize_match_key("Dương Hoàng Yến"), "duonghoangyen");
+        assert_eq!(normalize_match_key("Duong Hoang Yen"), "duonghoangyen");
+
+        let make_track = |artist: &str| YtmTrackItem {
+            video_id: "vid1".to_string(),
+            title: "Bướm Dối Gian".to_string(),
+            artist_name: artist.to_string(),
+            album_title: None,
+            duration_sec: 240,
+            cover_url: None,
+            release_year: None,
+        };
+
+        assert!(track_matches_artist(
+            &make_track("Dương Hoàng Yến"),
+            "Duong Hoang Yen"
+        ));
+        assert!(track_matches_artist(
+            &make_track("Bùi Anh Tuấn ft. Dương Hoàng Yến"),
+            "Dương Hoàng Yến"
+        ));
+        assert!(track_matches_artist(
+            &make_track("Dương Hoàng Yến Official"),
+            "Dương Hoàng Yến"
+        ));
+        assert!(!track_matches_artist(&make_track("Mina"), "Min"));
+        assert!(track_matches_artist(&make_track("Trúc Nhân ft. MIN"), "Min"));
+    }
+
+    #[test]
+    fn singles_shelf_classifies_year_only_subtitles_as_single() {
+        let carousel = json!({
+            "musicTwoRowItemRenderer": {
+                "title": { "runs": [{ "text": "Xe Anh Đến Đâu, Em Theo Đến Đó" }] },
+                "subtitle": { "runs": [{ "text": "2022" }] },
+                "navigationEndpoint": {
+                    "browseEndpoint": { "browseId": "MPREb_single_2022" }
+                }
+            }
+        });
+        let mut albums = Vec::new();
+        let mut singles = Vec::new();
+        collect_artist_releases(&carousel, &mut albums, &mut singles, ReleaseShelfKind::Singles);
+        assert!(albums.is_empty());
+        assert_eq!(singles.len(), 1);
+        assert_eq!(singles[0].release_type, "single");
+        assert_eq!(singles[0].year.as_deref(), Some("2022"));
+    }
+
+    #[test]
+    fn extracts_continuation_token_from_both_formats() {
+        let v1 = json!({
+            "continuations": [
+                { "nextContinuationData": { "continuation": "tok_next_1" } }
+            ]
+        });
+        let v2 = json!({
+            "contents": [
+                { "continuationItemRenderer": { "continuationEndpoint": { "continuationCommand": { "token": "tok_cmd_2" } } } }
+            ]
+        });
+        assert_eq!(
+            extract_continuation_token_recursive(&v1).as_deref(),
+            Some("tok_next_1")
+        );
+        assert_eq!(
+            extract_continuation_token_recursive(&v2).as_deref(),
+            Some("tok_cmd_2")
+        );
+    }
+
+    #[test]
+    fn responsive_item_separates_year_from_album_title() {
+        let item = json!({
+            "playlistItemData": { "videoId": "abc123" },
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Không Phải Em Đúng Không" }] } } },
+                {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                            "runs": [
+                                {
+                                    "text": "Dương Hoàng Yến",
+                                    "navigationEndpoint": {
+                                        "browseEndpoint": {
+                                            "browseId": "UC12345",
+                                            "browseEndpointContextSupportedConfigs": {
+                                                "browseEndpointContextMusicConfig": {
+                                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                { "text": " • " },
+                                {
+                                    "text": "Không Phải Em Đúng Không (Single)",
+                                    "navigationEndpoint": {
+                                        "browseEndpoint": {
+                                            "browseId": "MPREb_999",
+                                            "browseEndpointContextSupportedConfigs": {
+                                                "browseEndpointContextMusicConfig": {
+                                                    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                { "text": " • " },
+                                { "text": "2019" },
+                                { "text": " • " },
+                                { "text": "4:21" }
+                            ]
+                        }
+                    }
+                }
+            ]
+        });
+        let parsed = parse_responsive_item(&item).expect("track parsed");
+        assert_eq!(parsed.video_id, "abc123");
+        assert_eq!(parsed.artist_name, "Dương Hoàng Yến");
+        assert_eq!(
+            parsed.album_title.as_deref(),
+            Some("Không Phải Em Đúng Không (Single)")
+        );
+        assert_eq!(parsed.release_year.as_deref(), Some("2019"));
+        assert_eq!(parsed.duration_sec, 261);
+    }
 }

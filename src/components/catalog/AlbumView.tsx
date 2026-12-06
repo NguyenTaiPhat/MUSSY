@@ -146,7 +146,6 @@ export function AlbumView({ albumId }: AlbumViewProps) {
     rawTypeParam === "ep" || rawTypeParam === "single" || rawTypeParam === "album"
       ? rawTypeParam
       : savedEntry?.type ?? rawType;
-  const releaseYear = rawYear || savedEntry?.year || null;
 
   const canonicalKey = useMemo(
     () =>
@@ -171,6 +170,12 @@ export function AlbumView({ albumId }: AlbumViewProps) {
   const [tracks, setTracks] = useState<PlayerTrack[]>(initialTracks);
   const [loading, setLoading] = useState(initialTracks.length === 0);
   const [reloadSeq, setReloadSeq] = useState(0);
+
+  const inferredTrackYear = useMemo(
+    () => tracks.find((tr) => tr.releaseYear)?.releaseYear ?? null,
+    [tracks],
+  );
+  const releaseYear = rawYear || savedEntry?.year || inferredTrackYear || null;
 
   useEffect(() => {
     setTracks(initialTracks);
@@ -363,22 +368,26 @@ export function AlbumView({ albumId }: AlbumViewProps) {
 
   return (
     <div className="space-y-8 pb-12">
-      {/* Ambient Hero Stage */}
-      <section className="relative -mx-4 overflow-hidden rounded-b-[24px] px-4 pt-4 pb-8 sm:-mx-6 sm:px-6 sm:pt-5 lg:-mx-8 lg:px-8">
+      {/* Framed Glass Album Hero Stage */}
+      <section className="mussy-frame relative overflow-hidden rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 sm:p-7">
         {ambientCoverUrl ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden select-none"
           >
-            <div
-              className="absolute -inset-8 bg-cover bg-center opacity-30 blur-[60px] saturate-[165%]"
-              style={{ backgroundImage: `url("${ambientCoverUrl}")` }}
+            <img
+              src={ambientCoverUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              onLoad={handleArtworkImgLoad}
+              onError={handleArtworkImgError}
+              className="h-full w-full scale-115 object-cover opacity-25 blur-[42px] saturate-[155%]"
             />
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  "linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg-canvas) 65%, transparent) 55%, var(--bg-canvas) 100%)",
+                  "linear-gradient(155deg, transparent 0%, color-mix(in srgb, var(--bg-card) 72%, transparent) 100%)",
               }}
             />
           </div>

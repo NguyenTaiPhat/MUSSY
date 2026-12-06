@@ -18,29 +18,41 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [showBackToTop, setShowBackToTop] = useState(false);
 
   useEffect(() => {
+    const scroller = document.querySelector<HTMLElement>('[data-app-scroll="true"]');
+    const getScrollTop = () =>
+      Math.max(window.scrollY || 0, scroller?.scrollTop || 0);
     const onScroll = () => {
-      setShowBackToTop(window.scrollY > 360);
+      setShowBackToTop(getScrollTop() > 360);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
+      scroller?.removeEventListener("scroll", onScroll);
     };
   }, []);
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
+    const scroller = document.querySelector<HTMLElement>('[data-app-scroll="true"]');
+    scroller?.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
     <div className="relative flex min-h-dvh w-full bg-transparent text-[var(--text-primary)]">
-      <div className="relative z-10 flex min-h-dvh w-full max-w-full min-w-0 overflow-x-clip">
+      <div className="relative z-10 flex min-h-dvh w-full max-w-full min-w-0 overflow-x-clip md:h-[calc(100dvh-2.25rem)] md:min-h-0">
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col overflow-x-clip pb-36 md:pb-[96px]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-x-clip md:h-full md:overflow-hidden">
           <TopBar />
-          <main className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-4 py-6 md:px-6 lg:px-8">
-            <PageTransition>{children}</PageTransition>
-          </main>
+          <div
+            data-app-scroll="true"
+            className="min-w-0 flex-1 pb-36 md:overflow-x-clip md:overflow-y-auto md:pb-[96px]"
+          >
+            <main className="mx-auto w-full max-w-[1440px] min-w-0 px-4 py-6 md:px-6 lg:px-8">
+              <PageTransition>{children}</PageTransition>
+            </main>
+          </div>
         </div>
         <RightPanel />
       </div>

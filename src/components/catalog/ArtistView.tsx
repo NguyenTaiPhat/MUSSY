@@ -51,7 +51,7 @@ import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
 const INITIAL_VISIBLE_TRACKS = 30;
-const LOAD_MORE_STEP = 10;
+const LOAD_MORE_STEP = 20;
 
 type TrackFilterTab = "all" | "solo" | "collabs";
 
@@ -1050,7 +1050,11 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   className="gap-2 rounded-full px-5"
                 >
                   <ChevronDown size={16} strokeWidth={1.75} />
-                  <span>{isVi ? "Xem thêm" : "Show more"}</span>
+                  <span>
+                    {isVi
+                      ? `Xem thêm (${remainingTracks})`
+                      : `Show more (${remainingTracks})`}
+                  </span>
                 </Button>
               </div>
             ) : null}
@@ -1135,7 +1139,9 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                       {release.title}
                     </p>
                     <p className="truncate text-[12px] text-[var(--text-muted)]">
-                      {release.year ?? release.subtitle ?? shelf.fallbackType}
+                      {release.year
+                        ? `${shelf.fallbackType} · ${release.year}`
+                        : release.subtitle ?? shelf.fallbackType}
                     </p>
                   </div>
                 </Link>

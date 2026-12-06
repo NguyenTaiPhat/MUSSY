@@ -32,6 +32,10 @@ function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    const scroller = document.querySelector<HTMLElement>('[data-app-scroll="true"]');
+    if (scroller) {
+      scroller.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
   }, [pathname]);
   return null;
 }

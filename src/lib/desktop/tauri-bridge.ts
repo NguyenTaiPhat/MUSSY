@@ -78,6 +78,12 @@ export interface YtmTrackItem {
   albumTitle: string | null;
   durationSec: number;
   coverUrl: string | null;
+  releaseYear?: string | null;
+}
+
+export interface YtmSearchPage {
+  tracks: YtmTrackItem[];
+  continuation: string | null;
 }
 
 export interface YtmPlaylistSummary {
@@ -103,6 +109,7 @@ export function ytmItemToPlayerTrack(item: YtmTrackItem): PlayerTrack {
     artistBio: null,
     albumId: null,
     albumTitle: item.albumTitle,
+    releaseYear: item.releaseYear ?? null,
     durationSec: item.durationSec > 0 ? item.durationSec : 210,
     coverUrl:
       upgradeArtworkUrl(item.coverUrl) ||

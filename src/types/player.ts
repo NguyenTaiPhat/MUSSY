@@ -31,6 +31,7 @@ export interface PlayerTrack {
   artistBio?: string | null;
   albumId: string | null;
   albumTitle?: string | null;
+  releaseYear?: string | null;
   durationSec: number;
   coverUrl: string | null;
   audioSourceType: AudioSourceTypeDb;

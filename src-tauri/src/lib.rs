@@ -465,6 +465,7 @@ pub fn run() {
             ytmusic::ytm_get_status,
             ytmusic::ytm_logout,
             ytmusic::ytm_search,
+            ytmusic::ytm_search_paged,
             ytmusic::ytm_get_home,
             ytmusic::ytm_get_liked_songs,
             ytmusic::ytm_get_playlists,

@@ -269,6 +269,34 @@ describe("Dedicated AlbumView, SavedAlbums store, Library Albums tab, and Artist
       "href",
       expect.stringContaining("/album/MPREb_wxrdie2024?"),
     );
+    expect(within(albumsRegion).getByText("Album · 2024")).toBeInTheDocument();
     expect(screen.queryByLabelText("Selected release tracklist")).not.toBeInTheDocument();
+  });
+
+  it("infers AlbumView releaseYear from fetched tracks when ?year= is omitted from route", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            tracks: ALBUM_TRACKS.map((t) => ({ ...t, releaseYear: "2024" })),
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/album/MPREb_wxrdie2024?title=THE+WXRDIES&artist=Wxrdie"]}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/album/:id" element={<AlbumView albumId="MPREb_wxrdie2024" />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Album · 2024")).toBeInTheDocument();
+    });
   });
 });

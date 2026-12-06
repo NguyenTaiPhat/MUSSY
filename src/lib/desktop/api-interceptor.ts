@@ -2,6 +2,7 @@ import {
   isTauriRuntime,
   safeInvoke,
   ytmItemToPlayerTrack,
+  type YtmSearchPage,
   type YtmTrackItem,
 } from "@/lib/desktop/tauri-bridge";
 import {
@@ -48,31 +49,61 @@ function extractYouTubeId(raw: string): string | null {
 
 async function handleExternalSearch(url: URL): Promise<Response> {
   const q = (url.searchParams.get("q") ?? "").trim();
-  const limit = Number(url.searchParams.get("limit") ?? "20") || 20;
+  const limit = Math.min(
+    Math.max(Number(url.searchParams.get("limit") ?? "30") || 30, 1),
+    60,
+  );
+  const continuation =
+    (url.searchParams.get("continuation") ?? "").trim() || null;
+  const offset = Math.max(0, Number(url.searchParams.get("offset") ?? "0") || 0);
   if (!q) {
-    return jsonResponse({ data: { tracks: [] } });
+    return jsonResponse({
+      data: { tracks: [], continuation: null, hasMore: false },
+    });
   }
 
   if (isTauriRuntime()) {
-    const items = await safeInvoke<YtmTrackItem[]>("ytm_search", {
+    const page = await safeInvoke<YtmSearchPage>("ytm_search_paged", {
       query: q,
+      continuation,
       limit,
     });
-    if (items && items.length > 0) {
+    if (page && (page.tracks.length > 0 || continuation)) {
       return jsonResponse({
-        data: { tracks: items.map(ytmItemToPlayerTrack) },
+        data: {
+          tracks: page.tracks.map(ytmItemToPlayerTrack),
+          continuation: page.continuation ?? null,
+          hasMore: Boolean(page.continuation),
+        },
+      });
+    }
+    if (continuation || offset > 0) {
+      return jsonResponse({
+        data: { tracks: [], continuation: null, hasMore: false },
       });
     }
   }
 
   // Fallback filter on curated tracks when offline or in browser preview
-  const lower = q.toLowerCase();
-  const matched = VIETNAMESE_CURATED_TRACKS.filter(
+  const foldVi = (s: string) =>
+    s
+      .replace(/[đĐ]/g, "d")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  const qNorm = foldVi(q);
+  const pool = [...VIETNAMESE_CURATED_TRACKS, ...GLOBAL_CURATED_TRACKS];
+  const matched = pool.filter(
     (t) =>
-      t.title.toLowerCase().includes(lower) ||
-      t.artistName.toLowerCase().includes(lower),
-  ).slice(0, limit);
-  return jsonResponse({ data: { tracks: matched } });
+      foldVi(t.title).includes(qNorm) ||
+      foldVi(t.artistName).includes(qNorm) ||
+      (t.albumTitle ? foldVi(t.albumTitle).includes(qNorm) : false),
+  );
+  const pageTracks = matched.slice(offset, offset + limit);
+  const hasMore = offset + limit < matched.length;
+  return jsonResponse({
+    data: { tracks: pageTracks, continuation: null, hasMore },
+  });
 }
 
 interface RustLyricsResponse {
@@ -503,8 +534,8 @@ async function handleArtistDetail(
   try {
     const isNumericId = /^\d+$/.test(decoded);
     const lookupUrl = isNumericId
-      ? `https://itunes.apple.com/lookup?id=${encodeURIComponent(decoded)}&entity=album&limit=12`
-      : `https://itunes.apple.com/search?term=${encodeURIComponent(decoded)}&entity=album&limit=12`;
+      ? `https://itunes.apple.com/lookup?id=${encodeURIComponent(decoded)}&entity=album&limit=50`
+      : `https://itunes.apple.com/search?term=${encodeURIComponent(decoded)}&entity=album&limit=50`;
 
     const res = await originalFetch(lookupUrl);
     if (res.ok) {
@@ -561,22 +592,22 @@ async function handleArtistDetail(
 
   let tracks: PlayerTrack[] = [];
   if (isTauriRuntime()) {
-    const items = await safeInvoke<YtmTrackItem[]>("ytm_search", {
+    const page = await safeInvoke<YtmSearchPage>("ytm_search_paged", {
       query: artistName,
-      limit: 25,
+      continuation: null,
+      limit: 50,
     });
-    if (items && items.length > 0) {
-      const normKey = artistName
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]/g, "");
-      const filtered = items.filter((item) => {
-        const aNorm = item.artistName
+    if (page && page.tracks.length > 0) {
+      const foldArtistKey = (s: string) =>
+        s
+          .replace(/[đĐ]/g, "d")
           .toLowerCase()
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^a-z0-9]/g, "");
+      const normKey = foldArtistKey(artistName);
+      const filtered = page.tracks.filter((item) => {
+        const aNorm = foldArtistKey(item.artistName);
         return normKey.length > 0 && aNorm.includes(normKey);
       });
       tracks = filtered.map(ytmItemToPlayerTrack);
@@ -588,7 +619,7 @@ async function handleArtistDetail(
 
   if (tracks.length === 0) {
     const lower = artistName.toLowerCase();
-    tracks = VIETNAMESE_CURATED_TRACKS.filter(
+    tracks = [...VIETNAMESE_CURATED_TRACKS, ...GLOBAL_CURATED_TRACKS].filter(
       (t) =>
         t.artistName.toLowerCase().includes(lower) ||
         t.title.toLowerCase().includes(lower),
