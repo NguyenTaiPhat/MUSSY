@@ -1,7 +1,6 @@
 "use client";
 
-import { Link } from "@/lib/router";
-import { usePathname } from "@/lib/router";
+import { Link, usePathname, useSearchParams } from "@/lib/router";
 import {
   BarChart3,
   Compass,
@@ -22,13 +21,19 @@ import { usePwaStore } from "@/components/pwa/PwaRegister";
 import { useTranslation } from "@/stores/language-store";
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
+import { useYtMusicStore } from "@/stores/ytmusic-store";
 import { cn } from "@/lib/utils/cn";
 
 export function Sidebar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activePlaylistParam = searchParams?.get("playlist") ?? null;
+  const activeYtmPlaylistParam = searchParams?.get("ytmPlaylist") ?? null;
+  const activeCreateParam = searchParams?.get("create") ?? null;
   const collapsed = useUIStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const playlists = useUserLibraryStore((s) => s.playlists);
+  const ytmPlaylists = useYtMusicStore((s) => s.playlists);
   const likedCount = useUserLibraryStore((s) => s.likedTracks.length);
   const deferredPrompt = usePwaStore((s) => s.deferredPrompt);
   const isStandalone = usePwaStore((s) => s.isStandalone);
@@ -101,55 +106,160 @@ export function Sidebar() {
         )}
       </div>
 
-      {navSections.map((section) => (
-        <nav
-          key={section.ariaLabel}
-          className="mt-6 flex flex-col gap-1"
-          aria-label={section.ariaLabel}
-        >
-          {!collapsed && (
-            <span className="px-2 pb-1 text-[12px] font-normal text-[var(--text-muted)]">
-              {section.title}
-            </span>
-          )}
-          {section.items.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                title={collapsed ? item.label : undefined}
-                className={cn(
-                  "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-mussy)] active:scale-[0.985]",
-                  active
-                    ? "mussy-pill bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
-                )}
-              >
-                <span className="flex w-5 shrink-0 items-center justify-center">
-                  <Icon
-                    size={16}
-                    strokeWidth={1.5}
-                    className={active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}
-                  />
-                </span>
-                {!collapsed && (
-                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                    <span className="truncate">{item.label}</span>
-                    {item.href === "/liked" && likedCount > 0 ? (
-                      <span className="font-mono-time text-[11px] text-[var(--text-muted)]">
-                        {likedCount}
-                      </span>
-                    ) : null}
+      {navSections.map((section) => {
+        const isLibrarySection = section.ariaLabel === "Library navigation";
+        const isCreatePlaylistActive =
+          pathname === "/library" && activeCreateParam === "1";
+
+        return (
+          <nav
+            key={section.ariaLabel}
+            className="mt-6 flex flex-col gap-1"
+            aria-label={section.ariaLabel}
+          >
+            {!collapsed && (
+              <span className="px-2 pb-1 text-[12px] font-normal text-[var(--text-muted)]">
+                {section.title}
+              </span>
+            )}
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.href === "/library"
+                  ? pathname === "/library" && !isCreatePlaylistActive
+                  : pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  title={collapsed ? item.label : undefined}
+                  className={cn(
+                    "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-mussy)] active:scale-[0.985]",
+                    active
+                      ? "mussy-pill bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  <span className="flex w-5 shrink-0 items-center justify-center">
+                    <Icon
+                      size={16}
+                      strokeWidth={1.5}
+                      className={active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}
+                    />
                   </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      ))}
+                  {!collapsed && (
+                    <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                      <span className="truncate">{item.label}</span>
+                      {item.href === "/liked" && likedCount > 0 ? (
+                        <span className="font-mono-time text-[11px] text-[var(--text-muted)]">
+                          {likedCount}
+                        </span>
+                      ) : null}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+
+            {isLibrarySection ? (
+              <>
+                <Link
+                  href="/library?tab=playlists&create=1"
+                  aria-current={isCreatePlaylistActive ? "page" : undefined}
+                  title={collapsed ? t.createPlaylist : undefined}
+                  className={cn(
+                    "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-mussy)] active:scale-[0.985]",
+                    isCreatePlaylistActive
+                      ? "mussy-pill bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  <span className="flex w-5 shrink-0 items-center justify-center">
+                    <Plus
+                      size={16}
+                      strokeWidth={1.6}
+                      className={isCreatePlaylistActive ? "text-[var(--accent)]" : "text-[var(--accent)]"}
+                    />
+                  </span>
+                  {!collapsed && <span className="truncate">{t.createPlaylist}</span>}
+                </Link>
+
+                {!collapsed && (playlists.length > 0 || ytmPlaylists.length > 0) ? (
+                  <div className="mt-2 space-y-0.5 pl-1">
+                    {playlists.slice(0, 8).map((pl) => {
+                      const plActive =
+                        pathname === "/library" && activePlaylistParam === pl.id;
+                      return (
+                        <Link
+                          key={pl.id}
+                          href={`/library?playlist=${encodeURIComponent(pl.id)}`}
+                          aria-current={plActive ? "page" : undefined}
+                          className={cn(
+                            "mussy-focus-ring flex h-8 items-center justify-between gap-2 rounded-[8px] px-2 text-[13px] transition-colors",
+                            plActive
+                              ? "bg-[var(--bg-raised)] font-medium text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ListMusic
+                              size={14}
+                              strokeWidth={1.5}
+                              className={
+                                plActive
+                                  ? "shrink-0 text-[var(--accent)]"
+                                  : "shrink-0 text-[var(--text-muted)]"
+                              }
+                            />
+                            <span className="truncate">{pl.title}</span>
+                          </span>
+                          <span className="font-mono-time shrink-0 text-[10.5px] text-[var(--text-muted)]">
+                            {pl.tracks.length}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                    {ytmPlaylists.slice(0, 4).map((pl) => {
+                      const ytmActive =
+                        pathname === "/library" && activeYtmPlaylistParam === pl.playlistId;
+                      return (
+                        <Link
+                          key={pl.playlistId}
+                          href={`/library?ytmPlaylist=${encodeURIComponent(pl.playlistId)}`}
+                          aria-current={ytmActive ? "page" : undefined}
+                          className={cn(
+                            "mussy-focus-ring flex h-8 items-center justify-between gap-2 rounded-[8px] px-2 text-[13px] transition-colors",
+                            ytmActive
+                              ? "bg-[var(--bg-raised)] font-medium text-[var(--text-primary)]"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ListMusic
+                              size={14}
+                              strokeWidth={1.5}
+                              className={
+                                ytmActive
+                                  ? "shrink-0 text-[var(--accent)]"
+                                  : "shrink-0 text-[var(--text-muted)]"
+                              }
+                            />
+                            <span className="truncate">{pl.title}</span>
+                          </span>
+                          <span className="shrink-0 text-[10px] font-medium text-[var(--text-muted)]">
+                            YTM
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </nav>
+        );
+      })}
 
       <div className="mt-6 flex flex-col gap-1 border-t border-[var(--border-hairline)] pt-4">
         {!collapsed && (
@@ -173,17 +283,6 @@ export function Sidebar() {
             <Link2 size={16} strokeWidth={1.5} className="text-[var(--accent)]" />
           </span>
           {!collapsed && <span className="truncate">{t.addLink}</span>}
-        </Link>
-
-        <Link
-          href="/library?tab=playlists"
-          title={collapsed ? t.createPlaylist : undefined}
-          className="mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] transition-colors duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
-        >
-          <span className="flex w-5 shrink-0 items-center justify-center">
-            <Plus size={16} strokeWidth={1.5} className="text-[var(--text-muted)]" />
-          </span>
-          {!collapsed && <span className="truncate">{t.createPlaylist}</span>}
         </Link>
 
         <Link
@@ -288,23 +387,6 @@ export function Sidebar() {
         ) : null}
       </div>
 
-      {!collapsed && playlists.length > 0 ? (
-        <div className="mt-4 space-y-1 border-t border-[var(--border-hairline)] pt-4">
-          <span className="px-2 pb-1 text-[12px] font-normal text-[var(--text-muted)]">
-            {t.playlists}
-          </span>
-          {playlists.slice(0, 8).map((pl) => (
-            <Link
-              key={pl.id}
-              href={`/library?playlist=${encodeURIComponent(pl.id)}`}
-              className="mussy-focus-ring flex h-8 items-center gap-2 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
-            >
-              <ListMusic size={14} strokeWidth={1.5} className="shrink-0 text-[var(--text-muted)]" />
-              <span className="truncate">{pl.title}</span>
-            </Link>
-          ))}
-        </div>
-      ) : null}
     </aside>
   );
 }

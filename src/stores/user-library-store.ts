@@ -81,7 +81,9 @@ interface UserLibraryState extends PersistedLibraryData {
     description: string,
     tracks: PlayerTrack[],
   ) => LocalPlaylist;
+  renamePlaylist: (playlistId: string, title: string, description?: string) => void;
   addTrackToPlaylist: (playlistId: string, track: PlayerTrack) => void;
+  addTracksToPlaylist: (playlistId: string, tracks: PlayerTrack[]) => number;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   deletePlaylist: (playlistId: string) => void;
   setCustomLyrics: (trackId: string, lyricsText: string | null) => void;
@@ -568,6 +570,25 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
     return playlist;
   },
 
+  renamePlaylist: (playlistId, title, description) => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+    const current = get();
+    const playlists = current.playlists.map((pl) =>
+      pl.id === playlistId
+        ? {
+            ...pl,
+            title: cleanTitle,
+            description:
+              description !== undefined ? description.trim() : pl.description,
+          }
+        : pl,
+    );
+    const next = { ...current, playlists };
+    set({ playlists });
+    saveToStorage(next);
+  },
+
   addTrackToPlaylist: (playlistId, track) => {
     const current = get();
     const playlists = current.playlists.map((pl) => {
@@ -578,6 +599,26 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
     const next = { ...current, playlists };
     set({ playlists });
     saveToStorage(next);
+  },
+
+  addTracksToPlaylist: (playlistId, tracks) => {
+    const clean = sanitizeTrackList(tracks, 200);
+    if (clean.length === 0) return 0;
+    const current = get();
+    let added = 0;
+    const playlists = current.playlists.map((pl) => {
+      if (pl.id !== playlistId) return pl;
+      const existingIds = new Set(pl.tracks.map((t) => t.id));
+      const toAppend = clean.filter((t) => !existingIds.has(t.id));
+      added = toAppend.length;
+      if (added === 0) return pl;
+      return { ...pl, tracks: [...pl.tracks, ...toAppend] };
+    });
+    if (added === 0) return 0;
+    const next = { ...current, playlists };
+    set({ playlists });
+    saveToStorage(next);
+    return added;
   },
 
   removeTrackFromPlaylist: (playlistId, trackId) => {
