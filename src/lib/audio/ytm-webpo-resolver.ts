@@ -2,6 +2,8 @@ import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import type { ResolvedAudioStream, StreamAudioQuality } from "@/lib/desktop/audio-stream-bridge";
 
 const WAA_REQUEST_KEY = "O43z0dpjhgX20SCx4KAo";
+const DESKTOP_RELAY_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
 const RELAY_HOSTS = new Set([
   "jnn-pa.googleapis.com",
   "www.youtube.com",
@@ -162,6 +164,9 @@ async function relayFetch(
       : "GET")
   ).toUpperCase();
   const headers = mergeHeaders(input, init);
+  if (!headers["user-agent"] && !headers["User-Agent"]) {
+    headers["User-Agent"] = DESKTOP_RELAY_UA;
+  }
   const bodyBase64 =
     method === "POST" ? await extractRequestBodyBase64(input, init) : undefined;
 
@@ -479,55 +484,79 @@ export async function resolveYtmStreamWithWebPo(
   const cleaned = videoId.trim();
   if (!cleaned) return null;
 
-  const [minter, innertube] = await Promise.all([
-    ensureWebPoMinter(forceRefresh),
-    ensureInnertube(forceRefresh),
+  // Keep warm Innertube & BotGuard instances across per-track stream refreshes so
+  // refreshing a stale URL never blocks UI/playback re-downloading 2MB+ base.js.
+  let [minter, innertube] = await Promise.all([
+    ensureWebPoMinter(false),
+    ensureInnertube(false),
   ]);
 
-  const poToken = await minter.mint(cleaned);
+  let poToken: string;
+  try {
+    poToken = await minter.mint(cleaned);
+  } catch {
+    minter = await ensureWebPoMinter(true);
+    poToken = await minter.mint(cleaned);
+  }
 
-  for (const client of ["YTMUSIC", "WEB", "MWEB"]) {
-    try {
-      const info = await innertube.getBasicInfo(cleaned, { client });
-      const formats = info.streaming_data?.adaptive_formats ?? [];
-      const chosen = selectPreferredFormat(formats, quality);
-      if (!chosen) continue;
+  for (let pass = 0; pass < (forceRefresh ? 2 : 1); pass++) {
+    for (const client of ["YTMUSIC", "WEB", "MWEB"]) {
+      try {
+        const info = await innertube.getBasicInfo(cleaned, { client });
+        const formats = info.streaming_data?.adaptive_formats ?? [];
+        const chosen = selectPreferredFormat(formats, quality);
+        if (!chosen) continue;
 
-      const rawDeciphered = await chosen.decipher(innertube.session.player);
-      const urlObj = new URL(rawDeciphered);
-      urlObj.searchParams.set("pot", poToken);
-      const upstreamUrl = urlObj.toString();
+        const rawDeciphered = await chosen.decipher(innertube.session.player);
+        const urlObj = new URL(rawDeciphered);
+        urlObj.searchParams.set("pot", poToken);
+        const upstreamUrl = urlObj.toString();
 
-      const mimeType = chosen.mime_type ?? 'audio/webm; codecs="opus"';
-      const mimeLower = mimeType.toLowerCase();
-      const codec = mimeLower.includes("opus")
-        ? "opus"
-        : mimeLower.includes("mp4a") || mimeLower.includes("aac")
-          ? "aac"
-          : "audio";
-      const bitrateKbps = Math.round(
-        (chosen.average_bitrate ?? chosen.bitrate ?? 0) / 1000,
-      );
-      const contentLengthNum = Number(chosen.content_length ?? 0);
-      const contentLength =
-        Number.isFinite(contentLengthNum) && contentLengthNum > 0
-          ? Math.floor(contentLengthNum)
-          : undefined;
-      const durMs = Number(chosen.approx_duration_ms ?? 0);
-      const durationSec =
-        Number.isFinite(durMs) && durMs > 0
-          ? Math.round(durMs / 1000)
-          : Math.round(Number(info.basic_info?.duration ?? 0) || 0);
-      const ua =
-        typeof navigator !== "undefined" && navigator.userAgent
-          ? navigator.userAgent
-          : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36";
+        const mimeType = chosen.mime_type ?? 'audio/webm; codecs="opus"';
+        const mimeLower = mimeType.toLowerCase();
+        const codec = mimeLower.includes("opus")
+          ? "opus"
+          : mimeLower.includes("mp4a") || mimeLower.includes("aac")
+            ? "aac"
+            : "audio";
+        const bitrateKbps = Math.round(
+          (chosen.average_bitrate ?? chosen.bitrate ?? 0) / 1000,
+        );
+        const contentLengthNum = Number(chosen.content_length ?? 0);
+        const contentLength =
+          Number.isFinite(contentLengthNum) && contentLengthNum > 0
+            ? Math.floor(contentLengthNum)
+            : undefined;
+        const durMs = Number(chosen.approx_duration_ms ?? 0);
+        const durationSec =
+          Number.isFinite(durMs) && durMs > 0
+            ? Math.round(durMs / 1000)
+            : Math.round(Number(info.basic_info?.duration ?? 0) || 0);
+        const ua = DESKTOP_RELAY_UA;
 
-      if (isTauriRuntime()) {
-        const { invoke } = await import("@tauri-apps/api/core");
-        return await invoke<ResolvedAudioStream>(
-          "ytm_register_resolved_stream",
-          {
+        if (isTauriRuntime()) {
+          const { invoke } = await import("@tauri-apps/api/core");
+          return await invoke<ResolvedAudioStream>(
+            "ytm_register_resolved_stream",
+            {
+              videoId: cleaned,
+              quality,
+              upstreamUrl,
+              mimeType,
+              itag: chosen.itag ?? 0,
+              bitrateKbps,
+              contentLength,
+              durationSec,
+              codec,
+              userAgent: ua,
+            },
+          );
+        }
+
+        const regResp = await globalThis.fetch("/__mussy_dev/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             videoId: cleaned,
             quality,
             upstreamUrl,
@@ -538,34 +567,29 @@ export async function resolveYtmStreamWithWebPo(
             durationSec,
             codec,
             userAgent: ua,
-          },
+          }),
+        });
+        if (regResp.ok) {
+          return (await regResp.json()) as ResolvedAudioStream;
+        }
+      } catch (err) {
+        console.error(
+          `[MussyAudio] WebPO client "${client}" failed for ${cleaned}:`,
+          err,
         );
       }
+    }
 
-      const regResp = await globalThis.fetch("/__mussy_dev/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          videoId: cleaned,
-          quality,
-          upstreamUrl,
-          mimeType,
-          itag: chosen.itag ?? 0,
-          bitrateKbps,
-          contentLength,
-          durationSec,
-          codec,
-          userAgent: ua,
-        }),
-      });
-      if (regResp.ok) {
-        return (await regResp.json()) as ResolvedAudioStream;
+    if (pass === 0 && forceRefresh) {
+      try {
+        [minter, innertube] = await Promise.all([
+          ensureWebPoMinter(true),
+          ensureInnertube(true),
+        ]);
+        poToken = await minter.mint(cleaned);
+      } catch {
+        break;
       }
-    } catch (err) {
-      console.error(
-        `[MussyAudio] WebPO client "${client}" failed for ${cleaned}:`,
-        err,
-      );
     }
   }
 

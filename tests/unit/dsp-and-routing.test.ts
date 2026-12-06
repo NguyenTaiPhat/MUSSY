@@ -328,6 +328,19 @@ describe("Audio DSP, Routing, Persistence & SponsorBlock", () => {
     expect(useAudioDspStore.getState().activeStreamInfo?.codec).toBe("opus");
     expect(useAudioDspStore.getState().youtubeFallbackTrackIds[track.id]).toBeUndefined();
 
+    // Simulate a noisy `stalled` event while >= 1.5s remain buffered ahead -> must NOT drop into buffering
+    (decks[0] as unknown as { currentTime: number }).currentTime = 5;
+    (decks[0] as unknown as {
+      buffered: { length: number; start: () => number; end: () => number };
+    }).buffered = {
+      length: 1,
+      start: () => 0,
+      end: () => 25,
+    };
+    usePlayerStore.getState().setStatus("playing");
+    decks[0]?.dispatchEvent(new Event("stalled"));
+    expect(usePlayerStore.getState().status).toBe("playing");
+
     // Now simulate direct resolution returning null -> silent fallback to YouTube IFrame
     resolveSpy.mockResolvedValueOnce(null);
     const failTrack = makeTrack({

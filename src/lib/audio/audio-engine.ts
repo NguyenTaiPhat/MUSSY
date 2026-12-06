@@ -31,6 +31,8 @@ const MICRO_FADE_DURATION_MS = 140;
 const MICRO_FADE_STEP_MS = 28;
 const GAPLESS_PRELOAD_WINDOW_SEC = 10;
 const CROSSFADE_PRELOAD_BUFFER_SEC = 4;
+const BUFFER_DEBOUNCE_MS = 450;
+const PROXIED_STALL_RECOVERY_MS = 6000;
 const RETRY_DELAYS_MS = [800, 1600] as const;
 
 const MEDIA_ERR_NETWORK = 2;
@@ -146,6 +148,8 @@ export class MussyAudioEngine {
   private microFadeTimer: ReturnType<typeof setInterval> | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private bufferUiTimer: ReturnType<typeof setTimeout> | null = null;
+  private stallRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private crossfadeState: CrossfadeState | null = null;
 
   private activeLoadController: AbortController | null = null;
@@ -344,23 +348,168 @@ export class MussyAudioEngine {
     return this.decks;
   }
 
-  private attachDeckListeners(deckIndex: 0 | 1, audio: HTMLAudioElement): void {
-    const onWaiting = () => {
-      if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+  private clearBufferTimers(): void {
+    if (this.bufferUiTimer !== null) {
+      clearTimeout(this.bufferUiTimer);
+      this.bufferUiTimer = null;
+    }
+    if (this.stallRecoveryTimer !== null) {
+      clearTimeout(this.stallRecoveryTimer);
+      this.stallRecoveryTimer = null;
+    }
+  }
+
+  private scheduleStallRecovery(deckIndex: 0 | 1, audio: HTMLAudioElement): void {
+    if (process.env.NODE_ENV === "test") return;
+    const src = this.deckResolvedSrc[deckIndex];
+    if (!isProxiedStreamUrl(src)) return;
+    if (this.stallRecoveryTimer !== null) return;
+
+    const stalledTrackId = this.deckTrackIds[deckIndex];
+    const stalledAtSec = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+
+    this.stallRecoveryTimer = setTimeout(() => {
+      this.stallRecoveryTimer = null;
+      if (this.destroyed || !this.started || deckIndex !== this.activeDeckIndex) {
+        return;
+      }
       const state = usePlayerStore.getState();
+      const track = state.currentTrack;
       if (
-        this.shouldRouteToYouTubeIframe(state.currentTrack) ||
+        !track ||
+        track.id !== stalledTrackId ||
+        this.shouldRouteToYouTubeIframe(track) ||
         state.status === "paused" ||
         state.status === "idle" ||
-        state.status === "retrying"
+        state.status === "retrying" ||
+        audio.paused
       ) {
         return;
       }
+
+      const nowSec = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+      if (nowSec > stalledAtSec + 0.35 && audio.readyState >= 3) {
+        return;
+      }
+
+      const preservedTime =
+        nowSec > 0 ? nowSec : usePlaybackProgressStore.getState().currentTimeSec;
+      this.recoverProxiedStream(track, preservedTime);
+    }, PROXIED_STALL_RECOVERY_MS);
+  }
+
+  private recoverProxiedStream(
+    track: PlayerTrack,
+    preservedTime: number,
+    errorCode?: number,
+  ): void {
+    this.clearBufferTimers();
+    const state = usePlayerStore.getState();
+    if (
+      !this.streamRefreshAttemptedTrackIds.has(track.id) &&
+      track.externalVideoId
+    ) {
+      this.streamRefreshAttemptedTrackIds.add(track.id);
+      this.descriptorCache.delete(track.id);
+      const videoId = track.externalVideoId;
+      state.setStatus("retrying");
+      void resolveYtmAudioStream(
+        videoId,
+        useAudioDspStore.getState().audioQuality,
+        true,
+      ).then((refreshed) => {
+        if (this.destroyed) return;
+        const latest = usePlayerStore.getState();
+        if (latest.currentTrack?.id !== track.id) return;
+        if (refreshed && refreshed.streamUrl) {
+          void this.loadAndPlayTrack(track, preservedTime);
+          return;
+        }
+        if (preservedTime > 1) {
+          latest.requestSeek(preservedTime, { fade: false });
+        }
+        useAudioDspStore.getState().setActiveStreamInfo(null);
+        useAudioDspStore.getState().markYoutubeFallback(track.id);
+      });
+      return;
+    }
+
+    console.warn(
+      `[MussyAudio] Direct stream interrupted on ${track.id} (code=${errorCode ?? "stalled"}); falling back to YouTube IFrame.`,
+    );
+    if (preservedTime > 1) {
+      state.requestSeek(preservedTime, { fade: false });
+    }
+    useAudioDspStore.getState().setActiveStreamInfo(null);
+    useAudioDspStore.getState().markYoutubeFallback(track.id);
+  }
+
+  private handleBufferingSignal(
+    deckIndex: 0 | 1,
+    audio: HTMLAudioElement,
+    isStalledEvent: boolean,
+  ): void {
+    if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+    const state = usePlayerStore.getState();
+    if (
+      this.shouldRouteToYouTubeIframe(state.currentTrack) ||
+      state.status === "paused" ||
+      state.status === "idle" ||
+      state.status === "retrying"
+    ) {
+      return;
+    }
+
+    if (isStalledEvent) {
+      const current = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+      const bufferedEnd = readBufferedEndSec(audio, current);
+      if (bufferedEnd > current + 1.5) {
+        return;
+      }
+    }
+
+    this.scheduleStallRecovery(deckIndex, audio);
+
+    if (process.env.NODE_ENV === "test" && !isStalledEvent) {
       state.setStatus("buffering");
+      return;
+    }
+
+    if (state.status === "buffering" || this.bufferUiTimer !== null) {
+      return;
+    }
+
+    this.bufferUiTimer = setTimeout(() => {
+      this.bufferUiTimer = null;
+      if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      const latest = usePlayerStore.getState();
+      if (
+        this.shouldRouteToYouTubeIframe(latest.currentTrack) ||
+        latest.status === "paused" ||
+        latest.status === "idle" ||
+        latest.status === "retrying" ||
+        latest.status === "error"
+      ) {
+        return;
+      }
+      if (!audio.paused && audio.readyState < 3) {
+        latest.setStatus("buffering");
+      }
+    }, BUFFER_DEBOUNCE_MS);
+  }
+
+  private attachDeckListeners(deckIndex: 0 | 1, audio: HTMLAudioElement): void {
+    const onWaiting = () => {
+      this.handleBufferingSignal(deckIndex, audio, false);
+    };
+
+    const onStalled = () => {
+      this.handleBufferingSignal(deckIndex, audio, true);
     };
 
     const onPlayingOrCanPlay = () => {
       if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      this.clearBufferTimers();
       const state = usePlayerStore.getState();
       if (this.shouldRouteToYouTubeIframe(state.currentTrack)) return;
 
@@ -378,6 +527,7 @@ export class MussyAudioEngine {
 
     const onPlaying = () => {
       if (this.destroyed || deckIndex !== this.activeDeckIndex) return;
+      this.clearBufferTimers();
       const state = usePlayerStore.getState();
       if (this.shouldRouteToYouTubeIframe(state.currentTrack)) return;
       this.retryCount = 0;
@@ -428,7 +578,7 @@ export class MussyAudioEngine {
     };
 
     audio.addEventListener("waiting", onWaiting);
-    audio.addEventListener("stalled", onWaiting);
+    audio.addEventListener("stalled", onStalled);
     audio.addEventListener("canplay", onPlayingOrCanPlay);
     audio.addEventListener("playing", onPlaying);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
@@ -438,7 +588,7 @@ export class MussyAudioEngine {
 
     this.deckCleanupFns.push(() => {
       audio.removeEventListener("waiting", onWaiting);
-      audio.removeEventListener("stalled", onWaiting);
+      audio.removeEventListener("stalled", onStalled);
       audio.removeEventListener("canplay", onPlayingOrCanPlay);
       audio.removeEventListener("playing", onPlaying);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
@@ -531,6 +681,7 @@ export class MussyAudioEngine {
       this.tickTimer = null;
     }
 
+    this.clearBufferTimers();
     this.clearRetryTimer();
     this.cancelCrossfade(false);
     this.abortPendingLoads();
@@ -773,6 +924,9 @@ export class MussyAudioEngine {
   }
 
   private resetDeck(index: 0 | 1, audio: HTMLAudioElement): void {
+    if (index === this.activeDeckIndex) {
+      this.clearBufferTimers();
+    }
     const hadSource =
       this.deckResolvedSrc[index] !== null || Boolean(audio.src);
     if (hadSource) {
@@ -1701,41 +1855,7 @@ export class MussyAudioEngine {
         Number.isFinite(audio.currentTime) && audio.currentTime > 0
           ? audio.currentTime
           : usePlaybackProgressStore.getState().currentTimeSec;
-
-      if (
-        !this.streamRefreshAttemptedTrackIds.has(track.id) &&
-        track.externalVideoId
-      ) {
-        this.streamRefreshAttemptedTrackIds.add(track.id);
-        this.descriptorCache.delete(track.id);
-        const videoId = track.externalVideoId;
-        state.setStatus("retrying");
-        void resolveYtmAudioStream(
-          videoId,
-          useAudioDspStore.getState().audioQuality,
-          true,
-        ).then((refreshed) => {
-          if (this.destroyed) return;
-          const latest = usePlayerStore.getState();
-          if (latest.currentTrack?.id !== track.id) return;
-          if (refreshed && refreshed.streamUrl) {
-            void this.loadAndPlayTrack(track, preservedTime);
-            return;
-          }
-          useAudioDspStore.getState().setActiveStreamInfo(null);
-          useAudioDspStore.getState().markYoutubeFallback(track.id);
-        });
-        return;
-      }
-
-      console.warn(
-        `[MussyAudio] Direct stream deck error on ${track.id} (code=${audio.error?.code}); falling back to YouTube IFrame.`,
-      );
-      if (preservedTime > 1) {
-        state.requestSeek(preservedTime, { fade: false });
-      }
-      useAudioDspStore.getState().setActiveStreamInfo(null);
-      useAudioDspStore.getState().markYoutubeFallback(track.id);
+      this.recoverProxiedStream(track, preservedTime, audio.error?.code);
       return;
     }
 

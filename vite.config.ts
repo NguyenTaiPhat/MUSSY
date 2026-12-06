@@ -91,7 +91,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json");
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "private, max-age=300");
   res.end(payload);
 }
 
@@ -113,6 +113,9 @@ function createMussyDevAudioProxyPlugin(): Plugin {
   let autoeqIndexCache: Array<{ name: string; source: string; path: string }> | null =
     null;
   let cachedVisitorData: { ts: number; value: string } | null = null;
+  let streamUrlEpoch = 1;
+  const nextStreamUrl = (key: string) =>
+    `/__mussy_dev/stream?key=${encodeURIComponent(key)}&v=${streamUrlEpoch++}`;
 
   const getVisitorData = async (): Promise<string | null> => {
     if (cachedVisitorData && Date.now() - cachedVisitorData.ts < 30 * 60_000) {
@@ -272,7 +275,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
         }
         if (!chosen?.url || !chosen.mimeType) continue;
 
-        // Preflight 2 bytes at offset 0 AND past 1MB (if track > 1MB) to ensure no cold-start 403 block
+        // Preflight 2 bytes at offset 0, past 512KB, and past 1MB (if track > threshold) to avoid cold-start or chunk-1 403 blocks
         const pf = await fetch(chosen.url, {
           headers: { "User-Agent": profile.ua, Range: "bytes=0-1" },
           signal: AbortSignal.timeout(5000),
@@ -286,9 +289,16 @@ function createMussyDevAudioProxyPlugin(): Plugin {
         const cl =
           crTotal ??
           (chosen.contentLength ? Number(chosen.contentLength) || null : null);
-        if (cl && cl > 1_048_576) {
+        if (cl && cl > 524_289) {
+          const past512k = await fetch(chosen.url, {
+            headers: { "User-Agent": profile.ua, Range: "bytes=524288-524289" },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!past512k.ok && past512k.status !== 206) continue;
+        }
+        if (cl && cl > 1_048_577) {
           const past1Mb = await fetch(chosen.url, {
-            headers: { "User-Agent": profile.ua, Range: "bytes=1048576-1179647" },
+            headers: { "User-Agent": profile.ua, Range: "bytes=1048576-1048577" },
             signal: AbortSignal.timeout(5000),
           });
           if (!past1Mb.ok && past1Mb.status !== 206) continue;
@@ -312,7 +322,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
         );
 
         const resolved = {
-          streamUrl: `/__mussy_dev/stream?key=${encodeURIComponent(key)}`,
+          streamUrl: nextStreamUrl(key),
           mimeType: chosen.mimeType,
           bitrateKbps,
           itag: chosen.itag ?? 0,
@@ -473,7 +483,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
 
               const key = `${videoId}_${quality}`;
               const resolved = {
-                streamUrl: `/__mussy_dev/stream?key=${encodeURIComponent(key)}`,
+                streamUrl: nextStreamUrl(key),
                 mimeType,
                 bitrateKbps,
                 itag,
@@ -525,14 +535,14 @@ function createMussyDevAudioProxyPlugin(): Plugin {
                 res.setHeader("Content-Type", entry.contentType);
                 res.setHeader("Accept-Ranges", "bytes");
                 res.setHeader("Content-Length", String(entry.contentLength));
-                res.setHeader("Cache-Control", "no-store");
+                res.setHeader("Cache-Control", "private, max-age=300");
                 res.end();
                 return;
               }
 
               let start = 0;
               let end: number | null = null;
-              const MAX_CHUNK = 512 * 1024;
+              const MAX_CHUNK = 2 * 1024 * 1024;
               if (rangeHdr?.startsWith("bytes=")) {
                 const [sStr = "", eStr = ""] = (
                   rangeHdr.slice(6).split(",")[0]?.trim() ?? ""
@@ -576,7 +586,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
                   res.setHeader("Content-Type", entry.contentType);
                   res.setHeader("Accept-Ranges", "bytes");
                   if (totalLen) res.setHeader("Content-Length", String(totalLen));
-                  res.setHeader("Cache-Control", "no-store");
+                  res.setHeader("Cache-Control", "private, max-age=300");
                   res.end();
                   return;
                 }
@@ -586,7 +596,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
                 res.setHeader("Content-Type", entry.contentType);
                 res.setHeader("Accept-Ranges", "bytes");
                 res.setHeader("Content-Length", String(buf.length));
-                res.setHeader("Cache-Control", "no-store");
+                res.setHeader("Cache-Control", "private, max-age=300");
                 if (res.statusCode === 206 && buf.length > 0) {
                   const actualEnd = start + buf.length - 1;
                   res.setHeader(
@@ -640,7 +650,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
                 res.setHeader("Content-Type", entry.contentType);
                 res.setHeader("Accept-Ranges", "bytes");
                 if (totalLen) res.setHeader("Content-Length", String(totalLen));
-                res.setHeader("Cache-Control", "no-store");
+                res.setHeader("Cache-Control", "private, max-age=300");
                 res.end();
                 return;
               }
@@ -650,7 +660,7 @@ function createMussyDevAudioProxyPlugin(): Plugin {
               res.setHeader("Content-Type", entry.contentType);
               res.setHeader("Accept-Ranges", "bytes");
               if (totalLen) res.setHeader("Content-Length", String(totalLen));
-              res.setHeader("Cache-Control", "no-store");
+              res.setHeader("Cache-Control", "private, max-age=300");
               res.write(firstBuf);
 
               let cursor = firstBuf.length;

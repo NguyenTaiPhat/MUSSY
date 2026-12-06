@@ -5,15 +5,32 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, COOKIE,
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{http, AppHandle, Manager, State, UriSchemeResponder};
 use url::Url;
 
-const MAX_PROXY_CHUNK_BYTES: u64 = 512 * 1024;
+const MAX_PROXY_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_FULL_GET_BYTES: u64 = 48 * 1024 * 1024;
 const STREAM_CACHE_MAX_ENTRIES: usize = 128;
 const SPONSORBLOCK_CACHE_MAX_ENTRIES: usize = 256;
+static STREAM_URL_EPOCH: AtomicU64 = AtomicU64::new(1);
+
+fn next_stream_epoch() -> u64 {
+    STREAM_URL_EPOCH.fetch_add(1, Ordering::Relaxed)
+}
+
+fn build_proxy_stream_url(encoded_key: &str, epoch: u64) -> String {
+    #[cfg(any(target_os = "windows", target_os = "android"))]
+    {
+        format!("http://mussy-stream.localhost/audio?key={encoded_key}&v={epoch}")
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    {
+        format!("mussy-stream://localhost/audio?key={encoded_key}&v={epoch}")
+    }
+}
 const AUTOEQ_INDEX_URL: &str =
     "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md";
 const AUTOEQ_RESULTS_BASE: &str =
@@ -493,7 +510,25 @@ async fn preflight_stream_url(
         .and_then(parse_total_from_content_range)
         .or_else(|| if status == 200 { resp.content_length() } else { None });
 
-    if total_len.is_some_and(|t| t > 1_048_576) {
+    if total_len.is_some_and(|t| t > 524_289) {
+        let past_512k = match client
+            .get(url)
+            .timeout(Duration::from_secs(5))
+            .header(USER_AGENT, user_agent)
+            .header(RANGE, "bytes=524288-524289")
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => return Err(0),
+        };
+        let st1 = past_512k.status().as_u16();
+        if st1 >= 400 {
+            return Err(st1);
+        }
+    }
+
+    if total_len.is_some_and(|t| t > 1_048_577) {
         let past_1mb = match client
             .get(url)
             .timeout(Duration::from_secs(5))
@@ -629,13 +664,16 @@ pub async fn ytm_resolve_audio_stream(
 
     let cache_key = format!("{trimmed}_{quality_key}");
     let encoded_key = utf8_percent_encode(&cache_key, NON_ALPHANUMERIC).to_string();
-    let proxy_url = format!("http://mussy-stream.localhost/audio?key={encoded_key}");
 
     if force_refresh != Some(true) {
         if let Some(cached) = state.get_stream(&cache_key) {
             return Ok(Some(cached.resolved));
         }
+    } else {
+        state.evict_stream(&cache_key);
     }
+
+    let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
 
     let visitor_data = get_or_fetch_visitor_data(&state).await;
     let wants_premium = quality_key == "high_opus" || quality_key == "high_aac";
@@ -881,7 +919,7 @@ pub fn handle_audio_stream_protocol(
                         "Access-Control-Expose-Headers",
                         "Content-Range, Content-Length, Accept-Ranges",
                     )
-                    .header("Cache-Control", "no-store")
+                    .header("Cache-Control", "private, max-age=300")
                     .body(Vec::new())
                     .unwrap_or_else(|_| empty_cors_response(200));
                 responder.respond(resp);
@@ -934,7 +972,7 @@ pub fn handle_audio_stream_protocol(
                     "Access-Control-Expose-Headers",
                     "Content-Range, Content-Length, Accept-Ranges",
                 )
-                .header("Cache-Control", "no-store");
+                .header("Cache-Control", "private, max-age=300");
             if let Some(t) = total_len {
                 builder = builder.header("Content-Length", t.to_string());
             }
@@ -1024,7 +1062,7 @@ pub fn handle_audio_stream_protocol(
                     "Access-Control-Expose-Headers",
                     "Content-Range, Content-Length, Accept-Ranges",
                 )
-                .header("Cache-Control", "no-store");
+                .header("Cache-Control", "private, max-age=300");
 
             if out_status == 206 {
                 let actual_end = start + body_len - 1;
@@ -1158,7 +1196,7 @@ pub fn handle_audio_stream_protocol(
                 "Access-Control-Expose-Headers",
                 "Content-Range, Content-Length, Accept-Ranges",
             )
-            .header("Cache-Control", "no-store");
+            .header("Cache-Control", "private, max-age=300");
 
         responder.respond(
             builder
@@ -1337,17 +1375,21 @@ pub async fn ytm_register_resolved_stream(
                 "audio".to_string()
             }
         });
-    let ua = user_agent
+    let resolved_ua = user_agent
         .filter(|u| !u.trim().is_empty() && !u.contains('\r') && !u.contains('\n'))
         .unwrap_or_else(|| {
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36".to_string()
         });
 
+    let preflight_total = preflight_stream_url(&state.client, &trimmed_url, &resolved_ua)
+        .await
+        .map_err(|status| format!("Registered stream preflight failed (HTTP {status})"))?;
+
     let expires_at_ms = parse_expire_ms_from_url(&trimmed_url);
     let key = format!("{}_{}", trimmed_id, q);
     let encoded_key = utf8_percent_encode(&key, NON_ALPHANUMERIC).to_string();
     let resolved = ResolvedAudioStream {
-        stream_url: format!("mussy-stream://localhost/?key={encoded_key}"),
+        stream_url: build_proxy_stream_url(&encoded_key, next_stream_epoch()),
         mime_type: mime.clone(),
         bitrate_kbps: bitrate_kbps.unwrap_or(0),
         itag: itag.unwrap_or(0),
@@ -1361,8 +1403,8 @@ pub async fn ytm_register_resolved_stream(
         CachedStreamEntry {
             upstream_url: trimmed_url,
             content_type: normalize_content_type(&mime),
-            user_agent: ua,
-            content_length,
+            user_agent: resolved_ua,
+            content_length: preflight_total.or(content_length),
             expires_at_ms,
             cached_at: Instant::now(),
             resolved: resolved.clone(),
@@ -1920,10 +1962,19 @@ Filter 10: ON PK Fc 16000 Hz Gain 0.0 dB Q 1.41
     }
 
     #[test]
+    fn builds_platform_valid_proxy_stream_url() {
+        let url = build_proxy_stream_url("abc_high_opus", 42);
+        #[cfg(target_os = "windows")]
+        assert_eq!(url, "http://mussy-stream.localhost/audio?key=abc_high_opus&v=42");
+        assert!(url.contains("key=abc_high_opus&v=42"));
+    }
+
+    #[test]
     fn parses_client_range_and_caps_open_range() {
         let (s, e) = parse_client_range("bytes=0-", Some(10_000_000)).unwrap();
         assert_eq!(s, 0);
         assert_eq!(e, Some(MAX_PROXY_CHUNK_BYTES - 1));
+        assert_eq!(MAX_PROXY_CHUNK_BYTES, 2 * 1024 * 1024);
 
         let (s2, e2) = parse_client_range("bytes=500-999", Some(10_000_000)).unwrap();
         assert_eq!(s2, 500);
