@@ -14,6 +14,7 @@ import {
   SkipForward,
   X,
 } from "lucide-react";
+import { MussyLogo } from "@/components/brand/MussyLogo";
 import {
   emitRemoteCommand,
   emitRequestSync,
@@ -34,6 +35,35 @@ import { formatDuration } from "@/lib/utils/format-duration";
 type WidgetStyle = "card" | "compact" | "vinyl" | "poster" | "cassette";
 
 const WIDGET_STYLE_KEY = "mussy:widget-style:v1";
+const DESKTOP_SETTINGS_STORAGE_KEY = "mussy:desktop-settings:v1";
+
+function readWidgetPinnedPreference(): boolean {
+  try {
+    const raw = localStorage.getItem(DESKTOP_SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { widgetAlwaysOnTop?: unknown };
+      if (typeof parsed.widgetAlwaysOnTop === "boolean") {
+        return parsed.widgetAlwaysOnTop;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
+
+function writeWidgetPinnedPreference(value: boolean): void {
+  try {
+    const raw = localStorage.getItem(DESKTOP_SETTINGS_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    localStorage.setItem(
+      DESKTOP_SETTINGS_STORAGE_KEY,
+      JSON.stringify({ ...parsed, widgetAlwaysOnTop: value }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const STYLE_PRESETS: Record<
   WidgetStyle,
@@ -71,8 +101,8 @@ export function WidgetPage() {
     };
   });
 
-  // Default NOT pinned — user clicks Pin to pin on top
-  const [pinned, setPinned] = useState(false);
+  // Default pinned on top so clicking elsewhere never buries the widget
+  const [pinned, setPinned] = useState<boolean>(() => readWidgetPinnedPreference());
   const [styleToast, setStyleToast] = useState<string | null>(null);
 
   const [style, setStyle] = useState<WidgetStyle>(() => {
@@ -89,17 +119,54 @@ export function WidgetPage() {
 
   useEffect(() => {
     document.documentElement.classList.add("mussy-transparent-window");
+    const initialPinned = readWidgetPinnedPreference();
+    void setWindowAlwaysOnTop("widget", initialPinned);
+
+    const savedPreset = STYLE_PRESETS[style];
+    if (style !== "card" && savedPreset) {
+      void resizeWidgetWindow(savedPreset.width, savedPreset.height);
+    }
+
+    let disposed = false;
     let unlisten: (() => void) | null = null;
+    let unlistenPin: (() => void) | null = null;
+
     void listenEvent<PlaybackSyncPayload>("mussy:playback-sync", (payload) => {
       setState(payload);
     }).then((fn) => {
-      unlisten = fn;
-      void emitRequestSync();
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+        void emitRequestSync();
+      }
     });
+
+    void listenEvent<boolean>("mussy:widget-pin-changed", (nextPinned) => {
+      if (typeof nextPinned === "boolean") {
+        setPinned(nextPinned);
+        writeWidgetPinnedPreference(nextPinned);
+      }
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlistenPin = fn;
+      }
+    });
+
     return () => {
+      disposed = true;
       unlisten?.();
+      unlistenPin?.();
     };
+    // Sync initial always-on-top + window dimensions once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", state.theme ?? "dark");
+  }, [state.theme]);
 
   const isLight = state.theme === "light";
   const isPlaying =
@@ -123,6 +190,7 @@ export function WidgetPage() {
   const togglePin = async () => {
     const next = !pinned;
     setPinned(next);
+    writeWidgetPinnedPreference(next);
     await setWindowAlwaysOnTop("widget", next);
   };
 
@@ -609,14 +677,25 @@ export function WidgetPage() {
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+            className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 via-black/30 to-transparent opacity-80 transition-opacity duration-200 group-hover:opacity-100"
           />
+
+          {/* Centered Mussy logo & name when not hovered */}
+          <div
+            data-tauri-drag-region
+            data-testid="widget-poster-idle-brand"
+            title="Kéo để di chuyển"
+            className="pointer-events-auto absolute top-2.5 left-1/2 z-20 -translate-x-1/2 cursor-grab rounded-full px-2 py-0.5 opacity-95 transition-opacity duration-200 active:cursor-grabbing group-hover:pointer-events-none group-hover:opacity-0"
+          >
+            <MussyLogo className="pointer-events-none gap-1.5 [--bg-card:rgba(16,17,22,0.72)] [--border-hairline:rgba(255,255,255,0.18)] [--text-primary:#ffffff] [--text-muted:rgba(255,255,255,0.68)] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:rounded-[5px] [&_span]:text-[12.5px] [&_span]:font-semibold [&_span]:tracking-tight [&_span]:text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]" />
+          </div>
+
           <div className="relative z-20 flex items-center justify-between px-3 pt-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
             <span
               data-tauri-drag-region
-              className="flex-1 cursor-grab text-[11px] font-semibold text-white/85 active:cursor-grabbing"
+              className="flex flex-1 cursor-grab items-center active:cursor-grabbing"
             >
-              Mussy
+              <MussyLogo className="pointer-events-none gap-1.5 [--bg-card:rgba(16,17,22,0.72)] [--border-hairline:rgba(255,255,255,0.18)] [--text-primary:#ffffff] [--text-muted:rgba(255,255,255,0.68)] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:rounded-[5px] [&_span]:text-[11.5px] [&_span]:font-semibold [&_span]:tracking-tight [&_span]:text-white/90" />
             </span>
             <div className="rounded-full bg-black/45 px-1 py-0.5 text-white backdrop-blur-md">
               {actionControls}

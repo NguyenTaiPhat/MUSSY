@@ -4,7 +4,10 @@ import {
   ytmItemToPlayerTrack,
   type YtmTrackItem,
 } from "@/lib/desktop/tauri-bridge";
-import { VIETNAMESE_CURATED_TRACKS } from "@/lib/catalog/curated-youtube-catalog";
+import {
+  GLOBAL_CURATED_TRACKS,
+  VIETNAMESE_CURATED_TRACKS,
+} from "@/lib/catalog/curated-youtube-catalog";
 import { parseLrc } from "@/lib/lyrics/lrc-parser";
 import type { LyricsPayload, PlayerTrack } from "@/types/player";
 
@@ -644,6 +647,31 @@ async function handleArtistRelease(url: URL): Promise<Response> {
       return jsonResponse({
         data: { tracks: items.map(ytmItemToPlayerTrack) },
       });
+    }
+  }
+
+  // Fallback match curated catalog tracks by albumTitle / artistName in web/offline preview
+  if (albumTitle) {
+    const norm = (v: string) =>
+      v
+        .toLowerCase()
+        .replace(/đ/g, "d")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    const targetAlbum = norm(albumTitle);
+    const targetArtist = artistName ? norm(artistName) : "";
+    const catalog = [...VIETNAMESE_CURATED_TRACKS, ...GLOBAL_CURATED_TRACKS];
+    const matched = catalog.filter((t) => {
+      const aNorm = norm(t.albumTitle ?? "");
+      if (!aNorm) return false;
+      const albumMatches = aNorm === targetAlbum || aNorm.includes(targetAlbum);
+      if (!albumMatches) return false;
+      if (!targetArtist) return true;
+      return norm(t.artistName).includes(targetArtist);
+    });
+    if (matched.length > 0) {
+      return jsonResponse({ data: { tracks: matched } });
     }
   }
   return jsonResponse({ data: { tracks: [] } });

@@ -25,6 +25,7 @@ import {
 import { create } from "zustand";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useRouter } from "@/lib/router";
+import { buildAlbumHref } from "@/lib/utils/album-route";
 import {
   formatCollabText,
   parseTrackArtistCredits,
@@ -373,6 +374,21 @@ export function TrackContextMenu() {
     closeStore();
   };
 
+  const handleGoToAlbum = () => {
+    if (!track.albumTitle?.trim()) return;
+    setExpandedOpen(false);
+    router.push(
+      buildAlbumHref({
+        id: track.albumId,
+        title: track.albumTitle.trim(),
+        artistName: track.artistName,
+        artistId: track.artistId,
+        coverUrl: track.coverUrl,
+      }),
+    );
+    closeStore();
+  };
+
   const handleRemoveFromQueue = () => {
     if (queueItemIndex === undefined) return;
     removeFromQueue(queueItemIndex);
@@ -603,6 +619,15 @@ export function TrackContextMenu() {
           <User size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-secondary)]" />
           <span className="truncate">
             {isVi ? `Nghệ sĩ: ${primaryArtist}` : `Artist: ${primaryArtist}`}
+          </span>
+        </button>
+      ) : null}
+
+      {track.albumTitle?.trim() ? (
+        <button type="button" role="menuitem" onClick={handleGoToAlbum} className={itemBtnClass}>
+          <Disc3 size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-secondary)]" />
+          <span className="truncate">
+            {`Album: ${track.albumTitle.trim()}`}
           </span>
         </button>
       ) : null}

@@ -10,11 +10,13 @@ import {
   Play,
   PlusSquare,
 } from "lucide-react";
+import { Link } from "@/lib/router";
 import { ArtistCredits } from "@/components/catalog/ArtistCredits";
 import {
   openTrackContextMenu,
   useTrackContextMenuStore,
 } from "@/components/player/TrackContextMenu";
+import { buildAlbumHref } from "@/lib/utils/album-route";
 import {
   formatCollabText,
   parseTrackArtistCredits,
@@ -168,9 +170,19 @@ export function TrackRow({
                 <span aria-hidden="true" className="hidden text-[var(--text-muted)] sm:inline">
                   ·
                 </span>
-                <span className="hidden truncate text-[var(--text-muted)] sm:inline">
+                <Link
+                  href={buildAlbumHref({
+                    id: track.albumId,
+                    title: track.albumTitle,
+                    artistName: track.artistName,
+                    artistId: track.artistId,
+                    coverUrl: track.coverUrl,
+                  })}
+                  onClick={(e) => e.stopPropagation()}
+                  className="mussy-focus-ring hidden truncate rounded-[4px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] hover:underline sm:inline"
+                >
                   {track.albumTitle}
-                </span>
+                </Link>
               </>
             ) : null}
           </div>

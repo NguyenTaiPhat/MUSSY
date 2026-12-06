@@ -22,12 +22,27 @@ export interface LocalPlaylist {
   createdAt: string;
 }
 
+export interface SavedAlbum {
+  id: string;
+  title: string;
+  artistName: string;
+  artistId: string | null;
+  type: "album" | "ep" | "single";
+  year: string | null;
+  coverUrl: string | null;
+  browseId: string | null;
+  playlistId: string | null;
+  tracks: PlayerTrack[];
+  savedAt: string;
+}
+
 interface PersistedLibraryData {
   likedTracks: PlayerTrack[];
   importedTracks: PlayerTrack[];
   recentlyPlayed: PlayerTrack[];
   searchHistory: string[];
   playlists: LocalPlaylist[];
+  savedAlbums?: SavedAlbum[];
   customLyricsByTrackId: Record<string, string>;
   lyricsOffsetByTrackId?: Record<string, number>;
   followedArtists?: string[];
@@ -38,6 +53,7 @@ interface PersistedLibraryData {
 interface UserLibraryState extends PersistedLibraryData {
   hydrated: boolean;
   followedArtists: string[];
+  savedAlbums: SavedAlbum[];
   lyricsOffsetByTrackId: Record<string, number>;
   localFolders: string[];
   localTracks: PlayerTrack[];
@@ -52,11 +68,19 @@ interface UserLibraryState extends PersistedLibraryData {
   removeImportedTrack: (trackId: string) => void;
   toggleFollowArtist: (artistIdOrName: string) => boolean;
   isFollowingArtist: (artistIdOrName: string) => boolean;
+  toggleSaveAlbum: (album: Omit<SavedAlbum, "savedAt">) => boolean;
+  removeSavedAlbum: (albumId: string) => void;
+  isAlbumSaved: (albumIdOrTitle: string, artistName?: string | null) => boolean;
   recordRecentlyPlayed: (track: PlayerTrack) => void;
   addSearchHistory: (query: string) => void;
   removeSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
   createPlaylist: (title: string, description?: string) => LocalPlaylist;
+  createPlaylistWithTracks: (
+    title: string,
+    description: string,
+    tracks: PlayerTrack[],
+  ) => LocalPlaylist;
   addTrackToPlaylist: (playlistId: string, track: PlayerTrack) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   deletePlaylist: (playlistId: string) => void;
@@ -132,6 +156,7 @@ function saveToStorage(state: PersistedLibraryData): void {
       recentlyPlayed: state.recentlyPlayed,
       searchHistory: state.searchHistory,
       playlists: state.playlists,
+      savedAlbums: state.savedAlbums,
       customLyricsByTrackId: state.customLyricsByTrackId,
       lyricsOffsetByTrackId: state.lyricsOffsetByTrackId,
       followedArtists: state.followedArtists,
@@ -154,6 +179,7 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
   recentlyPlayed: [],
   searchHistory: [],
   playlists: [],
+  savedAlbums: [],
   customLyricsByTrackId: {},
   lyricsOffsetByTrackId: {},
 
@@ -207,6 +233,36 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
                 }))
             : [];
 
+          const savedAlbums: SavedAlbum[] = Array.isArray(parsed.savedAlbums)
+            ? parsed.savedAlbums
+                .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === "object"))
+                .map((a) => ({
+                  id: typeof a.id === "string" && a.id ? a.id : `album-${Date.now()}`,
+                  title:
+                    typeof a.title === "string" && a.title.trim()
+                      ? a.title.trim().slice(0, 120)
+                      : "Untitled Album",
+                  artistName:
+                    typeof a.artistName === "string" && a.artistName.trim()
+                      ? a.artistName.trim().slice(0, 120)
+                      : "Unknown Artist",
+                  artistId: typeof a.artistId === "string" ? a.artistId : null,
+                  type:
+                    a.type === "ep" || a.type === "single" || a.type === "album"
+                      ? a.type
+                      : "album",
+                  year: typeof a.year === "string" ? a.year : null,
+                  coverUrl: typeof a.coverUrl === "string" ? a.coverUrl : null,
+                  browseId: typeof a.browseId === "string" ? a.browseId : null,
+                  playlistId: typeof a.playlistId === "string" ? a.playlistId : null,
+                  tracks: sanitizeTrackList(a.tracks, 200),
+                  savedAt:
+                    typeof a.savedAt === "string"
+                      ? a.savedAt
+                      : new Date().toISOString(),
+                }))
+            : [];
+
           const customLyricsByTrackId: Record<string, string> = {};
           if (
             parsed.customLyricsByTrackId &&
@@ -248,6 +304,7 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
             recentlyPlayed,
             searchHistory,
             playlists,
+            savedAlbums,
             customLyricsByTrackId,
             lyricsOffsetByTrackId,
             followedArtists,
@@ -272,6 +329,7 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
       recentlyPlayed: loaded.recentlyPlayed ?? [],
       searchHistory: loaded.searchHistory ?? [],
       playlists: loaded.playlists ?? [],
+      savedAlbums: loaded.savedAlbums ?? [],
       customLyricsByTrackId: loaded.customLyricsByTrackId ?? {},
       lyricsOffsetByTrackId: loaded.lyricsOffsetByTrackId ?? {},
       followedArtists: loaded.followedArtists ?? [],
@@ -374,6 +432,67 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
   isFollowingArtist: (artistIdOrName) =>
     get().followedArtists.includes(artistIdOrName),
 
+  toggleSaveAlbum: (album) => {
+    const current = get();
+    const normTitle = album.title.trim().toLowerCase();
+    const normArtist = album.artistName.trim().toLowerCase();
+    const matchFn = (item: SavedAlbum) =>
+      item.id === album.id ||
+      (item.title.trim().toLowerCase() === normTitle &&
+        item.artistName.trim().toLowerCase() === normArtist);
+
+    const exists = current.savedAlbums.some(matchFn);
+    if (exists) {
+      const savedAlbums = current.savedAlbums.filter((item) => !matchFn(item));
+      const next = { ...current, savedAlbums };
+      set({ savedAlbums });
+      saveToStorage(next);
+      return false;
+    }
+
+    const entry: SavedAlbum = {
+      ...album,
+      tracks: sanitizeTrackList(album.tracks, 200),
+      savedAt: new Date().toISOString(),
+    };
+    const savedAlbums = [entry, ...current.savedAlbums.filter((item) => !matchFn(item))];
+
+    let importedTracks = current.importedTracks;
+    if (entry.tracks.length > 0) {
+      const newIds = new Set(entry.tracks.map((t) => t.id));
+      importedTracks = [
+        ...entry.tracks,
+        ...current.importedTracks.filter((item) => !newIds.has(item.id)),
+      ];
+    }
+
+    const next = { ...current, savedAlbums, importedTracks };
+    set({ savedAlbums, importedTracks });
+    saveToStorage(next);
+    return true;
+  },
+
+  removeSavedAlbum: (albumId) => {
+    const current = get();
+    const savedAlbums = current.savedAlbums.filter((item) => item.id !== albumId);
+    const next = { ...current, savedAlbums };
+    set({ savedAlbums });
+    saveToStorage(next);
+  },
+
+  isAlbumSaved: (albumIdOrTitle, artistName) => {
+    const cleanKey = albumIdOrTitle.trim();
+    const normTitle = cleanKey.toLowerCase();
+    const normArtist = (artistName ?? "").trim().toLowerCase();
+    return get().savedAlbums.some((item) => {
+      if (item.id === cleanKey) return true;
+      if (!normTitle) return false;
+      const titleMatch = item.title.trim().toLowerCase() === normTitle;
+      if (!titleMatch) return false;
+      return !normArtist || item.artistName.trim().toLowerCase() === normArtist;
+    });
+  },
+
   recordRecentlyPlayed: (track) => {
     const current = get();
     if (current.recentlyPlayed[0]?.id === track.id) return;
@@ -423,6 +542,23 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
       title: title.trim() || "New Playlist",
       description: description.trim(),
       tracks: [],
+      createdAt: new Date().toISOString(),
+    };
+    const playlists = [playlist, ...current.playlists];
+    const next = { ...current, playlists };
+    set({ playlists });
+    saveToStorage(next);
+    return playlist;
+  },
+
+  createPlaylistWithTracks: (title, description, tracks) => {
+    const current = get();
+    const cleanTracks = sanitizeTrackList(tracks, 200);
+    const playlist: LocalPlaylist = {
+      id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: title.trim() || "New Playlist",
+      description: description.trim(),
+      tracks: cleanTracks,
       createdAt: new Date().toISOString(),
     };
     const playlists = [playlist, ...current.playlists];

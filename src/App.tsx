@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from "react";
 import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AlbumView } from "@/components/catalog/AlbumView";
 import { ArtistView } from "@/components/catalog/ArtistView";
 import { ImportLinkView } from "@/components/catalog/ImportLinkView";
 import { LibraryView } from "@/components/catalog/LibraryView";
@@ -38,6 +39,11 @@ function ScrollToTop() {
 function ArtistRouteWrapper() {
   const { id } = useParams();
   return <ArtistView artistId={id ?? ""} />;
+}
+
+function AlbumRouteWrapper() {
+  const { id } = useParams();
+  return <AlbumView albumId={id ?? ""} />;
 }
 
 function NativeContextGuard() {
@@ -86,6 +92,8 @@ function MainDesktopApp() {
                 <Route path="/recap" element={<RecapPage />} />
                 <Route path="/import" element={<ImportLinkView />} />
                 <Route path="/artist/:id" element={<ArtistRouteWrapper />} />
+                <Route path="/album/:id" element={<AlbumRouteWrapper />} />
+                <Route path="/albums/:id" element={<AlbumRouteWrapper />} />
                 <Route path="/settings" element={<DesktopSettingsPage />} />
                 <Route
                   path="/settings/account"

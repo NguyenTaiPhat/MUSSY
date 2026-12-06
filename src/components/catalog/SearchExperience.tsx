@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { SearchResultsSkeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import type { ArtistSummary } from "@/lib/audio/artist-catalog";
+import { buildAlbumHref } from "@/lib/utils/album-route";
 import {
   handleArtworkImgError,
   handleArtworkImgLoad,
@@ -305,24 +306,39 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
     ).values(),
   );
 
-  // Unique albums derived from search results
+  // Unique albums derived from search results (grouping matching tracks)
   const uniqueAlbums = Array.from(
-    new Map(
-      combinedResults.map((t) => {
-        const albumTitle = t.albumTitle?.trim() || `${t.title} (Single)`;
-        return [
-          albumTitle.toLowerCase(),
-          {
-            title: albumTitle,
-            artistName: t.artistName,
-            coverUrl: t.coverUrl,
-            sourceProvider: t.sourceProvider,
-            track: t,
-            isSingle: !t.albumTitle,
-          },
-        ];
-      }),
-    ).values(),
+    combinedResults.reduce((acc, item) => {
+      const albumTitle = item.albumTitle?.trim() || `${item.title} (Single)`;
+      const key = albumTitle.toLowerCase();
+      const existing = acc.get(key);
+      if (existing) {
+        existing.tracks.push(item);
+      } else {
+        acc.set(key, {
+          title: albumTitle,
+          artistName: item.artistName,
+          artistId: item.artistId,
+          albumId: item.albumId,
+          coverUrl: item.coverUrl,
+          sourceProvider: item.sourceProvider,
+          track: item,
+          tracks: [item],
+          isSingle: !item.albumTitle,
+        });
+      }
+      return acc;
+    }, new Map<string, {
+      title: string;
+      artistName: string;
+      artistId: string | null;
+      albumId: string | null;
+      coverUrl: string | null;
+      sourceProvider: string | undefined;
+      track: PlayerTrack;
+      tracks: PlayerTrack[];
+      isSingle: boolean;
+    }>()).values(),
   );
 
   // Matching playlists from library
@@ -625,41 +641,63 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
                 {t.albums} ({uniqueAlbums.length})
               </h2>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {uniqueAlbums.map((album) => (
-                  <div
-                    key={album.title}
-                    className="group relative flex flex-col rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-all duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-raised)]"
-                  >
-                    <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-[12px] bg-[var(--bg-canvas)] shadow-md">
-                      {album.coverUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={album.coverUrl}
-                          alt={album.title}
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
-                          <Disc3 size={40} />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Play ${album.title}`}
-                        onClick={() => playTrack(album.track, combinedResults)}
-                        className="absolute right-2.5 bottom-2.5 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] opacity-0 shadow-lg transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100"
-                      >
-                        <Play size={18} fill="currentColor" />
-                      </button>
+                {uniqueAlbums.map((album) => {
+                  const albumHref = buildAlbumHref({
+                    id: album.albumId,
+                    title: album.title,
+                    artistName: album.artistName,
+                    artistId: album.artistId,
+                    coverUrl: album.coverUrl,
+                    type: album.isSingle ? "single" : "album",
+                    tracks: album.tracks,
+                  });
+                  return (
+                    <div
+                      key={album.title}
+                      className="group relative flex flex-col rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-colors duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-raised)]"
+                    >
+                      <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-[12px] bg-[var(--bg-canvas)] shadow-md">
+                        <Link
+                          href={albumHref}
+                          aria-label={`Open album ${album.title}`}
+                          className="mussy-focus-ring block h-full w-full"
+                        >
+                          {album.coverUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={album.coverUrl}
+                              alt={album.title}
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                              <Disc3 size={40} />
+                            </div>
+                          )}
+                        </Link>
+                        <button
+                          type="button"
+                          aria-label={`Play ${album.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            playTrack(album.tracks[0] ?? album.track, album.tracks.length > 0 ? album.tracks : combinedResults, 0);
+                          }}
+                          className="absolute right-2.5 bottom-2.5 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] opacity-0 shadow-lg transition-[transform,opacity] duration-200 group-hover:translate-y-0 group-hover:opacity-100"
+                        >
+                          <Play size={18} fill="currentColor" />
+                        </button>
+                      </div>
+                      <Link href={albumHref} className="mussy-focus-ring min-w-0 rounded-[4px] hover:underline">
+                        <h4 className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+                          {album.title}
+                        </h4>
+                      </Link>
+                      <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                        {album.artistName} · {album.isSingle ? t.singleLabel : t.albumLabel}
+                      </p>
                     </div>
-                    <h4 className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                      {album.title}
-                    </h4>
-                    <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                      {album.artistName} · {album.isSingle ? t.singleLabel : t.albumLabel}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           ) : category === "playlists" ? (

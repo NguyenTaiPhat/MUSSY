@@ -535,7 +535,7 @@ export function ExpandedPlayer() {
                 aria-selected={panelTab === "queue"}
                 onClick={() => setPanelTab("queue")}
                 className={cn(
-                  "mussy-focus-ring pb-2.5 text-center text-[12px] font-bold uppercase tracking-[0.08em] transition-[color,transform] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] active:scale-95",
+                  "mussy-focus-ring pb-2.5 text-center text-[13px] font-medium transition-[color,transform] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] active:scale-[0.98]",
                   panelTab === "queue"
                     ? "text-[var(--ep-text)]"
                     : "text-[var(--ep-text-muted)] hover:text-[var(--ep-text-secondary)]",
@@ -549,7 +549,7 @@ export function ExpandedPlayer() {
                 aria-selected={panelTab === "lyrics"}
                 onClick={() => setPanelTab("lyrics")}
                 className={cn(
-                  "mussy-focus-ring pb-2.5 text-center text-[12px] font-bold uppercase tracking-[0.08em] transition-[color,transform] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] active:scale-95",
+                  "mussy-focus-ring pb-2.5 text-center text-[13px] font-medium transition-[color,transform] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] active:scale-[0.98]",
                   panelTab === "lyrics"
                     ? "text-[var(--ep-text)]"
                     : "text-[var(--ep-text-muted)] hover:text-[var(--ep-text-secondary)]",
@@ -586,7 +586,7 @@ export function ExpandedPlayer() {
                   aria-hidden={panelTab !== "queue" || undefined}
                   data-state={panelTab === "queue" ? "active" : "inactive"}
                   className={cn(
-                    "no-scrollbar h-full w-1/2 min-w-0 overflow-y-auto overflow-x-hidden pr-1 transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
+                    "no-scrollbar h-full w-1/2 min-w-0 overflow-y-auto overflow-x-hidden transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
                     panelTab === "queue"
                       ? "opacity-100 scale-100 blur-0"
                       : "pointer-events-none opacity-0 scale-[0.97] blur-[2px]",
@@ -600,7 +600,7 @@ export function ExpandedPlayer() {
                   aria-hidden={panelTab !== "lyrics" || undefined}
                   data-state={panelTab === "lyrics" ? "active" : "inactive"}
                   className={cn(
-                    "no-scrollbar flex h-full w-1/2 min-w-0 flex-col overflow-hidden pl-1 transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
+                    "no-scrollbar flex h-full w-1/2 min-w-0 flex-col overflow-hidden transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
                     panelTab === "lyrics"
                       ? "opacity-100 scale-100 blur-0"
                       : "pointer-events-none opacity-0 scale-[0.97] blur-[2px]",

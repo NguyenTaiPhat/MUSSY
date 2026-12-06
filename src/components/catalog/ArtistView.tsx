@@ -32,14 +32,12 @@ import {
   type YTPlayerInstance,
 } from "@/components/player/YouTubeEmbedDeck";
 import { Button } from "@/components/ui/Button";
-import {
-  ArtistProfileSkeleton,
-  TrackRowSkeleton,
-} from "@/components/ui/Skeleton";
+import { ArtistProfileSkeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import { useToast } from "@/components/ui/ToastProvider";
-import type { ArtistProfile, ArtistRelease } from "@/lib/audio/artist-catalog";
+import type { ArtistProfile } from "@/lib/audio/artist-catalog";
 import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
+import { buildAlbumHref } from "@/lib/utils/album-route";
 import { formatCollabText } from "@/lib/utils/artist-credits";
 import {
   handleArtworkImgError,
@@ -356,11 +354,6 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   >("idle");
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_TRACKS);
   const [trackFilter, setTrackFilter] = useState<TrackFilterTab>("all");
-  const [selectedRelease, setSelectedRelease] = useState<ArtistRelease | null>(
-    null,
-  );
-  const [releaseTracks, setReleaseTracks] = useState<PlayerTrack[]>([]);
-  const [releaseLoading, setReleaseLoading] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [trackQuery, setTrackQuery] = useState("");
   const [savedAll, setSavedAll] = useState(false);
@@ -371,7 +364,6 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   };
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const releasePanelRef = useRef<HTMLDivElement | null>(null);
 
   const currentTrackId = usePlayerStore((s) => s.currentTrack?.id ?? null);
   const status = usePlayerStore((s) => s.status);
@@ -414,8 +406,6 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         setLoadedHeroUrl(null);
         setVisibleCount(INITIAL_VISIBLE_TRACKS);
         setTrackFilter("all");
-        setSelectedRelease(null);
-        setReleaseTracks([]);
         setTrackQuery("");
         setSearchOpen(false);
         setSavedAll(false);
@@ -550,35 +540,6 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         title: isVi ? "Không thể sao chép liên kết" : "Could not copy link",
         tone: "negative",
       });
-    }
-  };
-
-  const handleOpenRelease = async (release: ArtistRelease) => {
-    setSelectedRelease(release);
-    setReleaseTracks([]);
-    setReleaseLoading(true);
-    requestAnimationFrame(() => {
-      releasePanelRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    });
-    try {
-      const params = new URLSearchParams();
-      if (release.browseId) params.set("browseId", release.browseId);
-      if (release.playlistId) params.set("playlistId", release.playlistId);
-      if (artist?.name) params.set("artistName", artist.name);
-      params.set("albumTitle", release.title);
-      if (release.coverUrl) params.set("coverUrl", release.coverUrl);
-      const res = await fetch(`/api/artists/release?${params.toString()}`);
-      const json = (await res.json()) as {
-        data?: { tracks?: PlayerTrack[] };
-      };
-      setReleaseTracks(json.data?.tracks ?? []);
-    } catch {
-      setReleaseTracks([]);
-    } finally {
-      setReleaseLoading(false);
     }
   };
 
@@ -1097,229 +1058,92 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         )}
       </section>
 
-      {/* Inline Album / Single Detail Drawer */}
-      {selectedRelease ? (
-        <section
-          ref={releasePanelRef}
-          aria-label="Selected release tracklist"
-          className="animate-page-enter space-y-4 rounded-[20px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 sm:p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-md">
-                {selectedRelease.coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={selectedRelease.coverUrl}
-                    alt={selectedRelease.title}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <Disc3 size={28} className="text-[var(--text-muted)]" />
-                  </div>
-                )}
-              </div>
-              <div className="min-w-0 space-y-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                  {selectedRelease.type === "album"
-                    ? "Album"
-                    : selectedRelease.type === "ep"
-                      ? "EP"
-                      : isVi
-                        ? "Đĩa đơn"
-                        : "Single"}
-                  {selectedRelease.year ? ` • ${selectedRelease.year}` : ""}
-                </p>
-                <h3 className="truncate text-[18px] font-bold text-[var(--text-primary)] sm:text-[20px]">
-                  {selectedRelease.title}
-                </h3>
-                <p className="text-[12.5px] text-[var(--text-muted)]">
-                  {releaseLoading
-                    ? isVi
-                      ? "Đang tải danh sách bài..."
-                      : "Loading tracks..."
-                    : `${releaseTracks.length} ${isVi ? "bài hát" : "tracks"}`}
-                </p>
-              </div>
+      {/* 2 & 3. Singles & EPs + Albums Horizontal Shelves (open dedicated /album page) */}
+      {(
+        [
+          {
+            items: singles,
+            ariaLabel: "Singles and EPs",
+            heading: isVi ? "Đĩa đơn" : "Singles & EPs",
+            fallbackType: isVi ? "Đĩa đơn" : "Single",
+          },
+          {
+            items: albums,
+            ariaLabel: "Albums",
+            heading: "Albums",
+            fallbackType: "Album",
+          },
+        ] as const
+      ).map((shelf) =>
+        shelf.items.length > 0 ? (
+          <section key={shelf.ariaLabel} aria-label={shelf.ariaLabel} className="space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+                {shelf.heading}
+              </h2>
+              <span className="font-mono-time text-[12.5px] text-[var(--text-muted)]">
+                {shelf.items.length}
+              </span>
             </div>
-
-            <div className="flex items-center gap-2">
-              {releaseTracks.length > 0 ? (
-                <Button
-                  type="button"
-                  variant="accent"
-                  size="sm"
-                  onClick={() => playTrack(releaseTracks[0]!, releaseTracks, 0)}
-                  className="gap-1.5 rounded-full"
+            <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
+              {shelf.items.map((release) => (
+                <Link
+                  key={release.id}
+                  href={buildAlbumHref({
+                    id: release.id,
+                    browseId: release.browseId,
+                    playlistId: release.playlistId,
+                    title: release.title,
+                    artistName: artist.name,
+                    artistId: artist.browseId ?? artist.id,
+                    coverUrl: release.coverUrl,
+                    year: release.year,
+                    type: release.type,
+                  })}
+                  className="mussy-focus-ring group flex w-[152px] shrink-0 flex-col gap-2 rounded-[14px] text-left sm:w-[172px]"
                 >
-                  <Play size={14} fill="currentColor" strokeWidth={0} />
-                  <span>{isVi ? "Phát toàn bộ" : "Play all"}</span>
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setSelectedRelease(null)}
-                className="gap-1 rounded-full"
-              >
-                <X size={14} strokeWidth={1.75} />
-                <span>{isVi ? "Đóng" : "Close"}</span>
-              </Button>
-            </div>
-          </div>
-
-          {releaseLoading ? (
-            <TrackRowSkeleton count={4} bare className="pt-2" />
-          ) : releaseTracks.length === 0 ? (
-            <StateCard
-              icon={Disc3}
-              title={isVi ? "Chưa tải được danh sách bài" : "Could not load tracks"}
-              description={
-                isVi
-                  ? "Bạn có thể nghe toàn bộ bài hát ở mục Phổ biến phía trên."
-                  : "Browse the Popular section above to play available tracks."
-              }
-            />
-          ) : (
-            <div className="divide-y divide-[var(--border-hairline)]/60 pt-1">
-              {releaseTracks.map((track, idx) => (
-                <TrackRow
-                  key={track.id}
-                  track={track}
-                  queue={releaseTracks}
-                  index={idx}
-                  showSourceBadge={false}
-                />
+                  <div className="relative aspect-square w-full overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-md">
+                    {release.coverUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={
+                          upgradeArtworkUrl(release.coverUrl, { mode: "thumb" }) ??
+                          release.coverUrl
+                        }
+                        alt={release.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onLoad={handleArtworkImgLoad}
+                        onError={handleArtworkImgError}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <Disc3 size={32} className="text-[var(--text-muted)]" />
+                      </div>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2.5 bottom-2.5 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full bg-[var(--accent)] text-white opacity-0 shadow-lg transition-[transform,opacity] duration-200 group-hover:translate-y-0 group-hover:opacity-100"
+                    >
+                      <Play size={15} fill="currentColor" strokeWidth={0} className="ml-0.5" />
+                    </span>
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                      {release.title}
+                    </p>
+                    <p className="truncate text-[12px] text-[var(--text-muted)]">
+                      {release.year ?? release.subtitle ?? shelf.fallbackType}
+                    </p>
+                  </div>
+                </Link>
               ))}
             </div>
-          )}
-        </section>
-      ) : null}
-
-      {/* 2. Singles & EPs Horizontal Shelf */}
-      {singles.length > 0 ? (
-        <section aria-label="Singles and EPs" className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
-              {isVi ? "Đĩa đơn" : "Singles & EPs"}
-            </h2>
-            <span className="font-mono-time text-[12.5px] text-[var(--text-muted)]">
-              {singles.length}
-            </span>
-          </div>
-          <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-            {singles.map((release) => (
-              <button
-                key={release.id}
-                type="button"
-                onClick={() => void handleOpenRelease(release)}
-                className="mussy-focus-ring group flex w-[152px] shrink-0 flex-col gap-2 text-left sm:w-[172px]"
-              >
-                <div className="relative aspect-square w-full overflow-hidden rounded-[14px] bg-[var(--bg-raised)] shadow-md">
-                  {release.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={
-                        upgradeArtworkUrl(release.coverUrl, { mode: "thumb" }) ??
-                        release.coverUrl
-                      }
-                      alt={release.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onLoad={handleArtworkImgLoad}
-                      onError={handleArtworkImgError}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center">
-                      <Disc3 size={32} className="text-[var(--text-muted)]" />
-                    </div>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-2.5 bottom-2.5 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full bg-[var(--accent)] text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100"
-                  >
-                    <Play size={15} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  </span>
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                    {release.title}
-                  </p>
-                  <p className="truncate text-[12px] text-[var(--text-muted)]">
-                    {release.year ?? release.subtitle ?? (isVi ? "Đĩa đơn" : "Single")}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* 3. Albums Horizontal Shelf */}
-      {albums.length > 0 ? (
-        <section aria-label="Albums" className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
-              Albums
-            </h2>
-            <span className="font-mono-time text-[12.5px] text-[var(--text-muted)]">
-              {albums.length}
-            </span>
-          </div>
-          <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-            {albums.map((release) => (
-              <button
-                key={release.id}
-                type="button"
-                onClick={() => void handleOpenRelease(release)}
-                className="mussy-focus-ring group flex w-[152px] shrink-0 flex-col gap-2 text-left sm:w-[172px]"
-              >
-                <div className="relative aspect-square w-full overflow-hidden rounded-[14px] bg-[var(--bg-raised)] shadow-md">
-                  {release.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={
-                        upgradeArtworkUrl(release.coverUrl, { mode: "thumb" }) ??
-                        release.coverUrl
-                      }
-                      alt={release.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onLoad={handleArtworkImgLoad}
-                      onError={handleArtworkImgError}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center">
-                      <Disc3 size={32} className="text-[var(--text-muted)]" />
-                    </div>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-2.5 bottom-2.5 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full bg-[var(--accent)] text-white opacity-0 shadow-lg transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100"
-                  >
-                    <Play size={15} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  </span>
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                    {release.title}
-                  </p>
-                  <p className="truncate text-[12px] text-[var(--text-muted)]">
-                    {release.year ?? release.subtitle ?? "Album"}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+          </section>
+        ) : null,
+      )}
 
       {/* 4. Videos 16:9 Horizontal Shelf */}
       {videos.length > 0 ? (

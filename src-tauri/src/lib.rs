@@ -14,7 +14,11 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 struct DesktopState {
     close_to_tray: AtomicBool,
+    widget_always_on_top: AtomicBool,
 }
+
+const DEFAULT_WIDGET_WIDTH: f64 = 348.0;
+const DEFAULT_WIDGET_HEIGHT: f64 = 204.0;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +67,15 @@ fn toggle_floating_window(
     width: f64,
     height: f64,
 ) -> Result<bool, String> {
+    let is_widget = label == "widget";
+    let always_on_top = if is_widget {
+        app.state::<DesktopState>()
+            .widget_always_on_top
+            .load(Ordering::Relaxed)
+    } else {
+        true
+    };
+
     if let Some(win) = app.get_webview_window(label) {
         let visible = win.is_visible().unwrap_or(false);
         if visible {
@@ -71,13 +84,14 @@ fn toggle_floating_window(
             return Ok(false);
         } else {
             let _ = win.show();
+            let _ = win.unminimize();
+            let _ = win.set_always_on_top(always_on_top);
             let _ = win.set_focus();
             emit_window_states(app);
             return Ok(true);
         }
     }
 
-    let is_widget = label == "widget";
     let url = WebviewUrl::App(format!("index.html#{route}").into());
     let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title(if is_widget {
@@ -89,7 +103,7 @@ fn toggle_floating_window(
         .center()
         .decorations(false)
         .transparent(true)
-        .always_on_top(!is_widget)
+        .always_on_top(always_on_top)
         .skip_taskbar(true)
         .resizable(is_widget)
         .visible(true)
@@ -110,7 +124,13 @@ fn toggle_floating_window(
 
 #[tauri::command]
 async fn toggle_widget_window(app: AppHandle) -> Result<bool, String> {
-    toggle_floating_window(&app, "widget", "/widget", 348.0, 204.0)
+    toggle_floating_window(
+        &app,
+        "widget",
+        "/widget",
+        DEFAULT_WIDGET_WIDTH,
+        DEFAULT_WIDGET_HEIGHT,
+    )
 }
 
 #[tauri::command]
@@ -153,6 +173,12 @@ fn get_desktop_window_states(app: AppHandle) -> WindowStatesPayload {
 
 #[tauri::command]
 fn set_window_always_on_top(app: AppHandle, label: String, value: bool) -> Result<(), String> {
+    if label == "widget" {
+        app.state::<DesktopState>()
+            .widget_always_on_top
+            .store(value, Ordering::Relaxed);
+        let _ = app.emit("mussy:widget-pin-changed", value);
+    }
     if let Some(win) = app.get_webview_window(&label) {
         win.set_always_on_top(value).map_err(|e| e.to_string())?;
     }
@@ -193,7 +219,13 @@ fn register_shortcut_action(app: &AppHandle, combo: &str, action: &'static str) 
                         "toggle_widget" => {
                             let h = app_handle.clone();
                             tauri::async_runtime::spawn(async move {
-                                let _ = toggle_floating_window(&h, "widget", "/widget", 340.0, 168.0);
+                                let _ = toggle_floating_window(
+                                    &h,
+                                    "widget",
+                                    "/widget",
+                                    DEFAULT_WIDGET_WIDTH,
+                                    DEFAULT_WIDGET_HEIGHT,
+                                );
                             });
                         }
                         "toggle_mini_lyrics" => {
@@ -298,7 +330,13 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "widget" => {
                 let h = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = toggle_floating_window(&h, "widget", "/widget", 340.0, 168.0);
+                    let _ = toggle_floating_window(
+                        &h,
+                        "widget",
+                        "/widget",
+                        DEFAULT_WIDGET_WIDTH,
+                        DEFAULT_WIDGET_HEIGHT,
+                    );
                 });
             }
             "mini_lyrics" => {
@@ -354,6 +392,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DesktopState {
             close_to_tray: AtomicBool::new(true),
+            widget_always_on_top: AtomicBool::new(true),
         })
         .manage(media_integrations::MediaIntegrationState::new())
         .manage(local_music::LocalMusicState::new())
@@ -400,6 +439,14 @@ pub fn run() {
                         api.prevent_close();
                         let _ = window.hide();
                     }
+                }
+            } else if window.label() == "widget" || window.label() == "mini-lyrics" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    emit_window_states(window.app_handle());
+                } else if matches!(event, WindowEvent::Destroyed) {
+                    emit_window_states(window.app_handle());
                 }
             }
         })

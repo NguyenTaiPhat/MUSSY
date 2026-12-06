@@ -33,6 +33,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
 import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
+import { buildAlbumHref } from "@/lib/utils/album-route";
 import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
@@ -162,9 +163,18 @@ function NowPlayingTabContent({
                   <span aria-hidden="true" className="shrink-0 opacity-45">
                     ·
                   </span>
-                  <span className="truncate text-[12px] text-[var(--rp-text-muted)]">
+                  <Link
+                    href={buildAlbumHref({
+                      id: currentTrack.albumId,
+                      title: currentTrack.albumTitle,
+                      artistName: currentTrack.artistName,
+                      artistId: currentTrack.artistId,
+                      coverUrl: currentTrack.coverUrl,
+                    })}
+                    className="mussy-focus-ring truncate rounded-[4px] text-[12px] text-[var(--rp-text-muted)] hover:text-[var(--rp-text)] hover:underline"
+                  >
                     {currentTrack.albumTitle}
-                  </span>
+                  </Link>
                 </>
               ) : null}
             </div>
@@ -538,7 +548,22 @@ function ArtistTabContent() {
               {t.releaseLabel}
             </dt>
             <dd className="min-w-0 text-right font-medium text-[var(--rp-text)]">
-              {currentTrack.albumTitle || (isVi ? "Đĩa đơn" : "Single")}
+              {currentTrack.albumTitle ? (
+                <Link
+                  href={buildAlbumHref({
+                    id: currentTrack.albumId,
+                    title: currentTrack.albumTitle,
+                    artistName: currentTrack.artistName,
+                    artistId: currentTrack.artistId,
+                    coverUrl: currentTrack.coverUrl,
+                  })}
+                  className="mussy-focus-ring rounded-[4px] hover:underline"
+                >
+                  {currentTrack.albumTitle}
+                </Link>
+              ) : (
+                isVi ? "Đĩa đơn" : "Single"
+              )}
             </dd>
           </div>
           <div className="flex items-start justify-between gap-3">

@@ -4,6 +4,7 @@ import { Link } from "@/lib/router";
 import { useSearchParams } from "@/lib/router";
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import {
+  Disc3,
   FolderOpen,
   FolderPlus,
   LayoutGrid,
@@ -29,13 +30,23 @@ import {
   pickLocalMusicFolder,
   scanLocalMusicFolder,
 } from "@/lib/desktop/tauri-bridge";
+import { buildAlbumHref } from "@/lib/utils/album-route";
+import { upgradeArtworkUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { useTranslation } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
-type LibraryTab = "all" | "local" | "imported" | "liked" | "playlists" | "artists" | "recent";
+type LibraryTab =
+  | "all"
+  | "local"
+  | "imported"
+  | "liked"
+  | "playlists"
+  | "albums"
+  | "artists"
+  | "recent";
 
 export function LibraryView() {
   const { language, t } = useTranslation();
@@ -47,6 +58,7 @@ export function LibraryView() {
     rawTabParam === "imported" ||
     rawTabParam === "liked" ||
     rawTabParam === "playlists" ||
+    rawTabParam === "albums" ||
     rawTabParam === "artists" ||
     rawTabParam === "recent"
       ? rawTabParam
@@ -61,8 +73,10 @@ export function LibraryView() {
   const importedTracks = useUserLibraryStore((s) => s.importedTracks);
   const recentlyPlayed = useUserLibraryStore((s) => s.recentlyPlayed);
   const playlists = useUserLibraryStore((s) => s.playlists);
+  const savedAlbums = useUserLibraryStore((s) => s.savedAlbums);
   const followedArtists = useUserLibraryStore((s) => s.followedArtists);
   const toggleFollowArtist = useUserLibraryStore((s) => s.toggleFollowArtist);
+  const removeSavedAlbum = useUserLibraryStore((s) => s.removeSavedAlbum);
   const createPlaylist = useUserLibraryStore((s) => s.createPlaylist);
   const deletePlaylist = useUserLibraryStore((s) => s.deletePlaylist);
   const removeImportedTrack = useUserLibraryStore((s) => s.removeImportedTrack);
@@ -251,6 +265,7 @@ export function LibraryView() {
               { id: "imported", label: `${t.tabAddedLinks} (${importedTracks.length})` },
               { id: "liked", label: `${t.tabLiked} (${likedTracks.length})` },
               { id: "playlists", label: `${t.tabPlaylists} (${playlists.length})` },
+              { id: "albums", label: `${t.tabAlbums} (${savedAlbums.length})` },
               { id: "artists", label: `${t.tabArtists} (${followedArtists.length})` },
               { id: "recent", label: t.tabRecent },
             ] as const
@@ -275,7 +290,7 @@ export function LibraryView() {
           })}
         </div>
 
-        {tab !== "playlists" && tab !== "artists" ? (
+        {tab !== "playlists" && tab !== "albums" && tab !== "artists" ? (
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search
@@ -430,6 +445,98 @@ export function LibraryView() {
                 </div>
               </div>
             ))}
+          </div>
+        )
+      ) : tab === "albums" ? (
+        savedAlbums.length === 0 ? (
+          <StateCard
+            icon={Disc3}
+            title={t.noSavedAlbumsYet}
+            description={t.noSavedAlbumsDesc}
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {savedAlbums.map((album) => {
+              const safeCover = upgradeArtworkUrl(album.coverUrl, {
+                mode: "thumb",
+                size: 400,
+              });
+              const albumHref = buildAlbumHref({
+                id: album.id,
+                browseId: album.browseId,
+                playlistId: album.playlistId,
+                title: album.title,
+                artistName: album.artistName,
+                artistId: album.artistId,
+                coverUrl: album.coverUrl,
+                year: album.year,
+                type: album.type,
+                tracks: album.tracks,
+              });
+              return (
+                <div
+                  key={album.id}
+                  className="group relative flex flex-col rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-colors duration-150 hover:bg-[var(--bg-raised)]"
+                >
+                  <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-[12px] bg-[var(--bg-canvas)] shadow-md">
+                    <Link
+                      href={albumHref}
+                      aria-label={album.title}
+                      className="mussy-focus-ring block h-full w-full"
+                    >
+                      {safeCover ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={safeCover}
+                          alt={album.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                          <Disc3 size={36} />
+                        </div>
+                      )}
+                    </Link>
+                    {album.tracks.length > 0 ? (
+                      <button
+                        type="button"
+                        aria-label={`Play ${album.title}`}
+                        onClick={() => playTrack(album.tracks[0]!, album.tracks, 0)}
+                        className="absolute right-2.5 bottom-2.5 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] opacity-0 shadow-lg transition-[transform,opacity] duration-200 group-hover:translate-y-0 group-hover:opacity-100"
+                      >
+                        <Play size={16} fill="currentColor" strokeWidth={0} className="ml-0.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      href={albumHref}
+                      className="mussy-focus-ring min-w-0 flex-1 rounded-[4px]"
+                    >
+                      <p className="truncate text-[14px] font-semibold text-[var(--text-primary)] group-hover:underline">
+                        {album.title}
+                      </p>
+                      <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                        {album.artistName}
+                      </p>
+                      <p className="font-mono-time truncate text-[11.5px] text-[var(--text-muted)]">
+                        {album.tracks.length} {isVi ? t.songsFullUnit : "tracks"}
+                        {album.year ? ` · ${album.year}` : ""}
+                      </p>
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label={`Remove saved album ${album.title}`}
+                      onClick={() => removeSavedAlbum(album.id)}
+                      className="mussy-focus-ring flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-muted)] hover:bg-[var(--bg-canvas)] hover:text-[var(--status-negative)]"
+                    >
+                      <Trash2 size={13} strokeWidth={1.5} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )
       ) : tab === "artists" ? (

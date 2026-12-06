@@ -191,6 +191,7 @@ export const TRANSLATIONS = {
     tabLiked: "Đã thích",
     tabPlaylists: "Danh sách phát",
     tabArtists: "Nghệ sĩ",
+    tabAlbums: "Album",
     tabRecent: "Nghe gần đây",
     filterPlaceholder: "Lọc...",
     sortPrefix: "Sắp xếp",
@@ -204,6 +205,12 @@ export const TRANSLATIONS = {
     noFollowedArtistsDesc:
       "Tìm kiếm nghệ sĩ hoặc bấm 'Theo dõi' trên trang của họ để thêm vào danh sách.",
     followedArtistBadge: "Nghệ sĩ đã theo dõi",
+    noSavedAlbumsYet: "Chưa lưu album nào",
+    noSavedAlbumsDesc:
+      "Mở trang album bất kỳ và bấm 'Lưu hết album' để thêm toàn bộ bài hát vào thư viện.",
+    saveAlbum: "Lưu hết album",
+    savedAlbum: "Đã lưu album",
+    saveAsPlaylist: "Lưu thành playlist",
     viewPage: "Xem trang",
     unfollow: "Bỏ theo dõi",
     noAddedLinksYet: "Chưa có link nhạc nào được thêm",
@@ -283,13 +290,13 @@ export const TRANSLATIONS = {
     instrumentalTrackDesc: "Bản thu này là nhạc hòa tấu không lời.",
 
     // Queue
-    queueSearchPlaceholder: "Tìm bài hát để thêm hoặc phát tiếp theo...",
+    queueSearchPlaceholder: "Tìm bài hát để thêm",
     searchResults: "Kết quả tìm kiếm",
     noMatchingQueueTracks:
-      "Không tìm thấy bài hát phù hợp. Thử tìm từ khóa khác.",
-    playNext: "Phát tiếp",
+      "Không tìm thấy bài hát phù hợp",
+    playNext: "Phát tiếp theo",
     queuedNext: "Đã xếp tiếp",
-    addToQueue: "Hàng đợi",
+    addToQueue: "Thêm vào hàng đợi",
     addedToQueue: "Đã thêm",
     queueEmpty: "Danh sách chờ trống",
     queueEmptyDesc: "Tìm kiếm bài hát phía trên để thêm vào danh sách chờ.",
@@ -482,6 +489,7 @@ export const TRANSLATIONS = {
     tabLiked: "Liked",
     tabPlaylists: "Playlists",
     tabArtists: "Artists",
+    tabAlbums: "Albums",
     tabRecent: "Recently played",
     filterPlaceholder: "Filter...",
     sortPrefix: "Sort",
@@ -495,6 +503,12 @@ export const TRANSLATIONS = {
     noFollowedArtistsDesc:
       "Search for artists or click Follow on their page to add them here.",
     followedArtistBadge: "Followed artist",
+    noSavedAlbumsYet: "No saved albums yet",
+    noSavedAlbumsDesc:
+      "Open any album page and click 'Save whole album' to store the full release in your library.",
+    saveAlbum: "Save whole album",
+    savedAlbum: "Album saved",
+    saveAsPlaylist: "Save as playlist",
     viewPage: "View page",
     unfollow: "Unfollow",
     noAddedLinksYet: "No added music links yet",
@@ -574,13 +588,12 @@ export const TRANSLATIONS = {
     instrumentalTrackDesc: "This recording is marked as instrumental.",
 
     // Queue
-    queueSearchPlaceholder: "Search tracks to add or play next...",
+    queueSearchPlaceholder: "Find a track to add",
     searchResults: "Search results",
-    noMatchingQueueTracks:
-      "No matching tracks found. Try another search.",
+    noMatchingQueueTracks: "No matching tracks found",
     playNext: "Play next",
     queuedNext: "Queued next",
-    addToQueue: "Queue",
+    addToQueue: "Add to queue",
     addedToQueue: "Added",
     queueEmpty: "Queue is empty",
     queueEmptyDesc: "Search tracks above to add them to your queue.",

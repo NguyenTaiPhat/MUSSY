@@ -136,6 +136,10 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
       await safeInvoke("set_close_to_tray", {
         enabled: get().closeToTray,
       });
+      await safeInvoke("set_window_always_on_top", {
+        label: "widget",
+        value: get().widgetAlwaysOnTop,
+      });
       await registerDesktopHotkeys(get().hotkeys);
     }
     set({ hydrated: true });
@@ -207,6 +211,12 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   toggleWidget: async () => {
     const isOpen = await toggleWidgetWindow();
     set({ widgetOpen: isOpen });
+    if (isOpen) {
+      void safeInvoke("set_window_always_on_top", {
+        label: "widget",
+        value: get().widgetAlwaysOnTop,
+      });
+    }
   },
 
   toggleMiniLyrics: async () => {

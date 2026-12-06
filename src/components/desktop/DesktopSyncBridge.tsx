@@ -198,6 +198,7 @@ export function DesktopSyncBridge() {
     let unlistenCmd: (() => void) | null = null;
     let unlistenAuth: (() => void) | null = null;
     let unlistenWinState: (() => void) | null = null;
+    let unlistenPin: (() => void) | null = null;
 
     void listenEvent<RemoteCommandPayload>("mussy:remote-command", (cmd) => {
       const store = usePlayerStore.getState();
@@ -271,11 +272,21 @@ export function DesktopSyncBridge() {
       else unlistenWinState = fn;
     });
 
+    void listenEvent<boolean>("mussy:widget-pin-changed", (value) => {
+      if (typeof value === "boolean") {
+        useDesktopStore.setState({ widgetAlwaysOnTop: value });
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenPin = fn;
+    });
+
     return () => {
       disposed = true;
       unlistenCmd?.();
       unlistenAuth?.();
       unlistenWinState?.();
+      unlistenPin?.();
     };
   }, []);
 
