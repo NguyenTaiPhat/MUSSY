@@ -13,6 +13,10 @@ export function ThemeSync() {
   const language = useLanguageStore((s) => s.language);
   const hydrateLanguage = useLanguageStore((s) => s.hydrateLanguage);
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const surfaceStyle = useDesktopStore((s) => s.surfaceStyle);
+  const surfaceOpacity = useDesktopStore((s) => s.surfaceOpacity);
+  const surfaceBlur = useDesktopStore((s) => s.surfaceBlur);
+  const motionStyle = useDesktopStore((s) => s.motionStyle);
   const reduceBlur = useDesktopStore((s) => s.reduceBlur);
   const reduceMotion = useDesktopStore((s) => s.reduceMotion);
   const lowResArtwork = useDesktopStore((s) => s.lowResArtwork);
@@ -44,6 +48,16 @@ export function ThemeSync() {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-bg-mode", backgroundMode);
+    root.setAttribute("data-surface-style", surfaceStyle);
+    root.setAttribute("data-motion-style", reduceMotion ? "minimal" : motionStyle);
+    root.style.setProperty(
+      "--surface-opacity",
+      (Math.max(15, Math.min(100, surfaceOpacity)) / 100).toFixed(2),
+    );
+    root.style.setProperty(
+      "--surface-blur",
+      reduceBlur ? "0px" : `${Math.max(0, Math.min(32, surfaceBlur))}px`,
+    );
     if (reduceBlur) {
       root.setAttribute("data-reduce-blur", "true");
     } else {
@@ -55,7 +69,16 @@ export function ThemeSync() {
       root.removeAttribute("data-reduce-motion");
     }
     setArtworkLowResCap(lowResArtwork);
-  }, [backgroundMode, lowResArtwork, reduceBlur, reduceMotion]);
+  }, [
+    backgroundMode,
+    lowResArtwork,
+    motionStyle,
+    reduceBlur,
+    reduceMotion,
+    surfaceBlur,
+    surfaceOpacity,
+    surfaceStyle,
+  ]);
 
   useEffect(() => {
     const handleDragStart = (event: DragEvent) => {

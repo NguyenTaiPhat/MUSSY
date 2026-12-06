@@ -1,5 +1,6 @@
 import { CircleCheck } from "@/components/ui/CircleCheck";
 import {
+  CollapsiblePanel,
   SegmentedControl,
   SettingsControlRow,
   SettingsGroup,
@@ -184,8 +185,8 @@ export function SettingsAudioSection() {
           onChange={setSponsorBlockEnabled}
         />
 
-        {sponsorBlockEnabled ? (
-          <div className="space-y-2.5 px-4 py-3.5">
+        <CollapsiblePanel open={sponsorBlockEnabled}>
+          <div className="space-y-2.5 border-t border-[var(--border-hairline)] px-4 py-3.5">
             <p className="text-[12px] font-medium text-[var(--text-muted)]">
               {isVi ? "Phân đoạn tự động bỏ qua" : "Segments to auto-skip"}
             </p>
@@ -218,7 +219,7 @@ export function SettingsAudioSection() {
               })}
             </div>
           </div>
-        ) : null}
+        </CollapsiblePanel>
       </SettingsGroup>
     </div>
   );

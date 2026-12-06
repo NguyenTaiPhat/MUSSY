@@ -428,7 +428,7 @@ export function TrackContextMenu() {
         top: `${pos.top}px`,
       }}
       className={cn(
-        "t-dropdown fixed z-[90] w-[248px] overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)]/95 p-1.5 shadow-[0_22px_50px_-14px_rgba(0,0,0,0.65),0_1px_0_rgba(255,255,255,0.06)_inset] backdrop-blur-2xl",
+        "t-dropdown mussy-dock-glass mussy-frame fixed z-[90] w-[248px] overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)]/95 p-1.5 shadow-[0_22px_50px_-14px_rgba(0,0,0,0.65),0_1px_0_rgba(255,255,255,0.06)_inset]",
         phase === "open" && "is-open",
         phase === "closing" && "is-closing",
       )}

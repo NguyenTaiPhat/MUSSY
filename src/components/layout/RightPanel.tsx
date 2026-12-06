@@ -667,7 +667,7 @@ export function RightPanel() {
         }
       }}
       className={cn(
-        "fixed inset-x-0 top-9 bottom-[120px] z-30 flex flex-col overflow-hidden border-l border-[var(--border-hairline)] backdrop-blur-2xl md:sticky md:inset-x-auto md:top-9 md:right-auto md:bottom-auto md:z-auto md:h-[calc(100dvh-2.25rem)] md:w-[268px] md:shrink-0 md:pb-[88px] lg:w-[300px] xl:w-[320px]",
+        "mussy-dock-glass fixed inset-x-0 top-9 bottom-[120px] z-30 flex flex-col overflow-hidden border-l border-[var(--border-hairline)] md:sticky md:inset-x-auto md:top-9 md:right-auto md:bottom-auto md:z-auto md:h-[calc(100dvh-2.25rem)] md:w-[268px] md:shrink-0 md:pb-[88px] lg:w-[300px] xl:w-[320px]",
         open ? "animate-panel-enter" : "animate-panel-exit pointer-events-none md:border-l-0",
         immersiveTheme
           ? "bg-[var(--rp-bg)] p-0 text-[var(--rp-text)]"

@@ -2565,7 +2565,7 @@ dependencies = [
 
 [[package]]
 name = "mussy"
-version = "1.0.25"
+version = "1.0.26"
 dependencies = [
  "base64 0.22.1",
  "discord-rich-presence",

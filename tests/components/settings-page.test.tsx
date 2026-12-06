@@ -42,8 +42,12 @@ function resetStores() {
   setArtworkLowResCap(false);
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.removeAttribute("data-bg-mode");
+  document.documentElement.removeAttribute("data-surface-style");
+  document.documentElement.removeAttribute("data-motion-style");
   document.documentElement.removeAttribute("data-reduce-blur");
   document.documentElement.removeAttribute("data-reduce-motion");
+  document.documentElement.style.removeProperty("--surface-opacity");
+  document.documentElement.style.removeProperty("--surface-blur");
 
   useLanguageStore.setState({ language: "en", hydrated: true });
   useUIStore.setState({ theme: "dark" });
@@ -54,6 +58,10 @@ function resetStores() {
     ambientMotionEnabled: true,
     backgroundMode: "dynamic",
     backgroundIntensity: "balanced",
+    surfaceStyle: "glass",
+    surfaceOpacity: 56,
+    surfaceBlur: 16,
+    motionStyle: "smooth",
     performanceProfile: "balanced",
     reduceBlur: false,
     reduceMotion: false,
@@ -216,6 +224,41 @@ describe("DesktopSettingsPage redesigned layout & features", () => {
       expect(mockRegisterDesktopHotkeys).toHaveBeenCalledWith(
         expect.objectContaining({ playPause: "Ctrl+Shift+P" }),
       );
+    });
+  });
+
+  it("updates frame style, opacity slider, glass blur slider, motion style, and resets to defaults", async () => {
+    renderSettingsShell();
+
+    expect(document.documentElement).toHaveAttribute("data-surface-style", "glass");
+    expect(document.documentElement).toHaveAttribute("data-motion-style", "smooth");
+    expect(document.documentElement.style.getPropertyValue("--surface-opacity")).toBe("0.56");
+    expect(document.documentElement.style.getPropertyValue("--surface-blur")).toBe("16px");
+
+    fireEvent.click(screen.getByRole("button", { name: /Rich Frosted/i }));
+    const opacitySlider = screen.getByRole("slider", { name: "Frame opacity" });
+    const blurSlider = screen.getByRole("slider", { name: "Glass blur radius" });
+
+    fireEvent.change(opacitySlider, { target: { value: "38" } });
+    fireEvent.change(blurSlider, { target: { value: "26" } });
+
+    const motionGroup = screen.getByRole("group", { name: "Interface motion style" });
+    fireEvent.click(within(motionGroup).getByRole("button", { name: "Expressive" }));
+
+    await waitFor(() => {
+      expect(document.documentElement).toHaveAttribute("data-surface-style", "frosted");
+      expect(document.documentElement).toHaveAttribute("data-motion-style", "expressive");
+      expect(document.documentElement.style.getPropertyValue("--surface-opacity")).toBe("0.38");
+      expect(document.documentElement.style.getPropertyValue("--surface-blur")).toBe("26px");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+    await waitFor(() => {
+      expect(document.documentElement).toHaveAttribute("data-surface-style", "glass");
+      expect(document.documentElement).toHaveAttribute("data-motion-style", "smooth");
+      expect(document.documentElement.style.getPropertyValue("--surface-opacity")).toBe("0.56");
+      expect(document.documentElement.style.getPropertyValue("--surface-blur")).toBe("16px");
     });
   });
 });

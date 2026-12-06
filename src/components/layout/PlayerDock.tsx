@@ -197,7 +197,7 @@ export function PlayerDock() {
       <div
         role="region"
         aria-label="Playback dock"
-        className="fixed inset-x-2.5 bottom-[62px] z-30 overflow-hidden rounded-2xl border border-[var(--mobile-dock-border)] text-[var(--text-primary)] shadow-[var(--mobile-dock-shadow)] backdrop-blur-2xl transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[min(920px,calc(100%-2rem))] md:-translate-x-1/2 md:overflow-visible md:rounded-full md:border-[var(--dock-border)] md:bg-[var(--dock-bg)] md:text-[var(--dock-text)] md:shadow-[var(--dock-shadow)]"
+        className="mussy-dock-glass fixed inset-x-2.5 bottom-[62px] z-30 overflow-hidden rounded-2xl border border-[var(--mobile-dock-border)] text-[var(--text-primary)] shadow-[var(--mobile-dock-shadow)] transition-[background-color,border-color,box-shadow] duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[min(920px,calc(100%-2rem))] md:-translate-x-1/2 md:overflow-visible md:rounded-full md:border-[var(--dock-border)] md:bg-[var(--dock-bg)] md:text-[var(--dock-text)] md:shadow-[var(--dock-shadow)]"
       >
         {/* Ambient blurred cover glass tint clipped cleanly to pill shape */}
         <div

@@ -15,6 +15,13 @@ const STORAGE_KEY = "mussy:desktop-settings:v1";
 export type BackgroundMode = "dynamic" | "static" | "solid";
 export type BackgroundIntensity = "subtle" | "balanced" | "vivid";
 export type PerformanceProfile = "balanced" | "low_end" | "custom";
+export type SurfaceStyle = "glass" | "frosted" | "outline" | "matte";
+export type MotionStyle = "smooth" | "expressive" | "minimal";
+
+const clampSurfaceOpacity = (value: number) =>
+  Math.round(Math.max(15, Math.min(100, Number.isFinite(value) ? value : 56)));
+const clampSurfaceBlur = (value: number) =>
+  Math.round(Math.max(0, Math.min(32, Number.isFinite(value) ? value : 16)));
 
 export interface DesktopSettingsState {
   closeToTray: boolean;
@@ -23,6 +30,10 @@ export interface DesktopSettingsState {
   ambientMotionEnabled: boolean;
   backgroundMode: BackgroundMode;
   backgroundIntensity: BackgroundIntensity;
+  surfaceStyle: SurfaceStyle;
+  surfaceOpacity: number;
+  surfaceBlur: number;
+  motionStyle: MotionStyle;
   performanceProfile: PerformanceProfile;
   reduceBlur: boolean;
   reduceMotion: boolean;
@@ -48,6 +59,11 @@ export interface DesktopSettingsState {
   setAmbientMotionEnabled: (value: boolean) => void;
   setBackgroundMode: (mode: BackgroundMode) => void;
   setBackgroundIntensity: (intensity: BackgroundIntensity) => void;
+  setSurfaceStyle: (style: SurfaceStyle) => void;
+  setSurfaceOpacity: (opacity: number) => void;
+  setSurfaceBlur: (blur: number) => void;
+  setMotionStyle: (style: MotionStyle) => void;
+  resetAppearanceStudio: () => void;
   setPerformanceProfile: (profile: Exclude<PerformanceProfile, "custom">) => void;
   setReduceBlur: (value: boolean) => void;
   setReduceMotion: (value: boolean) => void;
@@ -108,6 +124,10 @@ function saveLocalSettings(state: Partial<DesktopSettingsState>) {
         ambientMotionEnabled: state.ambientMotionEnabled,
         backgroundMode: state.backgroundMode,
         backgroundIntensity: state.backgroundIntensity,
+        surfaceStyle: state.surfaceStyle,
+        surfaceOpacity: state.surfaceOpacity,
+        surfaceBlur: state.surfaceBlur,
+        motionStyle: state.motionStyle,
         performanceProfile: state.performanceProfile,
         reduceBlur: state.reduceBlur,
         reduceMotion: state.reduceMotion,
@@ -133,6 +153,10 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   ambientMotionEnabled: true,
   backgroundMode: "dynamic",
   backgroundIntensity: "balanced",
+  surfaceStyle: "glass",
+  surfaceOpacity: 56,
+  surfaceBlur: 16,
+  motionStyle: "smooth",
   performanceProfile: "balanced",
   reduceBlur: false,
   reduceMotion: false,
@@ -173,6 +197,21 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
           parsed.backgroundIntensity === "vivid"
             ? parsed.backgroundIntensity
             : "balanced";
+        const surfaceStyle: SurfaceStyle =
+          parsed.surfaceStyle === "glass" ||
+          parsed.surfaceStyle === "frosted" ||
+          parsed.surfaceStyle === "outline" ||
+          parsed.surfaceStyle === "matte"
+            ? parsed.surfaceStyle
+            : "glass";
+        const surfaceOpacity = clampSurfaceOpacity(parsed.surfaceOpacity ?? 56);
+        const surfaceBlur = clampSurfaceBlur(parsed.surfaceBlur ?? 16);
+        const motionStyle: MotionStyle =
+          parsed.motionStyle === "smooth" ||
+          parsed.motionStyle === "expressive" ||
+          parsed.motionStyle === "minimal"
+            ? parsed.motionStyle
+            : "smooth";
         const reduceBlur = Boolean(parsed.reduceBlur ?? false);
         const reduceMotion = Boolean(parsed.reduceMotion ?? false);
         const lowResArtwork = Boolean(parsed.lowResArtwork ?? false);
@@ -192,6 +231,10 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
           ambientMotionEnabled: backgroundMode === "dynamic",
           backgroundMode,
           backgroundIntensity,
+          surfaceStyle,
+          surfaceOpacity,
+          surfaceBlur,
+          motionStyle,
           performanceProfile,
           reduceBlur,
           reduceMotion,
@@ -279,6 +322,47 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
 
   setBackgroundIntensity: (backgroundIntensity) => {
     set({ backgroundIntensity });
+    saveLocalSettings(get());
+  },
+
+  setSurfaceStyle: (surfaceStyle) => {
+    set({ surfaceStyle });
+    saveLocalSettings(get());
+  },
+
+  setSurfaceOpacity: (opacity) => {
+    set({ surfaceOpacity: clampSurfaceOpacity(opacity) });
+    saveLocalSettings(get());
+  },
+
+  setSurfaceBlur: (blur) => {
+    set({ surfaceBlur: clampSurfaceBlur(blur) });
+    saveLocalSettings(get());
+  },
+
+  setMotionStyle: (motionStyle) => {
+    set({ motionStyle });
+    saveLocalSettings(get());
+  },
+
+  resetAppearanceStudio: () => {
+    const cur = get();
+    const performanceProfile = inferPerformanceProfile({
+      backgroundMode: "dynamic",
+      reduceBlur: cur.reduceBlur,
+      reduceMotion: cur.reduceMotion,
+      lowResArtwork: cur.lowResArtwork,
+    });
+    set({
+      backgroundMode: "dynamic",
+      backgroundIntensity: "balanced",
+      ambientMotionEnabled: true,
+      surfaceStyle: "glass",
+      surfaceOpacity: 56,
+      surfaceBlur: 16,
+      motionStyle: "smooth",
+      performanceProfile,
+    });
     saveLocalSettings(get());
   },
 

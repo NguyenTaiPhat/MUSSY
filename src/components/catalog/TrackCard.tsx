@@ -64,7 +64,7 @@ export function TrackCard({
       onContextMenu={(e) => openTrackContextMenu(e, { track, queue, index })}
       style={{ "--stagger-i": index } as CSSProperties}
       className={cn(
-        "animate-stagger-item group flex w-[164px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-[background-color,border-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:bg-[var(--bg-raised)] sm:w-[184px]",
+        "animate-stagger-item mussy-frame group flex w-[164px] shrink-0 cursor-pointer flex-col rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 transition-[background-color,border-color,transform,box-shadow] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:bg-[var(--bg-raised)] sm:w-[184px]",
         (isActive || isContextTarget) && "border-[var(--accent)]/50 bg-[var(--bg-raised)]",
         className,
       )}

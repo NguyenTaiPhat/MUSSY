@@ -202,7 +202,7 @@ export function TopBar() {
     rendered && (trimmedQuery.length > 0 || recentSearches.length > 0);
 
   return (
-    <header className="sticky top-9 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-rail)] backdrop-blur-xl px-4 md:px-6 lg:px-8">
+    <header className="mussy-dock-glass sticky top-9 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-rail)] px-4 transition-[background-color,border-color] duration-200 md:px-6 lg:px-8">
       <div className="flex items-center gap-3 md:hidden">
         <Link href="/" className="mussy-focus-ring rounded-[8px]">
           <MussyLogo />
@@ -272,7 +272,7 @@ export function TopBar() {
               }
             }}
             className={cn(
-              "absolute top-11 left-0 z-40 w-full min-w-[360px] max-w-[460px] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.48)] backdrop-blur-2xl",
+              "mussy-dock-glass mussy-frame absolute top-11 left-0 z-40 w-full min-w-[360px] max-w-[460px] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.48)]",
               open
                 ? "animate-popover-enter origin-top"
                 : "animate-popover-exit pointer-events-none origin-top",

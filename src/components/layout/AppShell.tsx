@@ -54,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         title={language === "vi" ? "Quay lên đầu trang" : "Back to top"}
         onClick={scrollToTop}
         className={cn(
-          "mussy-focus-ring fixed right-4 bottom-[134px] z-30 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/90 text-[var(--text-primary)] shadow-[0_12px_30px_-8px_rgba(0,0,0,0.4)] backdrop-blur-xl transition-[opacity,transform,color,border-color,right] duration-200 ease-[var(--ease-spring-snap)] hover:-translate-y-0.5 hover:border-[var(--accent)]/60 hover:text-[var(--accent)] active:scale-90 md:bottom-24",
+          "mussy-pill mussy-focus-ring fixed right-4 bottom-[134px] z-30 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/90 text-[var(--text-primary)] shadow-[0_12px_30px_-8px_rgba(0,0,0,0.4)] transition-[opacity,transform,color,border-color,right] duration-200 ease-[var(--ease-spring-snap)] hover:-translate-y-0.5 hover:border-[var(--accent)]/60 hover:text-[var(--accent)] active:scale-90 md:bottom-24",
           rightPanelOpen ? "md:right-6 xl:right-[356px]" : "md:right-6",
           showBackToTop
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"

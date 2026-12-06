@@ -55,6 +55,7 @@ export function CommandPalette() {
   const isVi = language === "vi";
 
   const [open, setOpen] = useState(false);
+  const [rendered, setRendered] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [onlineTracks, setOnlineTracks] = useState<PlayerTrack[]>([]);
@@ -368,7 +369,17 @@ export function CommandPalette() {
     );
   }, [items.length]);
 
-  if (!open) return null;
+  if (open && !rendered) {
+    setRendered(true);
+  }
+
+  useEffect(() => {
+    if (open || !rendered) return;
+    const timer = window.setTimeout(() => setRendered(false), 185);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
+
+  if (!rendered) return null;
 
   const executeItem = (item: PaletteItem | undefined) => {
     if (!item) return;
@@ -378,15 +389,32 @@ export function CommandPalette() {
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
+      role={open ? "dialog" : undefined}
+      aria-modal={open ? "true" : undefined}
+      aria-hidden={!open || undefined}
       aria-label={isVi ? "Bảng lệnh nhanh" : "Command Palette"}
-      className="fixed inset-0 z-[80] flex items-start justify-center bg-black/55 px-4 pt-[12vh] backdrop-blur-sm animate-modal-backdrop"
+      data-state={open ? "open" : "closed"}
+      onAnimationEnd={(e) => {
+        if (!open && e.target === e.currentTarget) {
+          setRendered(false);
+        }
+      }}
+      className={cn(
+        "fixed inset-0 z-[80] flex items-start justify-center bg-black/55 px-4 pt-[12vh] backdrop-blur-sm",
+        open
+          ? "animate-modal-backdrop"
+          : "animate-modal-backdrop-exit pointer-events-none",
+      )}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setOpen(false);
       }}
     >
-      <div className="w-full max-w-[580px] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 shadow-[0_28px_80px_-16px_rgba(0,0,0,0.65)] backdrop-blur-2xl animate-modal-surface">
+      <div
+        className={cn(
+          "mussy-dock-glass mussy-frame w-full max-w-[580px] overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 shadow-[0_28px_80px_-16px_rgba(0,0,0,0.65)]",
+          open ? "animate-modal-surface" : "animate-modal-surface-exit",
+        )}
+      >
         <div className="flex items-center gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
           <Search size={17} strokeWidth={2} className="shrink-0 text-[var(--accent)]" />
           <input

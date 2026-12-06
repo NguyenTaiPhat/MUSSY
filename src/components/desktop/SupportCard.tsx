@@ -140,7 +140,7 @@ export function SupportCard() {
   return (
     <div className="space-y-5">
       {/* Clean Minimal About Card */}
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 py-4">
+      <section className="mussy-frame flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 py-4">
         <div className="flex items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]">
             <MussyLogo compact className="[&_svg]:h-7 [&_svg]:w-7" />
@@ -151,7 +151,7 @@ export function SupportCard() {
                 Mussy
               </h2>
               <span className="rounded-full bg-[#ff6b3d]/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#ff6b3d]">
-                v1.0.25
+                v1.0.26
               </span>
             </div>
             <p className="text-[12.5px] text-[var(--text-secondary)]">

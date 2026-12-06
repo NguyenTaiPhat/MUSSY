@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { TrackCard } from "@/components/catalog/TrackCard";
 import { TrackRow } from "@/components/catalog/TrackRow";
+import { CollapsiblePanel } from "@/components/settings/SettingsSectionPrimitives";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
 import {
@@ -222,14 +223,14 @@ export function LibraryView() {
         </div>
       </header>
 
-      {creatingPlaylist ? (
+      <CollapsiblePanel open={creatingPlaylist}>
         <form
           onSubmit={handleCreatePlaylist}
-          className="flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
+          className="mussy-frame flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3"
         >
           <input
             type="text"
-            autoFocus
+            autoFocus={creatingPlaylist}
             aria-label="Playlist name"
             value={newPlaylistTitle}
             onChange={(e) => setNewPlaylistTitle(e.target.value)}
@@ -248,7 +249,7 @@ export function LibraryView() {
             {t.cancel}
           </Button>
         </form>
-      ) : null}
+      </CollapsiblePanel>
 
       {/* Tabs + Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -393,6 +394,7 @@ export function LibraryView() {
       ) : null}
 
       {/* Playlists View */}
+      <div key={tab} className="animate-tab-enter">
       {tab === "playlists" ? (
         playlists.length === 0 ? (
           <StateCard
@@ -406,7 +408,7 @@ export function LibraryView() {
               <div
                 key={pl.id}
                 style={{ "--stagger-i": idx } as CSSProperties}
-                className="animate-stagger-item flex flex-col justify-between rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 transition-[background-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:bg-[var(--bg-raised)]"
+                className="animate-stagger-item mussy-frame flex flex-col justify-between rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 transition-[background-color,transform] duration-[var(--duration-quick)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:bg-[var(--bg-raised)]"
               >
                 <div className="space-y-1">
                   <p className="text-[15px] font-medium text-[var(--text-primary)]">
@@ -551,7 +553,7 @@ export function LibraryView() {
             {followedArtists.map((artistName) => (
               <div
                 key={artistName}
-                className="group flex flex-col items-center justify-between rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 text-center transition-all duration-200 hover:border-[var(--accent)] hover:shadow-lg"
+                className="group mussy-frame flex flex-col items-center justify-between rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 text-center transition-[background-color,border-color,box-shadow,transform] duration-200 hover:border-[var(--accent)] hover:shadow-lg"
               >
                 <Link
                   href={`/artist/${encodeURIComponent(artistName)}`}
@@ -607,7 +609,7 @@ export function LibraryView() {
           ))}
         </div>
       ) : (
-        <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
+        <div className="mussy-frame rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
           {sortedTracks.map((track, idx) => (
             <div key={track.id} className="flex items-center gap-1">
               <div className="min-w-0 flex-1">
@@ -627,6 +629,7 @@ export function LibraryView() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

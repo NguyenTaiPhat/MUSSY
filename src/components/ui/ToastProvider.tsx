@@ -19,6 +19,7 @@ interface ToastItem {
   id: string;
   title: string;
   tone: ToastTone;
+  closing?: boolean;
 }
 
 interface ToastContextValue {
@@ -63,7 +64,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       timersRef.current.delete(id);
     }
-    setItems((prev) => prev.filter((item) => item.id !== id));
+    setItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, closing: true } : item)),
+    );
+    window.setTimeout(() => {
+      setItems((prev) => prev.filter((item) => item.id !== id));
+    }, 175);
   }, []);
 
   const toast = useCallback(
@@ -131,7 +137,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role="status"
               className={cn(
-                "animate-toast-enter pointer-events-auto inline-flex max-w-[min(92vw,420px)] items-center gap-2 rounded-full border bg-[var(--bg-card)]/92 py-1.5 pr-2 pl-3.5 text-[13px] font-medium text-[var(--text-primary)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.34)] backdrop-blur-2xl",
+                "mussy-dock-glass pointer-events-auto inline-flex max-w-[min(92vw,420px)] items-center gap-2 rounded-full border bg-[var(--bg-card)]/92 py-1.5 pr-2 pl-3.5 text-[13px] font-medium text-[var(--text-primary)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.34)]",
+                item.closing
+                  ? "animate-toast-exit pointer-events-none"
+                  : "animate-toast-enter",
                 style.ring,
               )}
             >

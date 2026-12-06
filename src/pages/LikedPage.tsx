@@ -35,7 +35,7 @@ export function LikedPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6">
+      <div className="mussy-frame flex flex-wrap items-end justify-between gap-4 rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6">
         <div className="flex items-center gap-4">
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent)] text-[var(--accent-ink)]">
             <Heart size={28} strokeWidth={1.5} fill="currentColor" />
@@ -126,7 +126,7 @@ export function LikedPage() {
           </div>
         </div>
       ) : (
-        <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
+        <div className="mussy-frame rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
           {likedTracks.map((track, idx) => (
             <TrackRow
               key={track.id}

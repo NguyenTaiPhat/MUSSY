@@ -29,6 +29,10 @@ function resetDesktopStore() {
     ambientMotionEnabled: true,
     backgroundMode: "dynamic",
     backgroundIntensity: "balanced",
+    surfaceStyle: "glass",
+    surfaceOpacity: 56,
+    surfaceBlur: 16,
+    motionStyle: "smooth",
     performanceProfile: "balanced",
     reduceBlur: false,
     reduceMotion: false,
@@ -150,5 +154,38 @@ describe("useDesktopStore background & low-end performance profiles", () => {
 
     setArtworkLowResCap(false);
     expect(upgradeArtworkUrl(googleCover, { mode: "cover" })).toContain("=w800-h800");
+  });
+
+  it("clamps, persists, and resets frame style, opacity, blur, and motion style", async () => {
+    const store = useDesktopStore.getState();
+    store.setSurfaceStyle("frosted");
+    store.setSurfaceOpacity(120);
+    store.setSurfaceBlur(-5);
+    store.setMotionStyle("expressive");
+
+    let state = useDesktopStore.getState();
+    expect(state.surfaceStyle).toBe("frosted");
+    expect(state.surfaceOpacity).toBe(100);
+    expect(state.surfaceBlur).toBe(0);
+    expect(state.motionStyle).toBe("expressive");
+
+    store.setSurfaceOpacity(35);
+    store.setSurfaceBlur(24);
+    store.setSurfaceStyle("outline");
+
+    useDesktopStore.setState({ hydrated: false });
+    await useDesktopStore.getState().hydrate();
+    state = useDesktopStore.getState();
+    expect(state.surfaceStyle).toBe("outline");
+    expect(state.surfaceOpacity).toBe(35);
+    expect(state.surfaceBlur).toBe(24);
+    expect(state.motionStyle).toBe("expressive");
+
+    state.resetAppearanceStudio();
+    state = useDesktopStore.getState();
+    expect(state.surfaceStyle).toBe("glass");
+    expect(state.surfaceOpacity).toBe(56);
+    expect(state.surfaceBlur).toBe(16);
+    expect(state.motionStyle).toBe("smooth");
   });
 });

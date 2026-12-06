@@ -59,6 +59,10 @@ export function DesktopSettingsPage() {
   const hydrate = useDesktopStore((s) => s.hydrate);
   const performanceProfile = useDesktopStore((s) => s.performanceProfile);
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const surfaceStyle = useDesktopStore((s) => s.surfaceStyle);
+  const surfaceOpacity = useDesktopStore((s) => s.surfaceOpacity);
+  const motionStyle = useDesktopStore((s) => s.motionStyle);
+  const reduceMotion = useDesktopStore((s) => s.reduceMotion);
 
   useEffect(() => {
     void hydrate();
@@ -107,6 +111,19 @@ export function DesktopSettingsPage() {
           "intensity",
           "do dam",
           "anh bia",
+          "khung",
+          "frame",
+          "do mo",
+          "blur",
+          "opacity",
+          "trong suot",
+          "glass",
+          "kinh",
+          "animation",
+          "chuyen trang",
+          "hieu ung",
+          "an hien",
+          "motion",
         ],
       },
       {
@@ -275,8 +292,47 @@ export function DesktopSettingsPage() {
             ? "Cân bằng"
             : "Balanced";
 
-    return `${modeText} · ${profileText}`;
-  }, [backgroundMode, performanceProfile, isVi]);
+    const surfaceLabel =
+      surfaceStyle === "frosted"
+        ? isVi
+          ? "Pha lê"
+          : "Frosted"
+        : surfaceStyle === "outline"
+          ? isVi
+            ? "Viền nét"
+            : "Outline"
+          : surfaceStyle === "matte"
+            ? isVi
+              ? "Đặc"
+              : "Matte"
+            : isVi
+              ? "Kính"
+              : "Glass";
+
+    const effectiveMotion = reduceMotion ? "minimal" : motionStyle;
+    const motionLabel =
+      effectiveMotion === "expressive"
+        ? isVi
+          ? "Sống động"
+          : "Expressive"
+        : effectiveMotion === "minimal"
+          ? isVi
+            ? "Tối giản"
+            : "Minimal"
+          : isVi
+            ? "Mượt"
+            : "Smooth";
+
+    return `${modeText} · ${surfaceLabel} ${surfaceOpacity}% · ${motionLabel} · ${profileText}`;
+  }, [
+    backgroundMode,
+    motionStyle,
+    performanceProfile,
+    reduceMotion,
+    surfaceOpacity,
+    surfaceStyle,
+    isVi,
+  ]);
 
   const selectCategory = (id: SettingsCategoryId) => {
     setActiveCategory(id);
@@ -311,7 +367,7 @@ export function DesktopSettingsPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label={isVi ? "Tìm cài đặt" : "Search settings"}
             placeholder={isVi ? "Tìm nhanh cài đặt..." : "Search settings..."}
-            className="mussy-focus-ring h-9 w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-card)]/70 pr-8 pl-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            className="mussy-pill mussy-focus-ring h-9 w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-card)]/70 pr-8 pl-9 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-[background-color,border-color,box-shadow] duration-150"
           />
           {searchQuery ? (
             <button
@@ -343,9 +399,9 @@ export function DesktopSettingsPage() {
               aria-selected={isActive}
               onClick={() => selectCategory(cat.id)}
               className={cn(
-                "mussy-focus-ring inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-[10px] border px-3 text-[12.5px] font-medium whitespace-nowrap transition-[background-color,border-color,color] duration-150",
+                "mussy-focus-ring inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-[10px] border px-3 text-[12.5px] font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:scale-[0.985]",
                 isActive
-                  ? "border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                  ? "mussy-pill border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                   : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-raised)]/60 hover:text-[var(--text-primary)]",
               )}
             >
@@ -385,9 +441,9 @@ export function DesktopSettingsPage() {
                     aria-selected={isActive}
                     onClick={() => selectCategory(cat.id)}
                     className={cn(
-                      "mussy-focus-ring flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border px-3 py-2.5 text-left text-[13.5px] font-medium transition-[background-color,border-color,color] duration-150",
+                      "mussy-focus-ring flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] border px-3 py-2.5 text-left text-[13.5px] font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 active:scale-[0.985]",
                       isActive
-                        ? "border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                        ? "mussy-pill border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                         : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-raised)]/55 hover:text-[var(--text-primary)]",
                     )}
                   >
@@ -422,7 +478,7 @@ export function DesktopSettingsPage() {
         <main className="min-w-0">
           {normalizedQuery ? (
             filteredCategories.length > 0 ? (
-              <div className="space-y-8">
+              <div key={`search-${normalizedQuery}`} className="animate-tab-enter space-y-8">
                 {filteredCategories.map((cat) => (
                   <section
                     key={cat.id}
@@ -445,7 +501,7 @@ export function DesktopSettingsPage() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)]/60 px-6 py-10 text-center">
+              <div className="animate-tab-enter mussy-frame rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)]/60 px-6 py-10 text-center">
                 <p className="text-[14px] font-medium text-[var(--text-primary)]">
                   {isVi
                     ? `Không tìm thấy mục cài đặt nào cho "${searchQuery.trim()}".`
@@ -467,8 +523,9 @@ export function DesktopSettingsPage() {
             )
           ) : activeMeta ? (
             <section
+              key={activeMeta.id}
               aria-labelledby={`settings-heading-${activeMeta.id}`}
-              className="space-y-4"
+              className="animate-tab-enter space-y-4"
             >
               <div className="border-b border-[var(--border-hairline)] pb-3">
                 <h2

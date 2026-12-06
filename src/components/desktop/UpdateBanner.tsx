@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, RefreshCw, Sparkles, X } from "lucide-react";
+import { cn } from "@/lib/utils/cn";
 import { useDesktopStore } from "@/stores/desktop-store";
 import { useTranslation } from "@/stores/language-store";
 
@@ -13,21 +14,47 @@ export function UpdateBanner() {
     (s) => s.installAvailableUpdate,
   );
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
 
   const isVisible =
     (updateStatus === "available" || updateStatus === "downloading") &&
     Boolean(availableVersion) &&
     dismissedVersion !== availableVersion;
 
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(() => {
+      setDismissedVersion(availableVersion);
+      setClosing(false);
+    }, 175);
+    return () => window.clearTimeout(timer);
+  }, [availableVersion, closing]);
+
   if (!isVisible) return null;
 
   const isDownloading = updateStatus === "downloading";
+
+  const dismissBanner = () => {
+    if (isDownloading) return;
+    setClosing(true);
+  };
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="animate-toast-enter fixed top-12 right-4 z-[70] w-[320px] overflow-hidden rounded-[16px] border border-[#ff6b3d]/35 bg-[var(--bg-card)]/95 p-3.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+      onAnimationEnd={() => {
+        if (closing) {
+          setDismissedVersion(availableVersion);
+          setClosing(false);
+        }
+      }}
+      className={cn(
+        "mussy-dock-glass mussy-frame fixed top-12 right-4 z-[70] w-[320px] overflow-hidden rounded-[16px] border border-[#ff6b3d]/35 bg-[var(--bg-card)]/95 p-3.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.45)]",
+        closing
+          ? "animate-toast-exit pointer-events-none"
+          : "animate-toast-enter",
+      )}
     >
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#ff6b3d]/15 text-[#ff6b3d]">
@@ -45,7 +72,7 @@ export function UpdateBanner() {
               <button
                 type="button"
                 aria-label="Dismiss"
-                onClick={() => setDismissedVersion(availableVersion)}
+                onClick={dismissBanner}
                 className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
               >
                 <X size={13} />
@@ -87,7 +114,7 @@ export function UpdateBanner() {
             {!isDownloading ? (
               <button
                 type="button"
-                onClick={() => setDismissedVersion(availableVersion)}
+                onClick={dismissBanner}
                 className="inline-flex h-7 cursor-pointer items-center rounded-[8px] px-2.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
               >
                 {isVi ? "Để sau" : "Later"}

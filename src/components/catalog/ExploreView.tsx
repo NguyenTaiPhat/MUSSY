@@ -96,7 +96,7 @@ export function ExploreView({
         <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
           {t.featuredHits}
         </h2>
-        <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
+        <div className="mussy-frame rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
           {activeFeatured.map((track, idx) => (
             <TrackRow
               key={track.id}

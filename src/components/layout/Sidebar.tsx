@@ -64,7 +64,7 @@ export function Sidebar() {
     <aside
       aria-label="Primary sidebar"
       className={cn(
-        "hidden md:sticky md:top-9 md:flex md:h-[calc(100dvh-2.25rem)] md:flex-col md:overflow-y-auto shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-rail)] p-4 md:pb-[100px] transition-[width] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)]",
+        "mussy-frame hidden md:sticky md:top-9 md:flex md:h-[calc(100dvh-2.25rem)] md:flex-col md:overflow-y-auto shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-rail)] p-4 md:pb-[100px] transition-[width,background-color,border-color] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)]",
         collapsed ? "w-[72px]" : "w-[196px] lg:w-[228px] xl:w-[240px]",
       )}
     >
@@ -122,9 +122,9 @@ export function Sidebar() {
                 aria-current={active ? "page" : undefined}
                 title={collapsed ? item.label : undefined}
                 className={cn(
-                  "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ease-[var(--ease-mussy)]",
+                  "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-mussy)] active:scale-[0.985]",
                   active
-                    ? "bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
+                    ? "mussy-pill bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
                 )}
               >
@@ -191,9 +191,9 @@ export function Sidebar() {
           aria-current={pathname.startsWith("/settings") ? "page" : undefined}
           title={collapsed ? t.settings : undefined}
           className={cn(
-            "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ease-[var(--ease-mussy)]",
+            "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-mussy)] active:scale-[0.985]",
             pathname.startsWith("/settings")
-              ? "bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
+              ? "mussy-pill bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
           )}
         >
@@ -212,9 +212,9 @@ export function Sidebar() {
           aria-current={pathname === "/support" ? "page" : undefined}
           title={collapsed ? (language === "vi" ? "Ủng hộ tác giả" : "Support") : undefined}
           className={cn(
-            "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ease-[var(--ease-mussy)]",
+            "mussy-focus-ring flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-mussy)] active:scale-[0.985]",
             pathname === "/support"
-              ? "bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
+              ? "mussy-pill bg-[var(--bg-raised)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]",
           )}
         >
