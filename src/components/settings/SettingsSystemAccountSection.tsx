@@ -19,7 +19,7 @@ import { useDesktopStore } from "@/stores/desktop-store";
 import { useTranslation } from "@/stores/language-store";
 import { useYtMusicStore } from "@/stores/ytmusic-store";
 
-const APP_VERSION = "v1.0.28";
+const APP_VERSION = "v1.0.29";
 
 export function SettingsSystemAccountSection() {
   const { language } = useTranslation();

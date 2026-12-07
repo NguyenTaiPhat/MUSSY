@@ -22,6 +22,7 @@ import {
   fetchSponsorBlockSegments,
 } from "@/lib/desktop/audio-stream-bridge";
 import { fetchYtmRadio, isTauriRuntime } from "@/lib/desktop/tauri-bridge";
+import { YtmPlaybackSessionTracker } from "@/lib/desktop/ytm-playback-tracker";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import {
   bindMediaSessionHandlers,
@@ -42,9 +43,10 @@ import {
   type PlayerState,
 } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
+import { useYtMusicStore } from "@/stores/ytmusic-store";
 
 const SLEEP_CHECK_INTERVAL_MS = 1000;
-const PLAYING_PERSIST_INTERVAL_MS = 10000;
+const PLAYING_PERSIST_INTERVAL_MS = 2000;
 const SERVER_SYNC_DEBOUNCE_MS = 2000;
 
 function hasPersistableStateChanged(
@@ -61,7 +63,8 @@ function hasPersistableStateChanged(
     next.isMuted !== prev.isMuted ||
     next.crossfadeSeconds !== prev.crossfadeSeconds ||
     next.gaplessEnabled !== prev.gaplessEnabled ||
-    next.status !== prev.status
+    next.status !== prev.status ||
+    next.seekRequestSeq !== prev.seekRequestSeq
   );
 }
 
@@ -102,6 +105,16 @@ export function AudioEngineProvider() {
   const sponsorBlockCategories = useAudioDspStore(
     (s) => s.sponsorBlockCategories,
   );
+  const ytmStatus = useYtMusicStore((s) => s.status);
+
+  const ytmTrackerRef = useRef<YtmPlaybackSessionTracker | null>(null);
+  if (!ytmTrackerRef.current) {
+    ytmTrackerRef.current = new YtmPlaybackSessionTracker({
+      onPlaybackStarted: (track) => {
+        useYtMusicStore.getState().recordPlayedHistoryTrack(track);
+      },
+    });
+  }
 
   const lastAppliedPrefsUpdatedAtRef = useRef<string | null>(null);
   const lastSyncedServerJsonRef = useRef<string | null>(null);
@@ -344,15 +357,49 @@ export function AudioEngineProvider() {
       }
     }, PLAYING_PERSIST_INTERVAL_MS);
 
-    const handlePageHide = () => {
+    const flushPlaybackSnapshot = () => {
       savePlayerSnapshot(buildCurrentSnapshot());
     };
-    window.addEventListener("pagehide", handlePageHide);
-    window.addEventListener("beforeunload", handlePageHide);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        flushPlaybackSnapshot();
+      }
+    };
+    window.addEventListener("pagehide", flushPlaybackSnapshot);
+    window.addEventListener("beforeunload", flushPlaybackSnapshot);
+    window.addEventListener("blur", flushPlaybackSnapshot);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let isDisposed = false;
+    let unlistenSaveSession: (() => void) | undefined;
+    if (
+      typeof window !== "undefined" &&
+      ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
+    ) {
+      void import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen("mussy:save-playback-session", () => {
+            flushPlaybackSnapshot();
+          }),
+        )
+        .then((unlisten) => {
+          if (isDisposed) {
+            unlisten();
+          } else {
+            unlistenSaveSession = unlisten;
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      window.removeEventListener("beforeunload", handlePageHide);
+      isDisposed = true;
+      flushPlaybackSnapshot();
+      unlistenSaveSession?.();
+      window.removeEventListener("pagehide", flushPlaybackSnapshot);
+      window.removeEventListener("beforeunload", flushPlaybackSnapshot);
+      window.removeEventListener("blur", flushPlaybackSnapshot);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       clearInterval(sleepAndMediaInterval);
       clearInterval(playingPersistInterval);
       if (serverSyncTimerRef.current !== null) {
@@ -452,6 +499,50 @@ export function AudioEngineProvider() {
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [status, currentTrack?.id]);
+
+  // Report playback start (>=3s) and watchtime heartbeats to YT Music ONLY when signed in
+  useEffect(() => {
+    const tracker = ytmTrackerRef.current;
+    if (!tracker) return;
+    const isAuthenticated = isTauriRuntime() && ytmStatus === "authenticated";
+    tracker.sync({
+      authenticated: isAuthenticated,
+      track: currentTrack,
+      isPlaying: status === "playing",
+      currentTimeSec: usePlaybackProgressStore.getState().currentTimeSec,
+    });
+
+    if (
+      !isAuthenticated ||
+      status !== "playing" ||
+      !currentTrack?.externalVideoId ||
+      currentTrack.audioSourceType !== "youtube_embed"
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      const latest = usePlayerStore.getState();
+      if (latest.status !== "playing") return;
+      tracker.tick(1, usePlaybackProgressStore.getState().currentTimeSec);
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [
+    ytmStatus,
+    currentTrack?.id,
+    currentTrack?.audioSourceType,
+    currentTrack?.externalVideoId,
+    status,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      ytmTrackerRef.current?.dispose();
+    };
+  }, []);
 
   // Smart Radio Autoplay: when reaching the final track in queue, seamlessly queue related songs
   useEffect(() => {

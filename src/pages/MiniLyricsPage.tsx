@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Lock, Move, X } from "lucide-react";
 import {
   emitRequestSync,
@@ -7,6 +7,8 @@ import {
   toggleMiniLyricsWindow,
   type PlaybackSyncPayload,
 } from "@/lib/desktop/tauri-bridge";
+import { useKaraokeWordSweep } from "@/lib/lyrics/karaoke-clock";
+import type { PlaybackStatus } from "@/types/player";
 
 export function MiniLyricsPage() {
   const [state, setState] = useState<PlaybackSyncPayload>({
@@ -21,6 +23,8 @@ export function MiniLyricsPage() {
   });
   const [fontSize, setFontSize] = useState(20);
   const [opacity, setOpacity] = useState(0.92);
+  const [localKaraokeEnabled, setLocalKaraokeEnabled] = useState(true);
+  const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
 
   useEffect(() => {
     document.documentElement.classList.add("mussy-transparent-window");
@@ -30,9 +34,13 @@ export function MiniLyricsPage() {
         const parsed = JSON.parse(raw) as {
           miniLyricsFontSize?: number;
           miniLyricsOpacity?: number;
+          karaokeLyricsEnabled?: boolean;
         };
         if (parsed.miniLyricsFontSize) setFontSize(parsed.miniLyricsFontSize);
         if (parsed.miniLyricsOpacity) setOpacity(parsed.miniLyricsOpacity);
+        if (typeof parsed.karaokeLyricsEnabled === "boolean") {
+          setLocalKaraokeEnabled(parsed.karaokeLyricsEnabled);
+        }
       }
     } catch {
       // ignore
@@ -47,6 +55,9 @@ export function MiniLyricsPage() {
       if (typeof payload.miniLyricsOpacity === "number") {
         setOpacity(payload.miniLyricsOpacity);
       }
+      if (typeof payload.karaokeEnabled === "boolean") {
+        setLocalKaraokeEnabled(payload.karaokeEnabled);
+      }
     }).then((fn) => {
       unlisten = fn;
       void emitRequestSync();
@@ -56,8 +67,30 @@ export function MiniLyricsPage() {
     };
   }, []);
 
-  // Completely hidden (no background, no box, no text) when the current track has no synced lyrics
   const hasLyrics = Boolean(state.activeLyricLine && state.activeLyricLine.trim());
+  const activeWords = state.activeLyricWords ?? null;
+  const karaokeActive = Boolean(
+    hasLyrics &&
+      (state.karaokeEnabled ?? localKaraokeEnabled) &&
+      activeWords &&
+      activeWords.length > 0,
+  );
+  const activeLineKey = `${state.track?.id ?? ""}:${state.activeLyricStartMs ?? 0}:${state.activeLyricLine ?? ""}`;
+
+  useKaraokeWordSweep({
+    wordRefs,
+    words: activeWords,
+    lineKey: activeLineKey,
+    currentTimeSec: state.currentTimeSec,
+    offsetSec: state.activeLyricOffsetSec ?? 0,
+    playbackStatus: (state.status || "idle") as PlaybackStatus,
+    enabled: karaokeActive,
+    reduceMotion: Boolean(state.reduceMotion),
+    sungColor: "#ffffff",
+    upcomingColor: "rgba(255, 255, 255, 0.42)",
+  });
+
+  // Completely hidden (no background, no box, no text) when the current track has no synced lyrics
   if (!hasLyrics) {
     return null;
   }
@@ -104,12 +137,36 @@ export function MiniLyricsPage() {
       <p
         style={{
           fontSize: `${fontSize}px`,
-          textShadow:
-            "0 2px 12px rgba(0,0,0,0.92), 0 0 3px rgba(0,0,0,0.95)",
+          ...(karaokeActive
+            ? {
+                filter:
+                  "drop-shadow(0 2px 10px rgba(0,0,0,0.92)) drop-shadow(0 0 2px rgba(0,0,0,0.95))",
+              }
+            : {
+                textShadow:
+                  "0 2px 12px rgba(0,0,0,0.92), 0 0 3px rgba(0,0,0,0.95)",
+              }),
         }}
-        className="pointer-events-none relative z-10 max-w-full truncate font-bold tracking-tight text-white"
+        className="pointer-events-none relative z-10 max-w-full truncate leading-[1.35] font-bold tracking-tight text-white"
       >
-        {state.activeLyricLine}
+        {karaokeActive && activeWords ? (
+          activeWords.map((word, wordIdx) => (
+            <Fragment key={`${wordIdx}-${word.startMs}`}>
+              <span
+                ref={(node) => {
+                  wordRefs.current[wordIdx] = node;
+                }}
+                data-karaoke-word="true"
+                className="inline-block -mx-[0.04em] -my-[0.12em] px-[0.04em] py-[0.12em] will-change-transform transition-transform duration-150 ease-out"
+              >
+                {word.text}
+              </span>
+              {word.suffix ?? null}
+            </Fragment>
+          ))
+        ) : (
+          state.activeLyricLine
+        )}
       </p>
 
       {/* Secondary Next Lyric Line */}

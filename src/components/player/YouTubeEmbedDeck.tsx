@@ -445,6 +445,21 @@ export function YouTubeEmbedDeck() {
           const PAUSED = YT.PlayerState?.PAUSED ?? 2;
           const BUFFERING = YT.PlayerState?.BUFFERING ?? 3;
 
+          const storeAtMount = usePlayerStore.getState();
+          const progressAtMount = usePlaybackProgressStore.getState();
+          const restoreStartSec =
+            mode === "active"
+              ? (decksRef.current[deckId].pendingSeek ??
+                storeAtMount.seekTargetSec ??
+                (progressAtMount.trackId === track.id &&
+                progressAtMount.currentTimeSec > 0
+                  ? progressAtMount.currentTimeSec
+                  : 0))
+              : 0;
+          const startSeconds =
+            Number.isFinite(restoreStartSec) && restoreStartSec > 0
+              ? Math.floor(restoreStartSec)
+              : 0;
           const instance = new YT.Player(mountNode, {
             width: "100%",
             height: "100%",
@@ -458,7 +473,7 @@ export function YouTubeEmbedDeck() {
               fs: 0,
               iv_load_policy: 3,
               autohide: 1,
-              start: 0,
+              start: startSeconds,
             },
             events: {
               onReady: (event) => {
@@ -506,18 +521,41 @@ export function YouTubeEmbedDeck() {
                   // Ignore
                 }
 
-                const explicitSeek = liveSlot.pendingSeek ?? store.seekTargetSec;
-                if (explicitSeek !== null && explicitSeek > 0) {
+                const progressAtReady = usePlaybackProgressStore.getState();
+                const restoredSeek =
+                  liveSlot.mode === "active" &&
+                  progressAtReady.trackId === track.id &&
+                  progressAtReady.currentTimeSec > 0
+                    ? progressAtReady.currentTimeSec
+                    : null;
+                const activeSeek =
+                  liveSlot.pendingSeek ?? store.seekTargetSec;
+                const explicitSeek = activeSeek ?? restoredSeek;
+                const shouldDeferRestoredSeekUntilPlay =
+                  liveSlot.mode === "active" &&
+                  activeSeek === null &&
+                  restoredSeek !== null &&
+                  store.status === "paused";
+                if (shouldDeferRestoredSeekUntilPlay) {
+                  liveSlot.pendingSeek = restoredSeek;
+                } else if (explicitSeek !== null && explicitSeek > 0) {
                   player.seekTo(explicitSeek, true);
-                  store.clearSeekRequest();
+                  usePlaybackProgressStore.getState().setProgress({
+                    trackId: track.id,
+                    currentTimeSec: explicitSeek,
+                  });
+                  if (activeSeek !== null) {
+                    store.clearSeekRequest();
+                  }
+                  liveSlot.pendingSeek = null;
                 } else {
                   player.seekTo(0, true);
                   usePlaybackProgressStore.getState().setProgress({
                     trackId: track.id,
                     currentTimeSec: 0,
                   });
+                  liveSlot.pendingSeek = null;
                 }
-                liveSlot.pendingSeek = null;
 
                 if (
                   store.status === "playing" ||
@@ -697,10 +735,16 @@ export function YouTubeEmbedDeck() {
       return;
     }
 
-    usePlaybackProgressStore.getState().resetProgress(
-      currentTrack.durationSec ?? 0,
-      currentTrack.id,
-    );
+    const existingProgress = usePlaybackProgressStore.getState();
+    const shouldPreserveRestoredProgress =
+      existingProgress.trackId === currentTrack.id &&
+      existingProgress.currentTimeSec > 0;
+    if (!shouldPreserveRestoredProgress) {
+      usePlaybackProgressStore.getState().resetProgress(
+        currentTrack.durationSec ?? 0,
+        currentTrack.id,
+      );
+    }
 
     const store = usePlayerStore.getState();
     const canOverlapWithPrevious = Boolean(
@@ -867,6 +911,13 @@ export function YouTubeEmbedDeck() {
       clearMicroFade();
       if (activeSlot.ready && activeSlot.player) {
         const player = activeSlot.player;
+        if (activeSlot.pendingSeek !== null && activeSlot.pendingSeek > 0) {
+          player.seekTo(activeSlot.pendingSeek, true);
+          usePlaybackProgressStore.getState().setProgress({
+            currentTimeSec: activeSlot.pendingSeek,
+          });
+          activeSlot.pendingSeek = null;
+        }
         const latest = usePlayerStore.getState();
         const targetVol = Math.round(
           (latest.isMuted ? 0 : Math.min(1, Math.max(0, latest.volume))) * 100,
@@ -906,6 +957,13 @@ export function YouTubeEmbedDeck() {
       clearMicroFade();
       if (activeSlot.ready && activeSlot.player) {
         const player = activeSlot.player;
+        if (activeSlot.pendingSeek !== null && activeSlot.pendingSeek > 0) {
+          player.seekTo(activeSlot.pendingSeek, true);
+          usePlaybackProgressStore.getState().setProgress({
+            currentTimeSec: activeSlot.pendingSeek,
+          });
+          activeSlot.pendingSeek = null;
+        }
         const latest = usePlayerStore.getState();
         const startVol = Math.round(
           (latest.isMuted ? 0 : Math.min(1, Math.max(0, latest.volume))) * 100,
@@ -989,6 +1047,7 @@ export function YouTubeEmbedDeck() {
         currentTimeSec: seekTargetSec,
       });
       latest.clearSeekRequest();
+      activeSlot.pendingSeek = null;
 
       if (shouldFade) {
         clearMicroFade();

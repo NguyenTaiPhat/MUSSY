@@ -1271,7 +1271,14 @@ export class MussyAudioEngine {
       }
 
       if (next.status === "loading" || next.status === "playing") {
-        const resumeSec = trackChanged ? 0 : usePlaybackProgressStore.getState().currentTimeSec;
+        const progress = usePlaybackProgressStore.getState();
+        const resumeSec = !trackChanged
+          ? progress.currentTimeSec
+          : this.deckTrackIds[this.activeDeckIndex] === null &&
+              progress.trackId === next.currentTrack.id &&
+              progress.currentTimeSec > 0
+            ? progress.currentTimeSec
+            : 0;
         void this.loadAndPlayTrack(next.currentTrack, resumeSec);
       }
       return;

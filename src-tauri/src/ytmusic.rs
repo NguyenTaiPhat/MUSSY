@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -123,6 +124,110 @@ pub struct RustLyricsResponse {
     pub source: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YtmPlaybackSession {
+    pub video_id: String,
+    pub cpn: String,
+    pub watchtime_url: Option<String>,
+    pub playback_reported: bool,
+}
+
+static CPN_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn authenticated_cookie_header(app: &AppHandle) -> Option<String> {
+    let cookies = load_cookies(app)?;
+    compute_sapisidhash(&cookies)?;
+    Some(cookies)
+}
+
+fn apply_ytm_auth_headers(headers: &mut HeaderMap, cookies: &str) {
+    headers.insert(ORIGIN, HeaderValue::from_static(YTM_ORIGIN));
+    headers.insert(REFERER, HeaderValue::from_static("https://music.youtube.com/"));
+    headers.insert("X-Origin", HeaderValue::from_static(YTM_ORIGIN));
+    headers.insert("X-Goog-AuthUser", HeaderValue::from_static("0"));
+    if let Ok(val) = HeaderValue::from_str(cookies) {
+        headers.insert(COOKIE, val);
+    }
+    if let Some(auth) = compute_sapisidhash(cookies) {
+        if let Ok(val) = HeaderValue::from_str(&auth) {
+            headers.insert(AUTHORIZATION, val);
+        }
+    }
+}
+
+fn is_valid_ytm_id_token(raw: &str, min_len: usize, max_len: usize) -> bool {
+    let len = raw.len();
+    len >= min_len
+        && len <= max_len
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn generate_cpn() -> String {
+    const ALPHABET: &[u8] =
+        b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0x5A17_9E23_1B4F_0C8D);
+    let seq = CPN_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut state = nanos ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mut out = String::with_capacity(16);
+    for _ in 0..16 {
+        // SplitMix64 step so every character spreads cleanly across the 64-char alphabet
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        out.push(ALPHABET[(z as usize) % ALPHABET.len()] as char);
+    }
+    out
+}
+
+fn rewrite_stats_url(
+    raw_url: &str,
+    expected_path_prefix: &str,
+    params: &[(&str, String)],
+) -> Option<String> {
+    let mut parsed = url::Url::parse(raw_url.trim()).ok()?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    if host != "music.youtube.com" && host != "www.youtube.com" && host != "s.youtube.com" {
+        return None;
+    }
+    if !parsed.path().starts_with(expected_path_prefix) {
+        return None;
+    }
+    parsed.set_host(Some("music.youtube.com")).ok()?;
+
+    if !params.is_empty() {
+        let replace_keys: std::collections::HashSet<&str> =
+            params.iter().map(|(k, _)| *k).collect();
+        let kept: Vec<(String, String)> = parsed
+            .query_pairs()
+            .filter(|(k, _)| !replace_keys.contains(k.as_ref()))
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        {
+            let mut qp = parsed.query_pairs_mut();
+            qp.clear();
+            for (k, v) in kept {
+                qp.append_pair(&k, &v);
+            }
+            for (k, v) in params {
+                qp.append_pair(k, v);
+            }
+        }
+    }
+
+    Some(parsed.to_string())
+}
+
 fn session_file_path(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_local_data_dir().ok()?;
     let _ = std::fs::create_dir_all(&dir);
@@ -205,14 +310,7 @@ async fn innertube_post(
 
     if use_auth {
         if let Some(cookies) = load_cookies(app) {
-            if let Ok(val) = HeaderValue::from_str(&cookies) {
-                headers.insert(COOKIE, val);
-            }
-            if let Some(auth) = compute_sapisidhash(&cookies) {
-                if let Ok(val) = HeaderValue::from_str(&auth) {
-                    headers.insert(AUTHORIZATION, val);
-                }
-            }
+            apply_ytm_auth_headers(&mut headers, &cookies);
         }
     }
 
@@ -1232,6 +1330,9 @@ pub async fn ytm_set_like(
     video_id: String,
     liked: bool,
 ) -> Result<(), String> {
+    if authenticated_cookie_header(&app).is_none() {
+        return Ok(());
+    }
     let endpoint = if liked { "like/like" } else { "like/removelike" };
     let _ = innertube_post(
         &app,
@@ -1245,6 +1346,162 @@ pub async fn ytm_set_like(
     )
     .await?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn ytm_report_playback_start(
+    app: AppHandle,
+    video_id: String,
+    playlist_id: Option<String>,
+) -> Result<Option<YtmPlaybackSession>, String> {
+    let Some(cookies) = authenticated_cookie_header(&app) else {
+        return Ok(None);
+    };
+    let clean_vid = video_id.trim().to_string();
+    if !is_valid_ytm_id_token(&clean_vid, 1, 64) {
+        return Ok(None);
+    }
+
+    let cpn = generate_cpn();
+    let mut payload = serde_json::Map::new();
+    payload.insert("videoId".to_string(), json!(clean_vid));
+    payload.insert("cpn".to_string(), json!(cpn));
+    payload.insert("contentCheckOk".to_string(), json!(true));
+    payload.insert("racyCheckOk".to_string(), json!(true));
+    payload.insert(
+        "playbackContext".to_string(),
+        json!({
+            "contentPlaybackContext": {
+                "html5Preference": "HTML5_PREF_WANTS"
+            }
+        }),
+    );
+    if let Some(pl) = playlist_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| is_valid_ytm_id_token(s, 2, 96))
+    {
+        payload.insert("playlistId".to_string(), json!(pl));
+    }
+
+    let player_json = innertube_post(&app, "player", Value::Object(payload), true).await?;
+
+    let raw_playback_url = player_json
+        .pointer("/playbackTracking/videostatsPlaybackUrl/baseUrl")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let raw_watchtime_url = player_json
+        .pointer("/playbackTracking/videostatsWatchtimeUrl/baseUrl")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let watchtime_url = raw_watchtime_url
+        .and_then(|u| rewrite_stats_url(u, "/api/stats/watchtime", &[]));
+
+    let playback_reported = if let Some(pb_url) = raw_playback_url.and_then(|u| {
+        rewrite_stats_url(
+            u,
+            "/api/stats/playback",
+            &[
+                ("ver", "2".to_string()),
+                ("c", "web_remix".to_string()),
+                ("cver", "1.20260101.01.00".to_string()),
+                ("cbrver", "1.20260101.01.00".to_string()),
+                ("cpn", cpn.clone()),
+                ("fmt", "251".to_string()),
+                ("rtn", "0".to_string()),
+                ("rt", "0".to_string()),
+            ],
+        )
+    }) {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, HeaderValue::from_static(YTM_USER_AGENT));
+        apply_ytm_auth_headers(&mut headers, &cookies);
+        match client.get(&pb_url).headers(headers).send().await {
+            Ok(resp) => resp.status().is_success(),
+            Err(_) => false,
+        }
+    } else {
+        false
+    };
+
+    Ok(Some(YtmPlaybackSession {
+        video_id: clean_vid,
+        cpn,
+        watchtime_url,
+        playback_reported,
+    }))
+}
+
+#[tauri::command]
+pub async fn ytm_report_watchtime(
+    app: AppHandle,
+    watchtime_url: String,
+    cpn: String,
+    start_sec: f64,
+    current_sec: f64,
+    is_final: bool,
+) -> Result<bool, String> {
+    let Some(cookies) = authenticated_cookie_header(&app) else {
+        return Ok(false);
+    };
+    let clean_cpn = cpn.trim().to_string();
+    if !is_valid_ytm_id_token(&clean_cpn, 8, 32) {
+        return Ok(false);
+    }
+
+    let safe_start = if start_sec.is_finite() {
+        start_sec.clamp(0.0, 86_400.0)
+    } else {
+        0.0
+    };
+    let safe_current = if current_sec.is_finite() {
+        current_sec.clamp(safe_start, 86_400.0)
+    } else {
+        safe_start
+    };
+
+    let mut params = vec![
+        ("ver", "2".to_string()),
+        ("c", "web_remix".to_string()),
+        ("cver", "1.20260101.01.00".to_string()),
+        ("cbrver", "1.20260101.01.00".to_string()),
+        ("cpn", clean_cpn),
+        ("st", format!("{safe_start:.3}")),
+        ("et", format!("{safe_current:.3}")),
+        ("cmt", format!("{safe_current:.3}")),
+        ("fmt", "251".to_string()),
+    ];
+    if is_final {
+        params.push(("final", "1".to_string()));
+    } else {
+        params.push(("state", "playing".to_string()));
+    }
+
+    let Some(target_url) = rewrite_stats_url(&watchtime_url, "/api/stats/watchtime", &params)
+    else {
+        return Ok(false);
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut headers = HeaderMap::new();
+    headers.insert(USER_AGENT, HeaderValue::from_static(YTM_USER_AGENT));
+    apply_ytm_auth_headers(&mut headers, &cookies);
+
+    match client.get(&target_url).headers(headers).send().await {
+        Ok(resp) => Ok(resp.status().is_success()),
+        Err(_) => Ok(false),
+    }
 }
 
 fn normalize_match_key(s: &str) -> String {
@@ -2203,20 +2460,147 @@ fn primary_lyrics_artist(raw: &str) -> String {
     }
 }
 
-fn has_lrc_timestamps(text: &str) -> bool {
-    text.lines().any(|line| {
-        let t = line.trim_start();
-        if !t.starts_with('[') {
-            return false;
+fn is_lrc_line_tag(line: &str) -> bool {
+    let t = line.trim_start();
+    let bytes = t.as_bytes();
+    bytes.len() >= 7
+        && bytes[0] == b'['
+        && bytes[1].is_ascii_digit()
+        && bytes[2].is_ascii_digit()
+        && bytes[3] == b':'
+        && bytes[4].is_ascii_digit()
+        && bytes[5].is_ascii_digit()
+}
+
+fn is_yrc_line(line: &str) -> bool {
+    let t = line.trim_start();
+    let Some(rest_after_open) = t.strip_prefix('[') else {
+        return false;
+    };
+    let Some(close_idx) = rest_after_open.find(']') else {
+        return false;
+    };
+    let header = &rest_after_open[..close_idx];
+    let Some((a, b)) = header.split_once(',') else {
+        return false;
+    };
+    if a.is_empty() || b.is_empty() || !a.bytes().all(|c| c.is_ascii_digit()) || !b.bytes().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    let body = &rest_after_open[close_idx + 1..];
+    // Confirm presence of at least one `(startMs,durMs,` YRC word token
+    for (idx, _) in body.match_indices('(') {
+        if let Some(end) = body[idx + 1..].find(')') {
+            let inner = &body[idx + 1..idx + 1 + end];
+            let mut parts = inner.split(',');
+            if let (Some(p1), Some(p2), Some(_p3)) = (parts.next(), parts.next(), parts.next()) {
+                if !p1.is_empty()
+                    && !p2.is_empty()
+                    && p1.bytes().all(|c| c.is_ascii_digit())
+                    && p2.bytes().all(|c| c.is_ascii_digit())
+                {
+                    return true;
+                }
+            }
         }
-        let bytes = t.as_bytes();
-        bytes.len() >= 7
-            && bytes[1].is_ascii_digit()
-            && bytes[2].is_ascii_digit()
-            && bytes[3] == b':'
-            && bytes[4].is_ascii_digit()
-            && bytes[5].is_ascii_digit()
+    }
+    false
+}
+
+fn is_enhanced_lrc_line(line: &str) -> bool {
+    if !is_lrc_line_tag(line) {
+        return false;
+    }
+    let body = line.trim_start();
+    for (idx, _) in body.match_indices('<') {
+        let after = &body[idx + 1..];
+        let Some(end) = after.find('>') else {
+            continue;
+        };
+        let tag = &after[..end];
+        if let Some((mins, sec_part)) = tag.split_once(':') {
+            let sec_main = sec_part.split('.').next().unwrap_or("");
+            if !mins.is_empty()
+                && mins.len() <= 3
+                && mins.bytes().all(|c| c.is_ascii_digit())
+                && sec_main.len() == 2
+                && sec_main.bytes().all(|c| c.is_ascii_digit())
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn has_word_timing_timestamps(text: &str) -> bool {
+    text.lines().any(|raw| {
+        let t = raw.trim();
+        !t.starts_with('{') && (is_yrc_line(t) || is_enhanced_lrc_line(t))
     })
+}
+
+fn has_lrc_timestamps(text: &str) -> bool {
+    text.lines().any(|raw| {
+        let t = raw.trim();
+        !t.starts_with('{') && (is_lrc_line_tag(t) || is_yrc_line(t))
+    })
+}
+
+fn strip_lyric_timing_tags(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let chars: Vec<char> = raw.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '[' || c == '<' || c == '(' {
+            let close = match c {
+                '[' => ']',
+                '<' => '>',
+                _ => ')',
+            };
+            if let Some(rel_end) = chars[i + 1..].iter().position(|&ch| ch == close) {
+                let inner: String = chars[i + 1..i + 1 + rel_end].iter().collect();
+                let is_timing = if c == '(' {
+                    let mut p = inner.split(',');
+                    matches!(
+                        (p.next(), p.next(), p.next()),
+                        (Some(a), Some(b), Some(_))
+                            if !a.is_empty()
+                                && !b.is_empty()
+                                && a.chars().all(|ch| ch.is_ascii_digit())
+                                && b.chars().all(|ch| ch.is_ascii_digit())
+                    )
+                } else {
+                    inner.contains(':') || inner.split_once(',').is_some_and(|(a, b)| {
+                        !a.is_empty()
+                            && !b.is_empty()
+                            && a.chars().all(|ch| ch.is_ascii_digit())
+                            && b.chars().all(|ch| ch.is_ascii_digit())
+                    })
+                };
+                if is_timing {
+                    i += rel_end + 2;
+                    continue;
+                }
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn build_lyrics_preview(content: &str) -> String {
+    content
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !(l.starts_with('{') && l.ends_with('}')))
+        .map(strip_lyric_timing_tags)
+        .filter(|l| !l.is_empty())
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2231,6 +2615,210 @@ pub struct LyricsCandidate {
     pub content: String,
     pub preview: String,
     pub source: String,
+    pub has_word_timing: bool,
+}
+
+#[derive(Debug, Clone)]
+struct NetEaseFetchedLyric {
+    song_id: u64,
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration_sec: u32,
+    duration_diff: u32,
+    strict_match: bool,
+    has_word_timing: bool,
+    content: String,
+}
+
+async fn fetch_netease_lyrics_matches(
+    client: &reqwest::Client,
+    free_q: &str,
+    expected_title: &str,
+    expected_artist: &str,
+    target_duration: Option<u32>,
+    max_songs: usize,
+) -> Vec<NetEaseFetchedLyric> {
+    if free_q.trim().is_empty() || max_songs == 0 {
+        return Vec::new();
+    }
+
+    let Ok(resp) = client
+        .get("https://music.163.com/api/search/get/web")
+        .query(&[("s", free_q), ("type", "1"), ("limit", "6")])
+        .header(REFERER, "https://music.163.com/")
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    if !resp.status().is_success() {
+        return Vec::new();
+    }
+    let Ok(json) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    let Some(songs) = json.pointer("/result/songs").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+
+    let exp_title_key = normalize_match_key(expected_title);
+    let exp_artist_key = normalize_match_key(expected_artist);
+
+    struct RankedSong {
+        sort_key: (u8, u32),
+        id: u64,
+        title: String,
+        artist: String,
+        album: Option<String>,
+        duration_sec: u32,
+        duration_diff: u32,
+        strict_match: bool,
+    }
+
+    let mut ranked_songs: Vec<RankedSong> = Vec::new();
+    for s in songs {
+        let Some(id) = s.get("id").and_then(|v| v.as_u64()) else {
+            continue;
+        };
+        let song_title = s
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(expected_title)
+            .trim()
+            .to_string();
+        let artist_names: Vec<String> = s
+            .get("artists")
+            .or_else(|| s.get("ar"))
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|a| a.get("name").and_then(|n| n.as_str()).map(str::trim))
+                    .filter(|n| !n.is_empty())
+                    .map(|n| n.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let artist_joined = if artist_names.is_empty() {
+            expected_artist.to_string()
+        } else {
+            artist_names.join(", ")
+        };
+        let album_opt = s
+            .pointer("/album/name")
+            .or_else(|| s.pointer("/al/name"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(|a| a.to_string());
+        let dur_sec = s
+            .get("duration")
+            .or_else(|| s.get("dt"))
+            .and_then(|v| v.as_u64())
+            .map(|ms| (ms / 1000) as u32)
+            .unwrap_or(0);
+        let diff = match target_duration {
+            Some(td) if td > 0 && dur_sec > 0 => td.abs_diff(dur_sec),
+            _ => 0,
+        };
+
+        let cand_title_key = normalize_match_key(&song_title);
+        let title_matches = !exp_title_key.is_empty()
+            && !cand_title_key.is_empty()
+            && (cand_title_key == exp_title_key
+                || cand_title_key.contains(&exp_title_key)
+                || exp_title_key.contains(&cand_title_key));
+        let artist_matches = exp_artist_key.is_empty()
+            || artist_names.iter().any(|name| {
+                let ak = normalize_match_key(name);
+                !ak.is_empty()
+                    && (ak == exp_artist_key
+                        || ak.contains(&exp_artist_key)
+                        || exp_artist_key.contains(&ak))
+            });
+        let strict_match = title_matches && artist_matches;
+        let tier = if strict_match {
+            0
+        } else if title_matches {
+            1
+        } else {
+            2
+        };
+
+        ranked_songs.push(RankedSong {
+            sort_key: (tier, diff),
+            id,
+            title: song_title,
+            artist: artist_joined,
+            album: album_opt,
+            duration_sec: dur_sec,
+            duration_diff: diff,
+            strict_match,
+        });
+    }
+
+    ranked_songs.sort_by_key(|r| r.sort_key);
+
+    let mut results: Vec<NetEaseFetchedLyric> = Vec::new();
+    for song in ranked_songs.into_iter().take(max_songs) {
+        let Ok(lrc_resp) = client
+            .get("https://music.163.com/api/song/lyric")
+            .query(&[
+                ("id", song.id.to_string()),
+                ("lv", "1".to_string()),
+                ("yv", "1".to_string()),
+                ("tv", "-1".to_string()),
+            ])
+            .header(REFERER, "https://music.163.com/")
+            .timeout(Duration::from_secs(4))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !lrc_resp.status().is_success() {
+            continue;
+        }
+        let Ok(lrc_json) = lrc_resp.json::<Value>().await else {
+            continue;
+        };
+
+        if let Some(yrc) = lrc_json.pointer("/yrc/lyric").and_then(|v| v.as_str()) {
+            if !yrc.trim().is_empty() && has_word_timing_timestamps(yrc) {
+                results.push(NetEaseFetchedLyric {
+                    song_id: song.id,
+                    title: song.title.clone(),
+                    artist: song.artist.clone(),
+                    album: song.album.clone(),
+                    duration_sec: song.duration_sec,
+                    duration_diff: song.duration_diff,
+                    strict_match: song.strict_match,
+                    has_word_timing: true,
+                    content: yrc.to_string(),
+                });
+                continue;
+            }
+        }
+
+        if let Some(lyric) = lrc_json.pointer("/lrc/lyric").and_then(|v| v.as_str()) {
+            if !lyric.trim().is_empty() && has_lrc_timestamps(lyric) {
+                results.push(NetEaseFetchedLyric {
+                    song_id: song.id,
+                    title: song.title,
+                    artist: song.artist,
+                    album: song.album,
+                    duration_sec: song.duration_sec,
+                    duration_diff: song.duration_diff,
+                    strict_match: song.strict_match,
+                    has_word_timing: has_word_timing_timestamps(lyric),
+                    content: lyric.to_string(),
+                });
+            }
+        }
+    }
+
+    results
 }
 
 fn lrc_quality_score(text: &str) -> u32 {
@@ -2423,6 +3011,19 @@ pub async fn fetch_lyrics_remote(
                         _ => vec![&json],
                     };
                     for item in entries {
+                        if let Some(rich) = item
+                            .get("richSyncLyrics")
+                            .or_else(|| item.get("rich_sync_lyrics"))
+                            .and_then(|v| v.as_str())
+                        {
+                            if !rich.trim().is_empty() && has_lrc_timestamps(rich) {
+                                return Ok(Some(RustLyricsResponse {
+                                    format: "lrc".to_string(),
+                                    content: rich.to_string(),
+                                    source: "simpmusic".to_string(),
+                                }));
+                            }
+                        }
                         if let Some(synced) = item
                             .get("syncedLyrics")
                             .or_else(|| item.get("synced_lyrics"))
@@ -2457,35 +3058,73 @@ pub async fn fetch_lyrics_remote(
         }
     }
 
-    // --- Tier 2A: LRCLIB structured search (quality- & duration-ranked) ---
-    if let Ok(resp) = client
-        .get("https://lrclib.net/api/search")
-        .query(&[
-            ("track_name", clean_title.as_str()),
-            ("artist_name", clean_artist.as_str()),
-        ])
-        .send()
-        .await
-    {
-        if resp.status().is_success() {
-            if let Ok(list) = resp.json::<Vec<Value>>().await {
-                if let Some((is_synced, text)) = pick_best_lrclib_hit(&list, duration_sec) {
-                    if is_synced {
-                        return Ok(Some(RustLyricsResponse {
-                            format: "lrc".to_string(),
-                            content: text,
-                            source: "lrclib".to_string(),
-                        }));
-                    }
-                    if plain_fallback.is_none() {
-                        plain_fallback = Some(RustLyricsResponse {
-                            format: "plain".to_string(),
-                            content: text,
-                            source: "lrclib".to_string(),
-                        });
-                    }
+    // --- Tier 2A (LRCLIB structured) + Tier 3 (NetEase lv=1 & yv=1 YRC) concurrently ---
+    let lrclib_fut = async {
+        if let Ok(resp) = client
+            .get("https://lrclib.net/api/search")
+            .query(&[
+                ("track_name", clean_title.as_str()),
+                ("artist_name", clean_artist.as_str()),
+            ])
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(list) = resp.json::<Vec<Value>>().await {
+                    return pick_best_lrclib_hit(&list, duration_sec);
                 }
             }
+        }
+        None
+    };
+
+    let netease_fut = fetch_netease_lyrics_matches(
+        &client,
+        &free_q,
+        &clean_title,
+        &clean_artist,
+        duration_sec,
+        1,
+    );
+
+    let (lrclib_hit, netease_hits) = tokio::join!(lrclib_fut, netease_fut);
+    let netease_best = netease_hits.into_iter().next();
+
+    if let Some((true, ref text)) = lrclib_hit {
+        if has_word_timing_timestamps(text) {
+            return Ok(Some(RustLyricsResponse {
+                format: "lrc".to_string(),
+                content: text.clone(),
+                source: "lrclib".to_string(),
+            }));
+        }
+    }
+
+    // Prefer NetEase exact word-synced YRC when song metadata and duration match tightly (<= 4s)
+    if let Some(ref ne) = netease_best {
+        if ne.has_word_timing && ne.strict_match && ne.duration_diff <= 4 {
+            return Ok(Some(RustLyricsResponse {
+                format: "lrc".to_string(),
+                content: ne.content.clone(),
+                source: "netease".to_string(),
+            }));
+        }
+    }
+
+    if let Some((is_synced, text)) = lrclib_hit {
+        if is_synced {
+            return Ok(Some(RustLyricsResponse {
+                format: "lrc".to_string(),
+                content: text,
+                source: "lrclib".to_string(),
+            }));
+        }
+        if plain_fallback.is_none() {
+            plain_fallback = Some(RustLyricsResponse {
+                format: "plain".to_string(),
+                content: text,
+                source: "lrclib".to_string(),
+            });
         }
     }
 
@@ -2518,71 +3157,14 @@ pub async fn fetch_lyrics_remote(
         }
     }
 
-    // --- Tier 3: NetEase Cloud Music (strong V-Pop / K-Pop / J-Pop synced LRC) ---
-    if let Ok(resp) = client
-        .get("https://music.163.com/api/search/get/web")
-        .query(&[("s", free_q.as_str()), ("type", "1"), ("limit", "5")])
-        .header(REFERER, "https://music.163.com/")
-        .timeout(Duration::from_secs(5))
-        .send()
-        .await
-    {
-        if resp.status().is_success() {
-            if let Ok(json) = resp.json::<Value>().await {
-                if let Some(songs) = json.pointer("/result/songs").and_then(|v| v.as_array()) {
-                    let mut best_id: Option<u64> = None;
-                    let mut best_diff = u32::MAX;
-                    for s in songs {
-                        let Some(id) = s.get("id").and_then(|v| v.as_u64()) else {
-                            continue;
-                        };
-                        let dur_sec = s
-                            .get("duration")
-                            .and_then(|v| v.as_u64())
-                            .map(|ms| (ms / 1000) as u32)
-                            .unwrap_or(0);
-                        let diff = match duration_sec {
-                            Some(td) if td > 0 && dur_sec > 0 => td.abs_diff(dur_sec),
-                            _ => 0,
-                        };
-                        if best_id.is_none() || diff < best_diff {
-                            best_id = Some(id);
-                            best_diff = diff;
-                        }
-                    }
-                    if let Some(song_id) = best_id {
-                        if let Ok(lrc_resp) = client
-                            .get("https://music.163.com/api/song/lyric")
-                            .query(&[
-                                ("id", song_id.to_string()),
-                                ("lv", "1".to_string()),
-                                ("tv", "-1".to_string()),
-                            ])
-                            .header(REFERER, "https://music.163.com/")
-                            .timeout(Duration::from_secs(5))
-                            .send()
-                            .await
-                        {
-                            if lrc_resp.status().is_success() {
-                                if let Ok(lrc_json) = lrc_resp.json::<Value>().await {
-                                    if let Some(lyric) = lrc_json
-                                        .pointer("/lrc/lyric")
-                                        .and_then(|v| v.as_str())
-                                    {
-                                        if !lyric.trim().is_empty() && has_lrc_timestamps(lyric) {
-                                            return Ok(Some(RustLyricsResponse {
-                                                format: "lrc".to_string(),
-                                                content: lyric.to_string(),
-                                                source: "netease".to_string(),
-                                            }));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    // --- Tier 3 fallback: NetEase matched YRC or regular LRC ---
+    if let Some(ne) = netease_best {
+        if ne.duration_diff <= 20 || duration_sec.is_none() {
+            return Ok(Some(RustLyricsResponse {
+                format: "lrc".to_string(),
+                content: ne.content,
+                source: "netease".to_string(),
+            }));
         }
     }
 
@@ -2633,33 +3215,20 @@ pub async fn search_lyrics_candidates(
 
     let clean_title = clean_lyrics_title(&title);
     let clean_artist = primary_lyrics_artist(&artist);
-    let mut raw_list: Vec<Value> = Vec::new();
+    let free_q = if clean_artist.is_empty() {
+        clean_title.clone()
+    } else {
+        format!("{clean_title} {clean_artist}")
+    };
 
-    if let Ok(resp) = client
-        .get("https://lrclib.net/api/search")
-        .query(&[
-            ("track_name", clean_title.as_str()),
-            ("artist_name", clean_artist.as_str()),
-        ])
-        .send()
-        .await
-    {
-        if resp.status().is_success() {
-            if let Ok(list) = resp.json::<Vec<Value>>().await {
-                raw_list = list;
-            }
-        }
-    }
-
-    if raw_list.is_empty() {
-        let free_q = if clean_artist.is_empty() {
-            clean_title.clone()
-        } else {
-            format!("{clean_title} {clean_artist}")
-        };
+    let lrclib_search_fut = async {
+        let mut raw_list: Vec<Value> = Vec::new();
         if let Ok(resp) = client
             .get("https://lrclib.net/api/search")
-            .query(&[("q", free_q.as_str())])
+            .query(&[
+                ("track_name", clean_title.as_str()),
+                ("artist_name", clean_artist.as_str()),
+            ])
             .send()
             .await
         {
@@ -2669,10 +3238,65 @@ pub async fn search_lyrics_candidates(
                 }
             }
         }
-    }
+        if raw_list.is_empty() {
+            if let Ok(resp) = client
+                .get("https://lrclib.net/api/search")
+                .query(&[("q", free_q.as_str())])
+                .send()
+                .await
+            {
+                if resp.status().is_success() {
+                    if let Ok(list) = resp.json::<Vec<Value>>().await {
+                        raw_list = list;
+                    }
+                }
+            }
+        }
+        raw_list
+    };
 
-    let mut ranked: Vec<((u8, u32, u32, u64), LyricsCandidate)> = Vec::new();
+    let netease_fut = fetch_netease_lyrics_matches(
+        &client,
+        &free_q,
+        &clean_title,
+        &clean_artist,
+        duration_sec,
+        2,
+    );
+
+    let (raw_list, netease_hits) = tokio::join!(lrclib_search_fut, netease_fut);
+
+    let mut ranked: Vec<((u8, u8, u32, u32, u64), LyricsCandidate)> = Vec::new();
     let mut seen_content = std::collections::HashSet::new();
+
+    for ne in netease_hits {
+        if !seen_content.insert(ne.content.clone()) {
+            continue;
+        }
+        let preview = build_lyrics_preview(&ne.content);
+        let bucket = match (ne.strict_match, duration_sec.filter(|&d| d > 0)) {
+            (true, Some(_)) if ne.duration_diff <= 4 => 0,
+            (true, Some(_)) if ne.duration_diff <= 12 => 1,
+            (_, Some(_)) if ne.duration_diff <= 20 => 2,
+            _ => 3,
+        };
+        let word_rank = if ne.has_word_timing { 0 } else { 1 };
+        ranked.push((
+            (bucket, word_rank, 0, ne.duration_diff, u64::MAX - ne.song_id),
+            LyricsCandidate {
+                id: format!("netease-{}", ne.song_id),
+                title: ne.title,
+                artist: ne.artist,
+                album: ne.album,
+                duration_sec: ne.duration_sec,
+                format: "lrc".to_string(),
+                content: ne.content,
+                preview,
+                source: "netease".to_string(),
+                has_word_timing: ne.has_word_timing,
+            },
+        ));
+    }
 
     for item in raw_list {
         let id_num = item.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -2704,15 +3328,11 @@ pub async fn search_lyrics_candidates(
             if !seen_content.insert(content.clone()) {
                 continue;
             }
-            let preview = content
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .take(2)
-                .collect::<Vec<_>>()
-                .join(" · ");
+            let has_wt = has_word_timing_timestamps(&content);
+            let word_rank = if has_wt { 0 } else { 1 };
+            let preview = build_lyrics_preview(&content);
             ranked.push((
-                (bucket, inv_q, diff, inv_id),
+                (bucket, word_rank, inv_q, diff, inv_id),
                 LyricsCandidate {
                     id: format!("lrclib-{id_num}"),
                     title: title_str,
@@ -2723,13 +3343,14 @@ pub async fn search_lyrics_candidates(
                     content,
                     preview,
                     source: "lrclib".to_string(),
+                    has_word_timing: has_wt,
                 },
             ));
         }
     }
 
     ranked.sort_by_key(|(key, _)| *key);
-    Ok(ranked.into_iter().take(8).map(|(_, cand)| cand).collect())
+    Ok(ranked.into_iter().take(10).map(|(_, cand)| cand).collect())
 }
 
 #[tauri::command]
@@ -3169,5 +3790,73 @@ mod tests {
         );
         assert_eq!(parsed.release_year.as_deref(), Some("2019"));
         assert_eq!(parsed.duration_sec, 261);
+    }
+
+    #[test]
+    fn generate_cpn_produces_unique_16_char_tokens() {
+        let a = generate_cpn();
+        let b = generate_cpn();
+        assert_eq!(a.len(), 16);
+        assert_eq!(b.len(), 16);
+        assert_ne!(a, b);
+        assert!(is_valid_ytm_id_token(&a, 16, 16));
+    }
+
+    #[test]
+    fn rewrite_stats_url_preserves_signed_params_and_normalizes_host() {
+        let out = rewrite_stats_url(
+            "https://s.youtube.com/api/stats/playback?ns=yt&el=detailpage&docid=abc&ei=xyz",
+            "/api/stats/playback",
+            &[
+                ("cpn", "TEST_CPN_1234567".to_string()),
+                ("c", "web_remix".to_string()),
+                ("ver", "2".to_string()),
+            ],
+        )
+        .expect("rewritten");
+        assert!(out.starts_with("https://music.youtube.com/api/stats/playback?"));
+        assert!(out.contains("docid=abc"));
+        assert!(out.contains("ei=xyz"));
+        assert!(out.contains("cpn=TEST_CPN_1234567"));
+        assert!(out.contains("c=web_remix"));
+    }
+
+    #[test]
+    fn rewrite_stats_url_blocks_ssrf_and_invalid_paths() {
+        assert!(rewrite_stats_url(
+            "https://evil.example.com/api/stats/playback?docid=abc",
+            "/api/stats/playback",
+            &[]
+        )
+        .is_none());
+        assert!(rewrite_stats_url(
+            "http://s.youtube.com/api/stats/playback?docid=abc",
+            "/api/stats/playback",
+            &[]
+        )
+        .is_none());
+        assert!(rewrite_stats_url(
+            "https://music.youtube.com/wrong/path",
+            "/api/stats/watchtime",
+            &[]
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn recognizes_yrc_and_enhanced_lrc_word_timing_and_cleans_preview() {
+        let yrc = "{\"t\":0,\"c\":[]}\n[11460,2730](11460,210,0)I (11670,180,0)do (11850,120,0)the (11970,540,0)same";
+        assert!(has_lrc_timestamps(yrc));
+        assert!(has_word_timing_timestamps(yrc));
+        assert_eq!(build_lyrics_preview(yrc), "I do the same");
+
+        let enhanced = "[00:10.00]<00:10.00>Anh <00:10.40>yêu <00:10.90>em";
+        assert!(has_lrc_timestamps(enhanced));
+        assert!(has_word_timing_timestamps(enhanced));
+        assert_eq!(build_lyrics_preview(enhanced), "Anh yêu em");
+
+        let plain_lrc = "[00:10.00]Anh yêu em\n[00:14.00]Rất nhiều";
+        assert!(has_lrc_timestamps(plain_lrc));
+        assert!(!has_word_timing_timestamps(plain_lrc));
     }
 }

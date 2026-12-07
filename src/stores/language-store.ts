@@ -286,6 +286,9 @@ export const TRANSLATIONS = {
     clearCustom: "Xóa lời tự nhập",
     saveLyrics: "Lưu lời bài hát",
     customUserLyrics: "Lời bài hát do bạn tự thêm",
+    karaokeMode: "Karaoke",
+    karaokeWordExact: "Khớp từng chữ",
+    karaokeWordEstimated: "Chạy chữ mượt",
     instrumentalTrack: "Bản nhạc không lời",
     instrumentalTrackDesc: "Bản thu này là nhạc hòa tấu không lời.",
 
@@ -584,6 +587,9 @@ export const TRANSLATIONS = {
     clearCustom: "Clear custom",
     saveLyrics: "Save lyrics",
     customUserLyrics: "Custom user lyrics",
+    karaokeMode: "Karaoke",
+    karaokeWordExact: "Word-synced",
+    karaokeWordEstimated: "Smooth sweep",
     instrumentalTrack: "Instrumental track",
     instrumentalTrackDesc: "This recording is marked as instrumental.",
 

@@ -44,6 +44,7 @@ export interface DesktopSettingsState {
   miniLyricsClickThrough: boolean;
   miniLyricsFontSize: number;
   miniLyricsOpacity: number;
+  karaokeLyricsEnabled: boolean;
   widgetOpen: boolean;
   miniLyricsOpen: boolean;
   hotkeys: HotkeyBindings;
@@ -68,6 +69,7 @@ export interface DesktopSettingsState {
   setReduceBlur: (value: boolean) => void;
   setReduceMotion: (value: boolean) => void;
   setLowResArtwork: (value: boolean) => void;
+  setKaraokeLyricsEnabled: (value: boolean) => void;
   setDiscordRpcEnabled: (value: boolean) => void;
   setWidgetAlwaysOnTop: (value: boolean) => void;
   setMiniLyricsSettings: (
@@ -138,6 +140,7 @@ function saveLocalSettings(state: Partial<DesktopSettingsState>) {
         miniLyricsClickThrough: state.miniLyricsClickThrough,
         miniLyricsFontSize: state.miniLyricsFontSize,
         miniLyricsOpacity: state.miniLyricsOpacity,
+        karaokeLyricsEnabled: state.karaokeLyricsEnabled,
         hotkeys: state.hotkeys,
       }),
     );
@@ -167,6 +170,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   miniLyricsClickThrough: false,
   miniLyricsFontSize: 20,
   miniLyricsOpacity: 0.92,
+  karaokeLyricsEnabled: true,
   widgetOpen: false,
   miniLyricsOpen: false,
   hotkeys: DEFAULT_HOTKEYS,
@@ -245,6 +249,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
           miniLyricsClickThrough: parsed.miniLyricsClickThrough ?? false,
           miniLyricsFontSize: parsed.miniLyricsFontSize ?? 20,
           miniLyricsOpacity: parsed.miniLyricsOpacity ?? 0.92,
+          karaokeLyricsEnabled: parsed.karaokeLyricsEnabled ?? true,
           hotkeys: { ...DEFAULT_HOTKEYS, ...(parsed.hotkeys ?? {}) },
         });
       }
@@ -428,6 +433,11 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
       lowResArtwork,
     });
     set({ lowResArtwork, performanceProfile });
+    saveLocalSettings(get());
+  },
+
+  setKaraokeLyricsEnabled: (karaokeLyricsEnabled) => {
+    set({ karaokeLyricsEnabled });
     saveLocalSettings(get());
   },
 

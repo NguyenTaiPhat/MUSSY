@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { upgradeArtworkUrl } from "@/lib/utils/artwork";
-import type { PlayerTrack } from "@/types/player";
+import type { PlayerTrack, SyncedLyricWord } from "@/types/player";
 
 export function isTauriRuntime(): boolean {
   return (
@@ -41,6 +41,12 @@ export interface PlaybackSyncPayload {
   isLiked: boolean;
   activeLyricLine: string | null;
   nextLyricLine: string | null;
+  activeLyricStartMs?: number | null;
+  activeLyricEndMs?: number | null;
+  activeLyricWords?: SyncedLyricWord[] | null;
+  activeLyricOffsetSec?: number;
+  karaokeEnabled?: boolean;
+  reduceMotion?: boolean;
   repeatMode?: "off" | "all" | "one";
   shuffle?: boolean;
   theme?: "dark" | "light";
@@ -350,6 +356,7 @@ export interface LyricsCandidateItem {
   content: string;
   preview: string;
   source: string;
+  hasWordTiming?: boolean;
 }
 
 export async function searchLyricsCandidates(
@@ -366,4 +373,41 @@ export async function searchLyricsCandidates(
     },
   );
   return Array.isArray(items) ? items : [];
+}
+
+export interface YtmPlaybackSession {
+  videoId: string;
+  cpn: string;
+  watchtimeUrl: string | null;
+  playbackReported: boolean;
+}
+
+export async function reportYtmPlaybackStart(
+  videoId: string,
+  playlistId?: string | null,
+): Promise<YtmPlaybackSession | null> {
+  const cleanId = videoId.trim();
+  if (!cleanId) return null;
+  return safeInvoke<YtmPlaybackSession | null>("ytm_report_playback_start", {
+    videoId: cleanId,
+    playlistId: playlistId?.trim() || null,
+  });
+}
+
+export async function reportYtmWatchtime(params: {
+  watchtimeUrl: string;
+  cpn: string;
+  startSec: number;
+  currentSec: number;
+  isFinal: boolean;
+}): Promise<boolean> {
+  if (!params.watchtimeUrl || !params.cpn) return false;
+  const ok = await safeInvoke<boolean>("ytm_report_watchtime", {
+    watchtimeUrl: params.watchtimeUrl,
+    cpn: params.cpn,
+    startSec: params.startSec,
+    currentSec: params.currentSec,
+    isFinal: params.isFinal,
+  });
+  return ok ?? false;
 }

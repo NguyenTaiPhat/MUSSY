@@ -8,7 +8,10 @@ import {
   type YtmPlaylistSummary,
   type YtmTrackItem,
 } from "@/lib/desktop/tauri-bridge";
-import { useUserLibraryStore } from "@/stores/user-library-store";
+import {
+  registerYtmLikeSyncHandler,
+  useUserLibraryStore,
+} from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
 export interface YtMusicState {
@@ -26,6 +29,7 @@ export interface YtMusicState {
   logout: () => Promise<void>;
   syncAll: () => Promise<void>;
   syncLikeToYtMusic: (track: PlayerTrack, liked: boolean) => Promise<void>;
+  recordPlayedHistoryTrack: (track: PlayerTrack) => void;
   loadPlaylistTracks: (playlistId: string) => Promise<PlayerTrack[]>;
 }
 
@@ -130,10 +134,28 @@ export const useYtMusicStore = create<YtMusicState>((set, get) => ({
   },
 
   syncLikeToYtMusic: async (track, liked) => {
-    if (get().status !== "authenticated") return;
+    if (!isTauriRuntime() || get().status !== "authenticated") return;
     const videoId = track.externalVideoId;
     if (!videoId) return;
+    set((state) => {
+      const filtered = state.likedSongs.filter((t) => t.id !== track.id);
+      return {
+        likedSongs: liked ? [track, ...filtered] : filtered,
+      };
+    });
     await safeInvoke("ytm_set_like", { videoId, liked });
+  },
+
+  recordPlayedHistoryTrack: (track) => {
+    if (get().status !== "authenticated") return;
+    set((state) => {
+      if (state.history[0]?.id === track.id) return state;
+      const nextHistory = [
+        track,
+        ...state.history.filter((t) => t.id !== track.id),
+      ].slice(0, 50);
+      return { history: nextHistory };
+    });
   },
 
   loadPlaylistTracks: async (playlistId) => {
@@ -143,3 +165,10 @@ export const useYtMusicStore = create<YtMusicState>((set, get) => ({
     return (items ?? []).map(ytmItemToPlayerTrack);
   },
 }));
+
+registerYtmLikeSyncHandler((track, liked) => {
+  const state = useYtMusicStore.getState();
+  if (state.status === "authenticated") {
+    void state.syncLikeToYtMusic(track, liked);
+  }
+});

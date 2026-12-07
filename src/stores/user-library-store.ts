@@ -14,6 +14,13 @@ import type { PlayerTrack } from "@/types/player";
 
 export const USER_LIBRARY_STORAGE_KEY = "mussy:user-library:v1";
 
+type YtmLikeSyncHandler = (track: PlayerTrack, liked: boolean) => void;
+let ytmLikeSyncHandler: YtmLikeSyncHandler | null = null;
+
+export function registerYtmLikeSyncHandler(handler: YtmLikeSyncHandler): void {
+  ytmLikeSyncHandler = handler;
+}
+
 export interface LocalPlaylist {
   id: string;
   title: string;
@@ -381,6 +388,7 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
     const next = { ...current, likedTracks };
     set({ likedTracks });
     saveToStorage(next);
+    ytmLikeSyncHandler?.(track, !exists);
     return !exists;
   },
 

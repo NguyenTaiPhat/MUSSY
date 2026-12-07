@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AudioEngineProvider } from "@/components/player/AudioEngineProvider";
 import { YouTubeEmbedDeck } from "@/components/player/YouTubeEmbedDeck";
 import { ToastProvider } from "@/components/ui/ToastProvider";
-import { resetAudioEngineForTests } from "@/lib/audio/audio-engine";
+import {
+  getAudioEngine,
+  resetAudioEngineForTests,
+} from "@/lib/audio/audio-engine";
 import {
   PLAYER_STORAGE_KEY,
+  loadPlayerSnapshot,
   savePlayerSnapshot,
 } from "@/lib/audio/player-persistence";
 import { useAuthStore } from "@/stores/auth-store";
@@ -654,5 +658,180 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     expect(usePlayerStore.getState().status).toBe("playing");
     expect(player.playVideo).not.toHaveBeenCalled();
     expect(player.setVolume).not.toHaveBeenCalled();
+  });
+
+  it("preserves hydrated YouTube timestamp across mount/onReady and resumes from saved position on Play", async () => {
+    const ytTrack = makeYouTubeTrack("vidResume54", { durationSec: 215 });
+    savePlayerSnapshot({
+      currentTrack: ytTrack,
+      queue: [ytTrack],
+      queueIndex: 0,
+      positionSec: 54.4,
+      shuffle: false,
+      repeatMode: "off",
+      volume: 0.85,
+      isMuted: false,
+      crossfadeSeconds: 0,
+      gaplessEnabled: true,
+      updatedAt: Date.now(),
+    });
+
+    render(
+      <ToastProvider>
+        <AudioEngineProvider />
+        <YouTubeEmbedDeck />
+      </ToastProvider>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(ytTrack.id);
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(54.4);
+    expect(ytConstructorSpy).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({
+        videoId: "vidResume54",
+        playerVars: expect.objectContaining({ start: 54 }),
+      }),
+    );
+
+    const player = createdPlayers[0]!;
+    act(() => {
+      player.events.onReady?.({ target: player });
+    });
+
+    // Ready while paused must NOT reset restored progress back to 0 or autoplay
+    expect(player.seekTo).not.toHaveBeenCalledWith(0, true);
+    expect(player.playVideo).not.toHaveBeenCalled();
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(54.4);
+
+    // Pressing Play seeks to the exact restored second and starts playing
+    act(() => {
+      usePlayerStore.getState().togglePlayPause();
+    });
+    expect(player.seekTo).toHaveBeenCalledWith(54.4, true);
+    expect(player.playVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves hydrated HTML5/local timestamp and resumes loadAndPlayTrack from saved positionSec", () => {
+    const savedTrack = makeHtml5Track(UUID_1);
+    savePlayerSnapshot({
+      currentTrack: savedTrack,
+      queue: [savedTrack],
+      queueIndex: 0,
+      positionSec: 73.5,
+      shuffle: false,
+      repeatMode: "off",
+      volume: 0.75,
+      isMuted: false,
+      crossfadeSeconds: 0,
+      gaplessEnabled: true,
+      updatedAt: Date.now(),
+    });
+
+    const engine = getAudioEngine();
+    const loadSpy = vi
+      .spyOn(
+        engine as unknown as {
+          loadAndPlayTrack: (track: PlayerTrack, pos?: number) => Promise<void>;
+        },
+        "loadAndPlayTrack",
+      )
+      .mockResolvedValue();
+
+    render(
+      <ToastProvider>
+        <AudioEngineProvider />
+      </ToastProvider>,
+    );
+
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(UUID_1);
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(73.5);
+
+    act(() => {
+      usePlayerStore.getState().togglePlayPause();
+    });
+
+    expect(loadSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: UUID_1 }),
+      73.5,
+    );
+  });
+
+  it("flushes playback position immediately on seek, blur, visibilitychange, pagehide, and 2s playing ticks", () => {
+    const ytTrack = makeYouTubeTrack("vidFlush01", { durationSec: 240 });
+    render(
+      <ToastProvider>
+        <AudioEngineProvider />
+      </ToastProvider>,
+    );
+
+    act(() => {
+      usePlayerStore.getState().playTrack(ytTrack);
+      usePlayerStore.getState().setStatus("playing");
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: ytTrack.id,
+        currentTimeSec: 31.2,
+      });
+    });
+
+    // Periodic 2s persist saves current position even without an explicit close event
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(loadPlayerSnapshot()?.positionSec).toBe(31.2);
+
+    // Window blur (Alt+F4 / focus loss) flushes immediately
+    act(() => {
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: ytTrack.id,
+        currentTimeSec: 44.8,
+      });
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(loadPlayerSnapshot()?.positionSec).toBe(44.8);
+
+    // Hidden visibility (minimize / hide to tray) flushes immediately
+    const origVisibility = document.visibilityState;
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    act(() => {
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: ytTrack.id,
+        currentTimeSec: 67.1,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(loadPlayerSnapshot()?.positionSec).toBe(67.1);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: origVisibility,
+    });
+
+    // Seeking while paused updates persisted snapshot immediately via seekRequestSeq
+    act(() => {
+      usePlayerStore.getState().setStatus("paused");
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: ytTrack.id,
+        currentTimeSec: 109.5,
+      });
+      usePlayerStore.getState().requestSeek(109.5);
+    });
+    expect(loadPlayerSnapshot()?.positionSec).toBe(109.5);
+
+    // pagehide flushes immediately
+    act(() => {
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: ytTrack.id,
+        currentTimeSec: 121.4,
+      });
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(loadPlayerSnapshot()?.positionSec).toBe(121.4);
   });
 });

@@ -346,7 +346,12 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 });
             }
             "quit" => {
-                app.exit(0);
+                let _ = app.emit("mussy:save-playback-session", ());
+                let handle = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    handle.exit(0);
+                });
             }
             _ => {}
         })
@@ -434,10 +439,19 @@ pub fn run() {
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
-                    let state = window.app_handle().state::<DesktopState>();
+                    let app_handle = window.app_handle().clone();
+                    let _ = app_handle.emit("mussy:save-playback-session", ());
+                    let state = app_handle.state::<DesktopState>();
                     if state.close_to_tray.load(Ordering::Relaxed) {
                         api.prevent_close();
                         let _ = window.hide();
+                    } else {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(120));
+                            app_handle.exit(0);
+                        });
                     }
                 }
             } else if window.label() == "widget" || window.label() == "mini-lyrics" {
@@ -473,6 +487,8 @@ pub fn run() {
             ytmusic::ytm_get_album_tracks,
             ytmusic::ytm_get_history,
             ytmusic::ytm_set_like,
+            ytmusic::ytm_report_playback_start,
+            ytmusic::ytm_report_watchtime,
             ytmusic::ytm_get_artist,
             ytmusic::ytm_get_hero_video_stream,
             ytmusic::ytm_search_artists,

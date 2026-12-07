@@ -60,9 +60,19 @@ export interface PlaybackDescriptor {
   expiresAt: string | null;
 }
 
+export interface SyncedLyricWord {
+  startMs: number;
+  endMs: number;
+  text: string;
+  suffix?: string;
+}
+
 export interface SyncedLyricLine {
   timeMs: number;
   text: string;
+  endTimeMs?: number;
+  words?: SyncedLyricWord[];
+  wordTimingSource?: "exact" | "estimated";
 }
 
 export interface LyricsPayload {

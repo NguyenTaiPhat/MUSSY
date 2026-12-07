@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ChevronUp,
@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
@@ -19,7 +20,11 @@ import {
   searchLyricsCandidates,
   type LyricsCandidateItem,
 } from "@/lib/desktop/tauri-bridge";
-import { findActiveLyricIndex } from "@/lib/lyrics/lrc-parser";
+import { useKaraokeWordSweep } from "@/lib/lyrics/karaoke-clock";
+import {
+  findActiveLyricIndex,
+  hasExactWordTimingTags,
+} from "@/lib/lyrics/lrc-parser";
 import { useTrackLyrics } from "@/lib/lyrics/use-track-lyrics";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
@@ -41,6 +46,10 @@ function getLyricsPalette(tone: LyricsPanelTone, large = false) {
         "origin-left text-[21px] sm:text-[25px] font-bold leading-[1.35] tracking-[-0.015em]",
       activeLine:
         "scale-[1.04] translate-x-1 text-white opacity-100 blur-0 drop-shadow-[0_2px_18px_rgba(255,255,255,0.28)]",
+      activeKaraokeLine:
+        "scale-[1.04] translate-x-1 opacity-100 blur-0 drop-shadow-[0_2px_14px_rgba(255,255,255,0.24)]",
+      karaokeSung: "#ffffff",
+      karaokeUpcoming: "rgba(255, 255, 255, 0.36)",
       inactiveColor: "text-white/85 hover:text-white",
       headerBorder: "border-white/15",
       chip: "border-white/15 bg-white/[0.08]",
@@ -60,6 +69,10 @@ function getLyricsPalette(tone: LyricsPanelTone, large = false) {
         : "origin-left text-[17px] sm:text-[18px] font-bold leading-[1.38] tracking-[-0.01em]",
       activeLine:
         "scale-[1.04] translate-x-1 text-[var(--rp-text)] opacity-100 blur-0",
+      activeKaraokeLine:
+        "scale-[1.04] translate-x-1 opacity-100 blur-0",
+      karaokeSung: "var(--rp-text)",
+      karaokeUpcoming: "var(--rp-text-muted)",
       inactiveColor: "text-[var(--rp-text-secondary)] hover:text-[var(--rp-text)]",
       headerBorder: "border-[var(--rp-border)]",
       chip: "border-[var(--rp-border)] bg-[var(--rp-surface)]",
@@ -79,6 +92,10 @@ function getLyricsPalette(tone: LyricsPanelTone, large = false) {
       : "origin-left text-[17px] sm:text-[18px] font-bold leading-[1.38] tracking-[-0.01em]",
     activeLine:
       "scale-[1.04] translate-x-1 text-[var(--text-primary)] opacity-100 blur-0",
+    activeKaraokeLine:
+      "scale-[1.04] translate-x-1 opacity-100 blur-0",
+    karaokeSung: "var(--text-primary)",
+    karaokeUpcoming: "var(--text-muted)",
     inactiveColor: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
     headerBorder: "border-[var(--border-hairline)]",
     chip: "border-[var(--border-hairline)] bg-[var(--bg-card)]",
@@ -140,17 +157,20 @@ function SyncedLyricsLines({
   tone = "dark",
   large = false,
   isVi = false,
+  karaokeEnabled = true,
 }: {
   lines: SyncedLyricLine[];
   offsetSec?: number;
   tone?: LyricsPanelTone;
   large?: boolean;
   isVi?: boolean;
+  karaokeEnabled?: boolean;
 }) {
   const palette = getLyricsPalette(tone, large);
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
   const progressTrackId = usePlaybackProgressStore((s) => s.trackId);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const playbackStatus = usePlayerStore((s) => s.status);
   const requestSeek = usePlayerStore((s) => s.requestSeek);
   const reduceMotion = useDesktopStore((s) => s.reduceMotion);
   const reduceBlur = useDesktopStore((s) => s.reduceBlur);
@@ -162,6 +182,28 @@ function SyncedLyricsLines({
   const activeTimeSec = isTrackMatched ? currentTimeSec : 0;
   const effectiveTimeMs = activeTimeSec * 1000 - offsetSec * 1000;
   const activeIndex = findActiveLyricIndex(lines, effectiveTimeMs);
+  const activeLine = activeIndex >= 0 ? lines[activeIndex] ?? null : null;
+  const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const karaokeActive = Boolean(
+    karaokeEnabled && activeLine?.words && activeLine.words.length > 0,
+  );
+  const activeLineKey = activeLine
+    ? `${currentTrack?.id ?? ""}:${activeIndex}:${activeLine.timeMs}`
+    : "";
+
+  useKaraokeWordSweep({
+    wordRefs,
+    words: activeLine?.words,
+    lineKey: activeLineKey,
+    currentTimeSec: activeTimeSec,
+    offsetSec,
+    playbackStatus,
+    enabled: karaokeActive,
+    reduceMotion,
+    sungColor: palette.karaokeSung,
+    upcomingColor: palette.karaokeUpcoming,
+  });
+
   const listRef = useRef<HTMLDivElement | null>(null);
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
   const scrollRafRef = useRef<number | null>(null);
@@ -286,6 +328,8 @@ function SyncedLyricsLines({
     >
       {lines.map((line, index) => {
         const active = index === activeIndex;
+        const useKaraokeForRow =
+          active && karaokeEnabled && Boolean(line.words && line.words.length > 0);
         const distance = activeIndex >= 0 ? Math.abs(index - activeIndex) : 2;
         const targetSec = Math.max(0, (line.timeMs + offsetSec * 1000) / 1000);
 
@@ -302,15 +346,39 @@ function SyncedLyricsLines({
             className={cn(
               "group mussy-focus-ring flex w-full items-baseline justify-between gap-3 rounded-[8px] px-1 py-1 text-left transition-[transform,opacity,color,filter] duration-[460ms] ease-[var(--ease-smooth-out)] active:scale-[0.98] motion-reduce:transition-none",
               palette.lineBase,
-              active
-                ? palette.activeLine
-                : cn(
-                    palette.inactiveColor,
-                    getInactiveDistanceClass(distance, disableLyricBlur),
-                  ),
+              useKaraokeForRow
+                ? palette.activeKaraokeLine
+                : active
+                  ? palette.activeLine
+                  : cn(
+                      palette.inactiveColor,
+                      getInactiveDistanceClass(distance, disableLyricBlur),
+                    ),
             )}
           >
-            <span className="min-w-0 flex-1">{line.text}</span>
+            {useKaraokeForRow && line.words ? (
+              <span
+                data-karaoke-line={line.wordTimingSource ?? "estimated"}
+                className="min-w-0 flex-1 leading-[1.42]"
+              >
+                {line.words.map((word, wordIdx) => (
+                  <Fragment key={`${wordIdx}-${word.startMs}`}>
+                    <span
+                      ref={(node) => {
+                        wordRefs.current[wordIdx] = node;
+                      }}
+                      data-karaoke-word="true"
+                      className="inline-block -mx-[0.04em] -my-[0.12em] px-[0.04em] py-[0.12em] will-change-transform transition-transform duration-150 ease-out"
+                    >
+                      {word.text}
+                    </span>
+                    {word.suffix ?? null}
+                  </Fragment>
+                ))}
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1">{line.text}</span>
+            )}
             <span
               aria-hidden="true"
               className="font-mono-time shrink-0 text-[11px] font-medium tracking-normal opacity-0 transition-opacity duration-150 group-hover:opacity-65"
@@ -356,6 +424,10 @@ export function LyricsPanelView({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const setCustomLyrics = useUserLibraryStore((s) => s.setCustomLyrics);
   const setLyricsOffset = useUserLibraryStore((s) => s.setLyricsOffset);
+  const karaokeLyricsEnabled = useDesktopStore((s) => s.karaokeLyricsEnabled);
+  const setKaraokeLyricsEnabled = useDesktopStore(
+    (s) => s.setKaraokeLyricsEnabled,
+  );
 
   const [overrideForTrack, setOverrideForTrack] = useState<{
     trackId: string;
@@ -413,6 +485,8 @@ export function LyricsPanelView({
     payload,
     customLyrics,
     customSynced,
+    karaokeLines,
+    hasExactWordTiming,
     offsetSec,
     hasSyncedLyrics,
     queryTitle,
@@ -612,6 +686,35 @@ export function LyricsPanelView({
               )}
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {hasSyncedLyrics ? (
+                  <button
+                    type="button"
+                    aria-pressed={karaokeLyricsEnabled}
+                    title={
+                      hasExactWordTiming
+                        ? t.karaokeWordExact
+                        : t.karaokeWordEstimated
+                    }
+                    onClick={() =>
+                      setKaraokeLyricsEnabled(!karaokeLyricsEnabled)
+                    }
+                    className={cn(
+                      "mussy-focus-ring inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-[background-color,color,border-color,transform] duration-150 active:scale-95",
+                      karaokeLyricsEnabled
+                        ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)]"
+                        : palette.actionChip,
+                    )}
+                  >
+                    <Sparkles size={12} strokeWidth={1.7} />
+                    <span>{t.karaokeMode}</span>
+                    {karaokeLyricsEnabled && hasExactWordTiming ? (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                      />
+                    ) : null}
+                  </button>
+                ) : null}
                 {isTauriRuntime() ? (
                   <button
                     type="button"
@@ -801,8 +904,15 @@ export function LyricsPanelView({
                                   {formatDuration(cand.durationSec)}
                                 </span>
                               ) : null}
+                              <span className="text-[9.5px] font-medium uppercase text-[var(--text-muted)]">
+                                {cand.source === "netease" ? "NetEase" : "LRCLIB"}
+                              </span>
                               <span className="rounded-full bg-[var(--accent)]/15 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--accent)]">
-                                {cand.format === "lrc" ? "Sync" : "Text"}
+                                {cand.hasWordTiming || hasExactWordTimingTags(cand.content)
+                                  ? "Karaoke"
+                                  : cand.format === "lrc"
+                                    ? "Sync"
+                                    : "Text"}
                               </span>
                             </div>
                           </div>
@@ -930,11 +1040,12 @@ export function LyricsPanelView({
         <div className="space-y-3">
           {customSynced.length > 0 ? (
             <SyncedLyricsLines
-              lines={customSynced}
+              lines={karaokeLines}
               offsetSec={offsetSec}
               tone={tone}
               large={masked}
               isVi={language === "vi"}
+              karaokeEnabled={karaokeLyricsEnabled}
             />
           ) : (
             <p
@@ -1011,13 +1122,14 @@ export function LyricsPanelView({
       ) : (
         <div className="space-y-4">
           {payload.format === "lrc" &&
-          payload.syncedLines.length > 0 ? (
+          karaokeLines.length > 0 ? (
             <SyncedLyricsLines
-              lines={payload.syncedLines}
+              lines={karaokeLines}
               offsetSec={offsetSec}
               tone={tone}
               large={masked}
               isVi={language === "vi"}
+              karaokeEnabled={karaokeLyricsEnabled}
             />
           ) : payload.plainText ? (
             <p

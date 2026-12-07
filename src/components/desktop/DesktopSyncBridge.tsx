@@ -34,6 +34,8 @@ function FloatingWindowSync() {
   const theme = useUIStore((s) => s.theme);
   const miniLyricsFontSize = useDesktopStore((s) => s.miniLyricsFontSize);
   const miniLyricsOpacity = useDesktopStore((s) => s.miniLyricsOpacity);
+  const karaokeLyricsEnabled = useDesktopStore((s) => s.karaokeLyricsEnabled);
+  const reduceMotion = useDesktopStore((s) => s.reduceMotion);
   const lyricPreview = useActiveSyncedLyricPreview(currentTrack);
 
   const lyricPreviewRef = useRef(lyricPreview);
@@ -62,6 +64,12 @@ function FloatingWindowSync() {
       isLiked,
       activeLyricLine: lyricPreview.current,
       nextLyricLine: lyricPreview.next,
+      activeLyricStartMs: lyricPreview.currentLine?.timeMs ?? null,
+      activeLyricEndMs: lyricPreview.currentLine?.endTimeMs ?? null,
+      activeLyricWords: lyricPreview.currentLine?.words ?? null,
+      activeLyricOffsetSec: lyricPreview.offsetSec,
+      karaokeEnabled: karaokeLyricsEnabled,
+      reduceMotion,
       repeatMode,
       shuffle,
       theme,
@@ -72,11 +80,15 @@ function FloatingWindowSync() {
   }, [
     currentTrack,
     status,
-    Math.floor(currentTimeSec * 2),
+    Math.floor(currentTimeSec * 4),
     durationSec,
     likedTracks,
     lyricPreview.current,
     lyricPreview.next,
+    lyricPreview.currentLine,
+    lyricPreview.offsetSec,
+    karaokeLyricsEnabled,
+    reduceMotion,
     repeatMode,
     shuffle,
     theme,
@@ -116,6 +128,12 @@ function FloatingWindowSync() {
         isLiked: track ? lib.likedTracks.some((t) => t.id === track.id) : false,
         activeLyricLine: lyricPreviewRef.current.current,
         nextLyricLine: lyricPreviewRef.current.next,
+        activeLyricStartMs: lyricPreviewRef.current.currentLine?.timeMs ?? null,
+        activeLyricEndMs: lyricPreviewRef.current.currentLine?.endTimeMs ?? null,
+        activeLyricWords: lyricPreviewRef.current.currentLine?.words ?? null,
+        activeLyricOffsetSec: lyricPreviewRef.current.offsetSec,
+        karaokeEnabled: useDesktopStore.getState().karaokeLyricsEnabled,
+        reduceMotion: useDesktopStore.getState().reduceMotion,
         repeatMode: store.repeatMode,
         shuffle: store.shuffle,
         theme: useUIStore.getState().theme,
@@ -221,14 +239,7 @@ export function DesktopSyncBridge() {
           break;
         case "toggle_like":
           if (store.currentTrack) {
-            const lib = useUserLibraryStore.getState();
-            const wasLiked = lib.likedTracks.some(
-              (t) => t.id === store.currentTrack!.id,
-            );
-            lib.toggleLike(store.currentTrack);
-            void useYtMusicStore
-              .getState()
-              .syncLikeToYtMusic(store.currentTrack, !wasLiked);
+            useUserLibraryStore.getState().toggleLike(store.currentTrack);
           }
           break;
         case "cycle_repeat":

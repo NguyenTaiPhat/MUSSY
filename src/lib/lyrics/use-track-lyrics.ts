@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { findActiveLyricIndex, parseLrc } from "@/lib/lyrics/lrc-parser";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ensureKaraokeLines,
+  findActiveLyricIndex,
+  parseLrc,
+} from "@/lib/lyrics/lrc-parser";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
 } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-import type { LyricsPayload, PlayerTrack } from "@/types/player";
+import type { LyricsPayload, PlayerTrack, SyncedLyricLine } from "@/types/player";
 
 const lyricsPayloadCache = new Map<string, LyricsPayload | null>();
 
@@ -112,19 +116,34 @@ export function useTrackLyrics(
     cachedPayload === undefined &&
     lyricsState.key !== requestKey &&
     !customLyrics;
-  const customSynced = customLyrics ? parseLrc(customLyrics) : [];
+  const customSynced = useMemo(
+    () => (customLyrics ? parseLrc(customLyrics) : []),
+    [customLyrics],
+  );
   const payload =
     cachedPayload !== undefined
       ? cachedPayload
       : lyricsState.key === requestKey
         ? lyricsState.payload
         : null;
-  const syncedLines =
-    customSynced.length > 0
-      ? customSynced
-      : payload?.format === "lrc"
-        ? payload.syncedLines
-        : [];
+  const syncedLines = useMemo(
+    () =>
+      customSynced.length > 0
+        ? customSynced
+        : payload?.format === "lrc"
+          ? payload.syncedLines
+          : [],
+    [customSynced, payload],
+  );
+  const karaokeLines = useMemo(
+    () =>
+      ensureKaraokeLines(syncedLines, trackDuration > 0 ? trackDuration : null),
+    [syncedLines, trackDuration],
+  );
+  const hasExactWordTiming = useMemo(
+    () => syncedLines.some((line) => line.wordTimingSource === "exact"),
+    [syncedLines],
+  );
 
   return {
     loading,
@@ -132,6 +151,8 @@ export function useTrackLyrics(
     customLyrics,
     customSynced,
     syncedLines,
+    karaokeLines,
+    hasExactWordTiming,
     offsetSec,
     hasSyncedLyrics: syncedLines.length > 0,
     queryTitle,
@@ -140,22 +161,24 @@ export function useTrackLyrics(
 }
 
 /**
- * Isolated hook returning only the active synced lyric line string for mini tickers
- * so outer containers only re-render when the active line actually changes.
+ * Isolated hook returning the active/next synced lyric lines (including word timings)
+ * for floating overlays while limiting outer container work.
  */
 export function useActiveSyncedLyricPreview(track: PlayerTrack | null): {
   current: string | null;
   next: string | null;
+  currentLine: SyncedLyricLine | null;
+  offsetSec: number;
 } {
-  const { syncedLines, offsetSec } = useTrackLyrics(track, {
+  const { karaokeLines, offsetSec } = useTrackLyrics(track, {
     enabled: Boolean(track),
   });
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
   const progressTrackId = usePlaybackProgressStore((s) => s.trackId);
   const currentTrackId = usePlayerStore((s) => s.currentTrack?.id ?? null);
 
-  if (!track || syncedLines.length === 0) {
-    return { current: null, next: null };
+  if (!track || karaokeLines.length === 0) {
+    return { current: null, next: null, currentLine: null, offsetSec: 0 };
   }
 
   const isTrackMatched =
@@ -163,20 +186,26 @@ export function useActiveSyncedLyricPreview(track: PlayerTrack | null): {
     (!progressTrackId || progressTrackId === track.id);
   const activeTimeSec = isTrackMatched ? currentTimeSec : 0;
   const activeIndex = findActiveLyricIndex(
-    syncedLines,
+    karaokeLines,
     activeTimeSec * 1000 - offsetSec * 1000,
   );
 
   if (activeIndex < 0) {
+    const first = karaokeLines[0] ?? null;
     return {
-      current: syncedLines[0]?.text ?? null,
-      next: syncedLines[1]?.text ?? null,
+      current: first?.text ?? null,
+      next: karaokeLines[1]?.text ?? null,
+      currentLine: first,
+      offsetSec,
     };
   }
 
+  const active = karaokeLines[activeIndex] ?? null;
   return {
-    current: syncedLines[activeIndex]?.text ?? null,
-    next: syncedLines[activeIndex + 1]?.text ?? null,
+    current: active?.text ?? null,
+    next: karaokeLines[activeIndex + 1]?.text ?? null,
+    currentLine: active,
+    offsetSec,
   };
 }
 
