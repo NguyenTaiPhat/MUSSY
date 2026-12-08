@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, RefreshCw, Sparkles, X } from "lucide-react";
+import { parseUpdateNotesLines } from "@/data/app-version";
 import { cn } from "@/lib/utils/cn";
 import { useDesktopStore } from "@/stores/desktop-store";
 import { useTranslation } from "@/stores/language-store";
@@ -10,9 +11,11 @@ export function UpdateBanner() {
 
   const updateStatus = useDesktopStore((s) => s.updateStatus);
   const availableVersion = useDesktopStore((s) => s.availableVersion);
+  const updateNotes = useDesktopStore((s) => s.updateNotes);
   const installAvailableUpdate = useDesktopStore(
     (s) => s.installAvailableUpdate,
   );
+  const noteLines = parseUpdateNotesLines(updateNotes).slice(0, 3);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
 
@@ -88,6 +91,19 @@ export function UpdateBanner() {
                 ? "Cập nhật ngay để nhận các cải tiến và sửa lỗi mới nhất."
                 : "Update now for the latest improvements and fixes."}
           </p>
+
+          {!isDownloading && noteLines.length > 0 ? (
+            <ul className="space-y-1 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-raised)]/55 px-2.5 py-2 text-[11px] leading-snug text-[var(--text-secondary)]">
+              {noteLines.map((line, idx) => (
+                <li key={idx} className="flex items-start gap-1.5">
+                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#ff6b3d]" />
+                  <span className="line-clamp-2 text-[var(--text-primary)]/90">
+                    {line}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           <div className="flex items-center gap-2 pt-1.5">
             <button

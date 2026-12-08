@@ -9,6 +9,7 @@ import type { ChangeCategory, ReleaseAsset, ReleaseEntry } from "@/types/release
 type FilterValue = "all" | ChangeCategory;
 
 const FILTERS: FilterValue[] = ["all", "feature", "ui", "fix", "system"];
+const INITIAL_VISIBLE_COUNT = 8;
 
 const CATEGORY_STYLES: Record<ChangeCategory, string> = {
   feature: "bg-[var(--accent-soft)] text-[var(--accent)]",
@@ -25,6 +26,7 @@ interface ChangelogTimelineProps {
 export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimelineProps) {
   const { lang, t } = useLanguage();
   const [filter, setFilter] = useState<FilterValue>("all");
+  const [showAll, setShowAll] = useState(false);
   const ledgerRef = useRef<HTMLDivElement>(null);
 
   const { scrollYProgress } = useScroll({
@@ -42,6 +44,13 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
       }))
       .filter((release) => release.changes.length > 0);
   }, [filter, releases]);
+
+  const visibleReleases = useMemo(() => {
+    if (filter !== "all" || showAll) return filteredReleases;
+    return filteredReleases.slice(0, INITIAL_VISIBLE_COUNT);
+  }, [filter, filteredReleases, showAll]);
+
+  const hiddenCount = filteredReleases.length - visibleReleases.length;
 
   return (
     <section
@@ -131,7 +140,7 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
             </div>
           ) : (
             <div className="space-y-8">
-              {filteredReleases.map((release, idx) => (
+              {visibleReleases.map((release, idx) => (
                 <motion.article
                   key={release.tag}
                   initial={{ opacity: 0.92, y: 12 }}
@@ -246,6 +255,20 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
                   </ul>
                 </motion.article>
               ))}
+
+              {hiddenCount > 0 ? (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAll(true)}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    {lang === "vi"
+                      ? `Xem thêm ${hiddenCount} phiên bản cũ hơn (tất cả ${filteredReleases.length} bản)`
+                      : `Show ${hiddenCount} older releases (all ${filteredReleases.length})`}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppLaunchSplash } from "@/components/desktop/AppLaunchSplash";
 import { DesktopSyncBridge } from "@/components/desktop/DesktopSyncBridge";
@@ -11,9 +11,20 @@ import { TrackContextMenu } from "@/components/player/TrackContextMenu";
 import { AmbientTrackBackdrop } from "@/components/theme/AmbientTrackBackdrop";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ToastProvider } from "@/components/ui/ToastProvider";
+import {
+  CHANGELOG_SEEN_STORAGE_KEY,
+  CURRENT_APP_VERSION,
+} from "@/data/app-version";
 import { VIETNAMESE_CURATED_TRACKS } from "@/lib/catalog/curated-youtube-catalog";
+import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { useParams } from "@/lib/router";
 import { HomePage } from "@/pages/HomePage";
+
+const LazyChangelogModal = lazy(() =>
+  import("@/components/desktop/ChangelogModal").then((m) => ({
+    default: m.ChangelogModal,
+  })),
+);
 
 const AlbumView = lazy(() =>
   import("@/components/catalog/AlbumView").then((m) => ({ default: m.AlbumView })),
@@ -74,6 +85,50 @@ function AlbumRouteWrapper() {
   return <AlbumView albumId={id ?? ""} />;
 }
 
+function AutoWhatsNewGate() {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    try {
+      const seen = localStorage.getItem(CHANGELOG_SEEN_STORAGE_KEY);
+      if (seen === CURRENT_APP_VERSION) return;
+      const hasPriorInstall =
+        Boolean(seen) ||
+        Boolean(localStorage.getItem("mussy:desktop-settings:v1"));
+      if (hasPriorInstall) {
+        setOpen(true);
+      } else {
+        localStorage.setItem(CHANGELOG_SEEN_STORAGE_KEY, CURRENT_APP_VERSION);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  if (!open) return null;
+
+  return (
+    <Suspense fallback={null}>
+      <LazyChangelogModal
+        open={open}
+        justUpdated
+        onClose={() => {
+          setOpen(false);
+          try {
+            localStorage.setItem(
+              CHANGELOG_SEEN_STORAGE_KEY,
+              CURRENT_APP_VERSION,
+            );
+          } catch {
+            // Ignore storage errors
+          }
+        }}
+      />
+    </Suspense>
+  );
+}
+
 export function MainDesktopApp() {
   return (
     <ToastProvider>
@@ -125,6 +180,7 @@ export function MainDesktopApp() {
         </div>
         <DesktopSyncBridge />
         <UpdateBanner />
+        <AutoWhatsNewGate />
         <AudioEngineProvider />
         <PlayerDock />
         <TrackContextMenu />

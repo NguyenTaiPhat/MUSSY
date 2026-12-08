@@ -5,7 +5,7 @@ export const GITHUB_REPO = "MUSSY";
 export const GITHUB_REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 export const GITHUB_LATEST_RELEASE_URL = `${GITHUB_REPO_URL}/releases/latest`;
-export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=30`;
+export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=50`;
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 function buildDefaultAssets(version: string) {
@@ -29,6 +29,871 @@ function buildDefaultAssets(version: string) {
 }
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.0.31",
+    tag: "v1.0.31",
+    publishedAt: "2026-12-08T17:45:00Z",
+    title: {
+      vi: "Nhật ký cập nhật (Changelog) trong ứng dụng & Xem nhanh Có gì mới khi nâng cấp",
+      en: "In-App Release Changelog, What's New Modal & Update Banner Release Notes",
+    },
+    summary: {
+      vi: "Xem trọn bộ lịch sử thay đổi song ngữ Việt–Anh ngay trong ứng dụng Mussy Desktop, xem trước ghi chú cập nhật trên banner báo update và tự hiện tóm tắt Có gì mới sau mỗi lần nâng cấp.",
+      en: "Browse full bilingual release changelogs directly inside Mussy Desktop, preview incoming update notes on the Update Banner, and see a one-time What's New summary after upgrading.",
+    },
+    highlights: [
+      {
+        vi: "Modal Nhật ký cập nhật ngay trong Cài đặt & thẻ Giới thiệu, lọc nhanh theo danh mục",
+        en: "Built-in Release Changelog modal in Settings & About with category filters",
+      },
+      {
+        vi: "Hiển thị trực tiếp gạch đầu dòng Có gì mới trên Banner thông báo cập nhật",
+        en: "Live release-note highlights previewed right inside the Update Banner",
+      },
+      {
+        vi: "Tự động mở thông báo Có gì mới 1 lần duy nhất sau khi nâng cấp phiên bản",
+        en: "Automatic one-time What's New modal after upgrading to a newer version",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung Modal Nhật ký cập nhật (ChangelogModal, tách chunk lazy) với bộ lọc Tính năng mới / Giao diện / Sửa lỗi / Hệ thống và nút mở nhanh trong Cài đặt → Cập nhật ứng dụng & thẻ Giới thiệu.",
+          en: "Added a lazy-loaded ChangelogModal with category filter tabs accessible from Settings → Application Updates and the About version badge.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Hiển thị tóm tắt nội dung cập nhật ngay trên UpdateBanner và mục Cập nhật trong Cài đặt, kèm tự động mở modal Có gì mới một lần khi vừa nâng cấp phiên bản.",
+          en: "Surfaced parsed release notes directly in UpdateBanner and Settings, plus a one-time automatic What's New modal after upgrading.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.31`,
+    assets: buildDefaultAssets("1.0.31"),
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
+    version: "1.0.30",
+    tag: "v1.0.30",
+    publishedAt: "2026-12-08T17:06:07Z",
+    title: {
+      vi: "Lõi âm thanh Pure-Rust WASAPI & DSP, Đóng băng WebView2 dưới Tray & Tối ưu RAM/GPU",
+      en: "Pure-Rust Native WASAPI Audio & DSP Engine, WebView2 Tray Suspension & GPU/RAM Optimization",
+    },
+    summary: {
+      vi: "Chuyển toàn bộ giải mã nhạc, Sound Studio DSP và phát nền sang lõi Rust (Symphonia + CPAL WASAPI), cho phép Windows đóng băng hoàn toàn WebView2 khi thu gọn xuống System Tray và cắt mạnh mức ăn GPU/RAM.",
+      en: "Moved audio decoding, full Sound Studio DSP, and background queue playback into pure Rust (Symphonia + CPAL WASAPI), enabling true Windows WebView2 suspension in the System Tray and slashing GPU/RAM usage.",
+    },
+    highlights: [
+      {
+        vi: "Phát nhạc thuần Rust WASAPI (MP3, FLAC, WAV, OGG, M4A/AAC) kèm đủ 10-band EQ, 8D, Reverb, Delay & Limiter",
+        en: "Pure-Rust WASAPI playback (MP3, FLAC, WAV, OGG, M4A/AAC) with full 10-band EQ, 8D, Reverb, Delay & Limiter DSP",
+      },
+      {
+        vi: "Đóng băng WebView2 thật sự (TrySuspend + Low Memory) khi ẩn xuống Tray — SMTC, Tray & Hotkeys chạy thẳng qua Rust",
+        en: "True Windows WebView2 TrySuspend + Low Memory mode in System Tray with direct Rust SMTC, Tray & Hotkey control",
+      },
+      {
+        vi: "Bake ảnh nền ambient 1 lần/bài thay blur 60fps, lazy-split bundle & hủy cửa sổ phụ khi đóng",
+        en: "Once-per-track baked ambient backdrops replacing 60fps live blur, React.lazy code-splitting, and full overlay window teardown",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Xây dựng lõi phát nhạc thuần Rust (Symphonia + CPAL WASAPI) hỗ trợ đọc HTTP Range theo chunk 256 KB (~6 MB LRU), crossfade equal-power, tự bỏ qua SponsorBlock và tự chuyển bài khi ẩn nền.",
+          en: "Built a pure-Rust audio playback engine (Symphonia + CPAL WASAPI) with bounded 256 KB HTTP Range caching (~6 MB LRU), equal-power crossfade, autonomous SponsorBlock skipping, and background queue advancement.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Chuyển toàn bộ bộ xử lý Sound Studio DSP (Preamp, 10-band Peaking EQ, Spatial Width, Balance, 8D Binaural, Stereo Delay, 4 preset Reverb, Soft Compressor/Limiter) xuống Rust thời gian thực.",
+          en: "Ported the full Sound Studio DSP chain (Preamp, 10-band Peaking EQ, Spatial Width, Balance, 8D Binaural, Stereo Delay, 4 Reverb presets, Soft Compressor/Limiter) to real-time Rust processing.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Kích hoạt chế độ Low Memory + TrySuspend của Edge WebView2 khi thu cửa sổ chính xuống System Tray, tự đánh thức và đồng bộ lại trạng thái khi mở lại hoặc fallback sang HTML5/YouTube IFrame.",
+          en: "Enabled Windows WebView2 Low Memory Target Level + TrySuspend when minimizing to System Tray, with automatic wake-and-resync on window restore or HTML5/YouTube IFrame fallback.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thay thế lớp filter blur 60fps bằng texture 64×64 bake 1 lần mỗi bài hát, tách bundle bằng React.lazy (cô lập Widget/Mini Lyrics/Settings) và ưu tiên resolve stream từ Rust trước khi nạp youtubei.js.",
+          en: "Replaced continuous 60fps CSS blur animations with once-per-track 64×64 baked canvas textures, lazy-split secondary routes and overlays, and prioritized Rust stream resolution before importing youtubei.js.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.30`,
+    assets: buildDefaultAssets("1.0.30"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.29",
+    tag: "v1.0.29",
+    publishedAt: "2026-12-07T18:44:03Z",
+    title: {
+      vi: "Lời Karaoke chạy từng chữ 60fps, Tự lưu vị trí khi tắt app & Đồng bộ 2 chiều YT Music",
+      en: "60fps Word-by-Word Karaoke Lyrics, Abrupt-Close Resume & 2-Way YT Music Sync",
+    },
+    summary: {
+      vi: "Ra mắt lời bài hát kiểu Karaoke quét mượt từng chữ 60fps, tự động lưu lại đúng giây đang nghe kể cả khi tắt app đột ngột và đồng bộ lịch sử nghe + nút Thích hai chiều với YouTube Music.",
+      en: "Introduced 60fps word-level Karaoke lyric sweep, automatic playback position recovery across abrupt exits, and auth-gated YouTube Music watchtime & two-way Like sync.",
+    },
+    highlights: [
+      {
+        vi: "Karaoke chạy từng chữ 60fps (hỗ trợ YRC/ELRC chuẩn từng từ + nội suy thông minh cho LRC thường)",
+        en: "60fps word-by-word Karaoke sweep supporting exact YRC/ELRC word timings and smart LRC estimation",
+      },
+      {
+        vi: "Tự động lưu lại bài hát và đúng vị trí giây đang nghe khi đóng app hoặc mất điện đột ngột",
+        en: "Automatic session & timestamp persistence so playback resumes cleanly even after abrupt closure",
+      },
+      {
+        vi: "Đồng bộ lịch sử nghe (watchtime) & nút Thích 2 chiều trực tiếp về tài khoản YouTube Music",
+        en: "Auth-gated YouTube Music watchtime reporting and reliable two-way Like synchronization",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung chế độ Karaoke chạy từng chữ 60fps ở cả Trình phát mở rộng và Mini Lyrics nổi, hỗ trợ nguồn lời YRC (NetEase) và tự ước lượng nhịp chữ cho LRC tiêu chuẩn.",
+          en: "Added 60fps word-level Karaoke lyrics across Expanded Player and floating Mini Lyrics with NetEase YRC support and smart word-timing estimation.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Tự động lưu trạng thái hàng chờ và vị trí giây phát định kỳ 2 giây cũng như ngay khi tua, ẩn cửa sổ hoặc thoát đột ngột để mở lại nghe tiếp đúng chỗ.",
+          en: "Persisted active queue and playback timestamp continuously and on blur/seek/close so reopening resumes right where you left off.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Đồng bộ lượt nghe (watchtime) và thao tác Thích/Bỏ thích 2 chiều an toàn khi đã đăng nhập YouTube Music.",
+          en: "Implemented auth-gated YouTube Music watchtime playback tracking and two-way Like synchronization in the Rust backend.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.29`,
+    assets: buildDefaultAssets("1.0.29"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.28",
+    tag: "v1.0.28",
+    publishedAt: "2026-12-06T18:54:27Z",
+    title: {
+      vi: "Thiết kế lại Thư viện (Library Hub), Chi tiết Playlist & Ghim playlist ở Sidebar",
+      en: "Redesigned Library Hub, Playlist Detail View & Sidebar Playlist Placement",
+    },
+    summary: {
+      vi: "Làm mới hoàn toàn không gian Thư viện với ảnh bìa ghép 4 ô (Artwork Mosaic), trang chi tiết playlist hỗ trợ đổi tên/thêm nhanh bài hát và đưa nút tạo + ghim playlist ngay trong Sidebar.",
+      en: "Redesigned the Library Hub with 2×2 artwork mosaics, a full Playlist Detail workspace for renaming and quick-adding tracks, and streamlined Sidebar playlist shortcuts.",
+    },
+    highlights: [
+      {
+        vi: "Library Hub bố cục gọn sạch cùng ảnh bìa ghép 4 ô (Artwork Mosaic) tự động",
+        en: "Cleaner Library Hub overview with automatic 2×2 artwork mosaic covers",
+      },
+      {
+        vi: "Trang chi tiết Playlist hỗ trợ đổi tên, thêm nhanh bài từ thư viện & lưu bản sao từ YT Music",
+        en: "Dedicated Playlist Detail page with rename, quick-add from library, and local copy from YT Music playlists",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Thiết kế lại LibraryView theo bố cục Hub hiện đại, bổ sung ảnh ghép 4 bìa bài hát cho danh sách phát và gom gọn nút Tạo danh sách phát vào mục Thư viện trên Sidebar.",
+          en: "Redesigned LibraryView with a structured Hub layout, 2×2 playlist artwork mosaics, and Create/Pinned playlists nested cleanly inside Sidebar Library.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm màn hình chi tiết playlist (?playlist=id) cho phép đổi tên, tìm & thêm nhanh bài hát từ thư viện cá nhân, xóa từng bài và sao chép playlist đồng bộ từ YouTube Music.",
+          en: "Added Playlist Detail view (?playlist=id) with inline rename, quick-add track drawer, removal controls, and saving synced YouTube Music playlists locally.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.28`,
+    assets: buildDefaultAssets("1.0.28"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.27",
+    tag: "v1.0.27",
+    publishedAt: "2026-12-06T15:47:00Z",
+    title: {
+      vi: "Hiển thị Năm phát hành, Tìm kiếm phân trang \"Tìm thêm\" & Đủ đĩa đơn Nghệ sĩ",
+      en: "Release Years, Paginated Search Load-More & Full Artist Singles Discography",
+    },
+    summary: {
+      vi: "Bổ sung năm phát hành cho bài hát và album, bỏ giới hạn 12 kết quả tìm kiếm bằng nút Tìm thêm phân trang thật từ YouTube Music và hiển thị đầy đủ danh sách đĩa đơn ở trang Nghệ sĩ.",
+      en: "Added release year metadata across tracks and albums, removed the 12-result search cap with live paginated Load More, and surfaced complete Artist singles shelves.",
+    },
+    highlights: [
+      {
+        vi: "Tìm kiếm phân trang vô hạn với nút \"Tìm thêm\" tải trực tiếp continuation token từ YT Music",
+        en: "Paginated search with live Load More continuation tokens beyond the previous 12-track cap",
+      },
+      {
+        vi: "Hiển thị năm phát hành chuẩn xác trên thẻ Album, Đĩa đơn và kết quả tìm kiếm",
+        en: "Accurate release year metadata on Albums, Singles, and Search results",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Hỗ trợ phân trang tìm kiếm thực (ytm_search_paged) và nút Tìm thêm giúp duyệt sâu kho nhạc thay vì bị cắt ở 12 bài đầu.",
+          en: "Implemented paginated YouTube Music search (ytm_search_paged) with Load More support.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Tách chuẩn năm phát hành khỏi tiêu đề album, phân loại đúng kệ Đĩa đơn (Singles) ở trang Nghệ sĩ và cải thiện hành vi cuộn trang Album.",
+          en: "Separated release year tokens from album subtitles, improved Artist singles shelf classification, and polished Album view scrolling.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.27`,
+    assets: buildDefaultAssets("1.0.27"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.26",
+    tag: "v1.0.26",
+    publishedAt: "2026-12-06T14:46:25Z",
+    title: {
+      vi: "Tùy biến thanh trượt Kính mờ/Khung viền & Hiệu ứng chuyển trang mượt",
+      en: "Customizable Glass/Frame Sliders & Smooth Page/Overlay Choreography",
+    },
+    summary: {
+      vi: "Cho phép tự chỉnh phong cách bề mặt (Glass/Frosted/Outline/Matte), độ trong suốt, độ mờ kính và kiểu chuyển động giao diện ngay trong Cài đặt.",
+      en: "Added live sliders for surface opacity, glass blur, frame presets (Glass/Frosted/Outline/Matte), and selectable page/overlay motion styles in Settings.",
+    },
+    highlights: [
+      {
+        vi: "Tùy chỉnh trực tiếp kiểu khung, độ trong suốt (15–100%) và độ mờ kính (0–32px)",
+        en: "Live frame style presets with surface opacity (15–100%) and glass blur (0–32px) sliders",
+      },
+      {
+        vi: "3 chế độ chuyển động giao diện (Mượt mà / Sống động / Tối giản) cho trang & popup",
+        en: "Three motion styles (Smooth, Expressive, Minimal) for pages, drawers, and overlays",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Thêm Appearance & Frame Studio trong Cài đặt cho phép chỉnh bề mặt kính, độ đục, độ blur và nút khôi phục mặc định 1 chạm.",
+          en: "Added Appearance & Frame Studio controls for surface style, opacity, glass blur, and one-click reset.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Đồng bộ hiệu ứng chuyển cảnh mượt mà cho route, banner thông báo, popover và các overlay.",
+          en: "Unified smooth transitions across route changes, banners, popovers, and modal overlays.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.26`,
+    assets: buildDefaultAssets("1.0.26"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.25",
+    tag: "v1.0.25",
+    publishedAt: "2026-12-06T14:09:52Z",
+    title: {
+      vi: "Cài đặt 2 cột mới, Background Studio & Chế độ tối ưu máy yếu",
+      en: "2-Column Settings Redesign, Background Studio & Low-End PC Profile",
+    },
+    summary: {
+      vi: "Sắp xếp lại toàn bộ trang Cài đặt theo bố cục 2 cột có tìm kiếm nhanh, bổ sung Background Studio (Động / Tĩnh / Đơn sắc) và hồ sơ tối ưu 1 chạm cho máy cấu hình yếu.",
+      en: "Rebuilt Settings with a searchable 2-column layout, Background Studio (Dynamic/Static/Solid modes), and a one-click Low-End PC performance profile.",
+    },
+    highlights: [
+      {
+        vi: "Cài đặt 2 cột trực quan kèm ô tìm kiếm nhanh từng tùy chọn",
+        en: "Clean 2-column Settings architecture with instant category/setting search",
+      },
+      {
+        vi: "Background Studio (Động / Tĩnh / Đơn sắc) & hồ sơ Tối ưu máy yếu giảm blur/chuyển động/ảnh bìa",
+        en: "Background Studio (Dynamic/Static/Solid) and Low-End PC profile toggling blur, motion, and artwork caps",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Thiết kế lại trang DesktopSettingsPage theo dạng 2 cột dễ tìm, thêm thanh lọc cài đặt nhanh và tách phần Ủng hộ sang route riêng gọn gàng.",
+          en: "Redesigned DesktopSettingsPage into a searchable 2-column layout and moved Support QR out to a dedicated route.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Thêm Background Studio (dynamic/static/solid) cùng cấu hình Hiệu năng cho máy yếu (giảm blur, giảm chuyển động, giới hạn độ phân giải ảnh bìa).",
+          en: "Added Background Studio modes and a Low-End PC performance preset to cut blur, motion, and high-res artwork overhead.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.25`,
+    assets: buildDefaultAssets("1.0.25"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.24",
+    tag: "v1.0.24",
+    publishedAt: "2026-12-06T10:16:34Z",
+    title: {
+      vi: "Trang Album riêng, Tìm kiếm Hàng chờ gọn sạch & Ghim nổi Desktop Widget",
+      en: "Dedicated Album Page, Quiet Queue Search & Pinned Desktop Widget",
+    },
+    summary: {
+      vi: "Ra mắt trang Album chuyên biệt hỗ trợ lưu trọn album vào Thư viện, làm lại thanh tìm kiếm trong Hàng chờ tinh gọn và mặc định ghim nổi (Always on Top) cho Desktop Widget.",
+      en: "Launched a dedicated Album page with full album saving, refined inline Queue search rows, and enabled persistent always-on-top pinning for the Desktop Widget.",
+    },
+    highlights: [
+      {
+        vi: "Trang Album riêng (/album/:id) hỗ trợ phát cả album, thêm hàng chờ và lưu vào Thư viện",
+        en: "Dedicated Album view (/album/:id) with full-album queue, library saving, and playlist creation",
+      },
+      {
+        vi: "Tìm bài ngay trong bảng Hàng chờ với nút Phát tiếp / Thêm vào hàng chờ gọn gàng",
+        en: "Quiet inline Queue search with Play Next, Add to Queue, and Escape clearing",
+      },
+      {
+        vi: "Desktop Widget mặc định ghim luôn nổi (Always on Top) và lưu lại trạng thái ghim",
+        en: "Desktop Widget defaults to pinned always-on-top with persistent pin toggle",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Xây dựng trang AlbumView riêng (/album/:id) và tab Album đã lưu trong Thư viện, liên kết trực tiếp từ thẻ phát hành của trang Nghệ sĩ.",
+          en: "Created dedicated AlbumView (/album/:id) and Saved Albums library tab linked directly from Artist discography cards.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Tinh giản giao diện tìm kiếm trong QueuePanelView & ExpandedPlayer (phát không phá hàng chờ, nhấn Esc xóa nhanh) và ghim nổi Desktop Widget ổn định.",
+          en: "Streamlined Queue search interactions (non-destructive play, Escape to clear) and persisted Desktop Widget always-on-top pin state.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.24`,
+    assets: buildDefaultAssets("1.0.24"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.23",
+    tag: "v1.0.23",
+    publishedAt: "2026-12-06T08:13:48Z",
+    title: {
+      vi: "Sửa proxy stream trực tiếp, Chia chunk 2MB & Tự phục hồi khi đứng mạng",
+      en: "Direct Audio Proxy URL Fix, 2MB Chunking, Preflight & Stall Recovery",
+    },
+    summary: {
+      vi: "Khắc phục chuẩn URL proxy stream trên Windows WebView2, chia nhỏ luồng tải theo từng chunk 2MB có kiểm tra preflight và tự động phục hồi mượt khi mạng chập chờn.",
+      en: "Fixed platform-valid custom protocol proxy URLs on Windows, added 2MB HTTP range chunking with preflight checks, and built automatic stall recovery.",
+    },
+    highlights: [
+      {
+        vi: "Sửa định dạng URL mussy-stream chuẩn Windows giúp luồng âm thanh trực tiếp ổn định",
+        en: "Platform-valid mussy-stream proxy URL format fixing Windows stream loading",
+      },
+      {
+        vi: "Chia nhỏ chunk 2MB, chống treo mạng và tự động làm mới URL/fallback mượt khi đứng buffer",
+        en: "2MB range chunking and automatic stall recovery with seamless URL refresh or fallback",
+      },
+    ],
+    changes: [
+      {
+        category: "fix",
+        text: {
+          vi: "Chuẩn hóa URL proxy mussy-stream.localhost trên Windows và giới hạn open-range thành từng gói 2MB tránh nghẽn băng thông.",
+          en: "Standardized mussy-stream.localhost URLs on Windows and capped open HTTP Range requests to 2MB chunks.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Bổ sung preflight kiểm tra khả dụng, chống báo buffering giả khi đã đệm >1.5s và tự phục hồi khi luồng phát bị treo.",
+          en: "Added stream preflight validation, buffered-headroom stall filtering, and automatic recovery on stalled streams.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.23`,
+    assets: buildDefaultAssets("1.0.23"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.22",
+    tag: "v1.0.22",
+    publishedAt: "2026-12-05T11:58:52Z",
+    title: {
+      vi: "Thống kê nghe nhạc kiểu Spotify, Lưu tổng hợp dài hạn & Xuất ảnh PNG",
+      en: "Spotify-Style Listening Stats, Long-Term Rollups & PNG Export",
+    },
+    summary: {
+      vi: "Nâng cấp Mussy Recap với bảng thống kê thời gian nghe, nghệ sĩ & bài hát nghe nhiều nhất theo chu kỳ dài hạn và xuất thẻ Recap PNG sắc nét để chia sẻ.",
+      en: "Upgraded Mussy Recap with Spotify-style listening statistics, long-term rollup persistence, and crisp high-DPI PNG card export.",
+    },
+    highlights: [
+      {
+        vi: "Thống kê tổng phút nghe, Top bài hát & Top nghệ sĩ với lưu trữ tổng hợp dài hạn",
+        en: "Total listening time, Top Tracks, and Top Artists powered by long-term rollup history",
+      },
+      {
+        vi: "Xuất thẻ Mussy Recap dạng ảnh PNG chất lượng cao chỉ bằng 1 lần bấm",
+        en: "One-click high-resolution PNG export for sharing Mussy Recap cards",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung kho thống kê nghe nhạc dài hạn (listening-stats store) theo ngày/tháng và tổng hợp số lần SponsorBlock đã bỏ qua.",
+          en: "Added long-term listening statistics rollups and SponsorBlock time-saved tracking.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thiết kế lại trang Mussy Recap trực quan kiểu Spotify và hỗ trợ xuất ảnh PNG chia sẻ nhanh.",
+          en: "Refined Mussy Recap visuals and added crisp PNG snapshot export.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.22`,
+    assets: buildDefaultAssets("1.0.22"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.21",
+    tag: "v1.0.21",
+    publishedAt: "2026-12-05T03:56:58Z",
+    title: {
+      vi: "Sound Studio Pro: 10-Band EQ, 8D Audio, Reverb/Delay, AutoEQ & SponsorBlock",
+      en: "Sound Studio Pro: Direct Audio Stream, 10-Band EQ, 8D DSP, AutoEQ & SponsorBlock",
+    },
+    summary: {
+      vi: "Ra mắt hệ thống phát âm thanh trực tiếp kèm Sound Studio đầy đủ: 10-band EQ, 8D Audio, Reverb, Delay, tra cứu cấu hình tai nghe AutoEQ và tự động bỏ qua đoạn quảng cáo/intro SponsorBlock.",
+      en: "Launched direct audio streaming paired with Sound Studio: 10-band EQ, 8D Audio, Reverb, Delay, AutoEQ headphone profiles, and automatic SponsorBlock segment skipping.",
+    },
+    highlights: [
+      {
+        vi: "Sound Studio tích hợp 10-Band EQ, 8D Audio, Spatial Width, Reverb, Delay & Loudness",
+        en: "Built-in Sound Studio with 10-Band EQ, 8D Audio, Spatial Width, Reverb, Delay & Loudness",
+      },
+      {
+        vi: "Tìm kiếm & áp dụng hàng nghìn profile tai nghe từ cơ sở dữ liệu AutoEQ",
+        en: "Search and apply thousands of calibrated headphone profiles via AutoEQ",
+      },
+      {
+        vi: "SponsorBlock tự động nhảy qua đoạn intro, outro, quảng cáo hoặc im lặng trong MV",
+        en: "Automatic SponsorBlock skipping for music video intros, outros, and non-music segments",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Xây dựng luồng âm thanh trực tiếp (direct audio proxy + WebPO resolver) cho phép xử lý DSP chất lượng cao cho mọi bài nhạc YouTube Music.",
+          en: "Built direct audio stream proxy and WebPO resolver enabling studio-grade DSP on YouTube Music tracks.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm Sound Studio (10-band EQ, Preamp, 8D Audio, 4 preset Reverb, Stereo Delay, AutoEQ) và tự động bỏ qua đoạn không phải nhạc với SponsorBlock.",
+          en: "Added Sound Studio DSP controls, AutoEQ profile search/import, and automatic SponsorBlock skipping.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.21`,
+    assets: buildDefaultAssets("1.0.21"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.20",
+    tag: "v1.0.20",
+    publishedAt: "2026-12-04T17:00:02Z",
+    title: {
+      vi: "Thẻ thông tin Nghệ sĩ ở bảng Đang phát & Sửa lỗi Lặp/Phát lại",
+      en: "Now Playing Artist Bio Card & Repeat/Replay Fixes",
+    },
+    summary: {
+      vi: "Hiển thị ảnh đại diện, tiểu sử nghệ sĩ và thông tin bài hát ngay ở bảng Đang phát bên phải, đồng thời khắc phục các lỗi ở chế độ Lặp 1 bài và phát lại từ đầu.",
+      en: "Added Artist avatar, bio, and track credits to the Right Now Playing panel and resolved edge cases in Repeat One and Replay actions.",
+    },
+    highlights: [
+      {
+        vi: "Thẻ Nghệ sĩ có ảnh đại diện & tiểu sử ngay trong bảng Đang phát bên phải",
+        en: "Rich Artist avatar, bio, and track details inside the Now Playing side panel",
+      },
+      {
+        vi: "Sửa dứt điểm lỗi lặp 1 bài (Repeat One) và bấm phát lại bài hiện tại",
+        en: "Fixed Repeat One looping and same-track replay edge cases",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Bổ sung thẻ thông tin Nghệ sĩ (ảnh đại diện, tiểu sử, lượng người nghe) và chi tiết bài hát ở bảng Đang phát.",
+          en: "Added Artist avatar, bio, and track info cards to the RightPanel Now Playing view.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Khắc phục lỗi chế độ Lặp 1 bài và tua lại đầu bài không phát tiếp trên cả deck HTML5 lẫn YouTube.",
+          en: "Fixed Repeat One and replay-from-start behavior across HTML5 and YouTube playback decks.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.20`,
+    assets: buildDefaultAssets("1.0.20"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.19",
+    tag: "v1.0.19",
+    publishedAt: "2026-12-04T13:34:37Z",
+    title: {
+      vi: "Sửa giật video bìa Nghệ sĩ & Tối ưu độ phân giải ảnh thumbnail",
+      en: "Artist Cover Video Lag Fix & Smart Thumbnail Resolution",
+    },
+    summary: {
+      vi: "Loại bỏ hiện tượng khựng/giật khi phát video nền trang Nghệ sĩ và tối ưu kích thước ảnh thumbnail tải xuống giúp cuộn danh sách nhanh và tiết kiệm băng thông hơn.",
+      en: "Eliminated stuttering on Artist hero cover videos and tuned thumbnail artwork resolutions for faster list scrolling and lower memory usage.",
+    },
+    highlights: [
+      {
+        vi: "Video bìa trang Nghệ sĩ phát mượt, không còn giật khung hình",
+        en: "Smooth, stutter-free Artist hero cover video playback",
+      },
+      {
+        vi: "Chọn kích thước ảnh bìa tối ưu theo từng vị trí hiển thị giúp giảm tải RAM",
+        en: "Context-aware thumbnail resolution scaling to reduce bandwidth and RAM footprint",
+      },
+    ],
+    changes: [
+      {
+        category: "fix",
+        text: {
+          vi: "Khắc phục tình trạng lag/khựng ở video bìa HD trang Nghệ sĩ khi tải cùng lúc với giao diện.",
+          en: "Fixed frame drops and buffering lag on Artist hero cover video backdrops.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Tối ưu độ phân giải ảnh thumbnail theo kích thước thẻ hiển thị để giảm RAM và tăng tốc độ cuộn.",
+          en: "Optimized thumbnail artwork URL sizing per component to cut decode cost and speed up scrolling.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.19`,
+    assets: buildDefaultAssets("1.0.19"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.18",
+    tag: "v1.0.18",
+    publishedAt: "2026-12-04T12:55:10Z",
+    title: {
+      vi: "Video bìa Nghệ sĩ HD native phát nền không làm gián đoạn nhạc",
+      en: "Native HD Artist Cover Video Stream Without Pausing Audio",
+    },
+    summary: {
+      vi: "Phát video bìa HD trực tiếp trên phần Hero trang Nghệ sĩ bằng luồng video không tiếng riêng biệt, giữ nhạc đang nghe chạy liên tục hoàn toàn không bị ngắt.",
+      en: "Streamed native muted HD cover videos on Artist hero headers without interrupting or pausing the active music playback.",
+    },
+    highlights: [
+      {
+        vi: "Video nền Hero trang Nghệ sĩ sắc nét chuẩn HD, không bao giờ làm dừng nhạc đang phát",
+        en: "Crisp native HD Artist hero video streams that never pause or interrupt music playback",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Tách luồng video bìa HD câm tiếng riêng trong Rust giúp xem hình ảnh nghệ sĩ sống động ngay cả khi đang nghe một bài hát khác.",
+          en: "Added native muted HD cover video stream resolution in Rust so Artist headers animate cleanly alongside active audio playback.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Chuyển mượt từ ảnh tĩnh sang video nền HD với hiệu ứng hiện dần êm mắt.",
+          en: "Polished seamless fade-in transition from static cover artwork to live HD hero video.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.18`,
+    assets: buildDefaultAssets("1.0.18"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.17",
+    tag: "v1.0.17",
+    publishedAt: "2026-12-04T11:59:55Z",
+    title: {
+      vi: "Mở rộng cột Lời bài hát & Dấu ấn thương hiệu Mussy ở Trình phát toàn màn hình",
+      en: "Wider Lyrics Column & Expanded Player Bottom Mussy Signature",
+    },
+    summary: {
+      vi: "Tăng độ rộng cột lời bài hát cho dễ đọc hơn trên màn hình lớn và hoàn thiện chữ ký thương hiệu Mussy tinh tế ở đáy Trình phát mở rộng.",
+      en: "Widened the synchronized lyrics reading column in Expanded Player and added a subtle bottom Mussy brand signature.",
+    },
+    highlights: [
+      {
+        vi: "Cột lời bài hát rộng rãi, thoáng mắt hơn trong chế độ toàn màn hình",
+        en: "Wider, more comfortable lyrics reading column in Expanded Player",
+      },
+      {
+        vi: "Hoàn thiện chi tiết nhận diện Mussy tinh giản ở cạnh dưới trình phát",
+        en: "Subtle Mussy brand signature grounding the Expanded Player layout",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Mở rộng bề ngang cột Lời bài hát giúp câu lời dài hiển thị tự nhiên, ít xuống dòng thừa.",
+          en: "Expanded the lyrics column width in ExpandedPlayer to minimize awkward line wrapping.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thêm chi tiết chữ ký thương hiệu Mussy tinh tế ở đáy màn hình Trình phát mở rộng.",
+          en: "Added a refined bottom Mussy brand signature to ExpandedPlayer.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.17`,
+    assets: buildDefaultAssets("1.0.17"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.16",
+    tag: "v1.0.16",
+    publishedAt: "2026-12-04T11:12:13Z",
+    title: {
+      vi: "Skin Poster & Cassette cho Widget, Mussy Recap Studio & Menu âm thanh gọn",
+      en: "Widget Poster & Cassette Skins, Mussy Recap Studio & Compact Audio Menu",
+    },
+    summary: {
+      vi: "Mở rộng bộ giao diện Desktop Widget với skin Poster và băng Cassette cổ điển, ra mắt Mussy Recap Studio kèm bộ sticker và làm gọn menu điều khiển âm thanh.",
+      en: "Added Poster and retro Cassette skins to the Desktop Widget, launched Mussy Recap Studio with customizable stickers, and streamlined the audio popover menu.",
+    },
+    highlights: [
+      {
+        vi: "Thêm giao diện Poster & băng Cassette xoay cổ điển cho Desktop Widget nổi",
+        en: "New Poster and animated retro Cassette skins for the floating Desktop Widget",
+      },
+      {
+        vi: "Ra mắt Mussy Recap Studio với bộ sticker trang trí thẻ tổng kết âm nhạc",
+        en: "Mussy Recap Studio with customizable sticker pack for music recap cards",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung skin Poster và Cassette cho cửa sổ Desktop Widget cùng trang Mussy Recap Studio có bộ nhãn dán tùy chỉnh.",
+          en: "Added Poster and Cassette Widget skins alongside the Mussy Recap Studio and sticker pack.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thu gọn menu cài đặt âm thanh trên thanh phát cho thao tác một chạm nhanh hơn.",
+          en: "Refined the player dock audio menu into a cleaner, compact popover.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.16`,
+    assets: buildDefaultAssets("1.0.16"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.15",
+    tag: "v1.0.15",
+    publishedAt: "2026-12-04T10:20:08Z",
+    title: {
+      vi: "Bộ chọn lời bài hát có chuyển động, Chuyển nhanh 1/2/3/4 & Thanh công cụ thu gọn",
+      en: "Animated Lyrics Picker, Quick 1/2/3/4 Selector & Collapsible Toolbar",
+    },
+    summary: {
+      vi: "Nâng cấp trải nghiệm chọn nguồn lời bài hát với hiệu ứng mượt, phím chọn nhanh phiên bản 1/2/3/4 và thanh công cụ lời có thể thu gọn giúp không gian sạch mắt.",
+      en: "Polished the multi-source lyrics picker with smooth animations, quick 1/2/3/4 candidate switching, and a collapsible lyrics toolbar.",
+    },
+    highlights: [
+      {
+        vi: "Chọn nhanh phiên bản lời bài hát 1/2/3/4 ngay khi lời chưa khớp bản thu",
+        en: "Instant 1/2/3/4 candidate switcher when comparing multiple synced lyric versions",
+      },
+      {
+        vi: "Thanh công cụ lời bài hát có thể thu gọn giúp tập trung trọn vẹn vào lời nhạc",
+        en: "Collapsible lyrics toolbar keeping the reading area distraction-free",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Thêm hiệu ứng mở/đóng mượt cho bộ chọn nguồn lời bài hát, nút chọn nhanh 1/2/3/4 và chế độ thu gọn thanh công cụ lời.",
+          en: "Added animated lyrics candidate picker, quick 1/2/3/4 buttons, and a collapsible toolbar in LyricsPanelView.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Cải thiện độ ổn định khi đổi giữa các bản lời khác nhau mà không làm nhảy vị trí cuộn.",
+          en: "Smoothed transitions when switching lyric versions without losing scroll alignment.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.15`,
+    assets: buildDefaultAssets("1.0.15"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.14",
+    tag: "v1.0.14",
+    publishedAt: "2026-12-04T09:45:30Z",
+    title: {
+      vi: "Xếp hạng đồng bộ lời thông minh, So khớp thời lượng thực & Bộ chọn phiên bản lời",
+      en: "Smart Lyric Sync Ranking, Live Duration Matching & Version Picker",
+    },
+    summary: {
+      vi: "Tự động chấm điểm và chọn bản lời khớp nhất theo thời lượng thực của bài hát đang phát, đồng thời cho phép người dùng tự đổi sang bản lời thay thế chỉ bằng 1 chạm.",
+      en: "Scored and ranked multi-source lyrics against live track duration and added an interactive version picker to switch between candidate lyrics.",
+    },
+    highlights: [
+      {
+        vi: "Tự so khớp thời lượng thực của bài hát để chọn đúng bản lời (Studio vs Live/Remix)",
+        en: "Live duration matching automatically selects the closest synced lyric version",
+      },
+      {
+        vi: "Cho phép chuyển đổi qua lại giữa nhiều nguồn lời khác nhau ngay trong màn hình Lời",
+        en: "Built-in version picker to switch between alternative lyric sources on the fly",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung thuật toán chấm điểm thông minh cho lời bài hát đa nguồn dựa trên thời lượng thực và độ khớp tiêu đề/nghệ sĩ.",
+          en: "Implemented smart multi-source lyric ranking weighted by live playback duration and title/artist similarity.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm trình chọn phiên bản lời (Lyrics Version Picker) hiển thị rõ nguồn và loại lời đồng bộ.",
+          en: "Added a Lyrics Version Picker showing source badges and sync quality.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.14`,
+    assets: buildDefaultAssets("1.0.14"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "1.0.13",
+    tag: "v1.0.13",
+    publishedAt: "2026-12-04T08:59:36Z",
+    title: {
+      vi: "Windows SMTC, Discord RPC, Smart Radio, Nhạc nội bộ + EQ, Ctrl+K & Lời 4 tầng",
+      en: "Windows SMTC, Discord Rich Presence, Smart Radio, Local Music + EQ, Ctrl+K & 4-Tier Lyrics",
+    },
+    summary: {
+      vi: "Bản nâng cấp lớn mang đến điều khiển Media Windows (SMTC), Discord Rich Presence, Smart Radio tự gợi ý bài tiếp, thư viện nhạc ngoại tuyến (Local Music), bảng lệnh nhanh Ctrl+K và hệ thống tìm lời 4 tầng.",
+      en: "Major milestone introducing native Windows SMTC controls, Discord Rich Presence, Smart Radio auto-queue, Local Music library with EQ, Ctrl+K command palette, and 4-tier lyrics lookup.",
+    },
+    highlights: [
+      {
+        vi: "Tích hợp Windows Media Controls (SMTC) & hiển thị bài đang nghe trên Discord Rich Presence",
+        en: "Native Windows SMTC media overlay controls and live Discord Rich Presence",
+      },
+      {
+        vi: "Phát nhạc nội bộ từ máy tính (MP3/FLAC/WAV/OGG/M4A), Smart Radio & tìm nhanh Ctrl+K",
+        en: "Local Music folder scanner & playback, Smart Auto-Radio, and Ctrl+K command palette",
+      },
+      {
+        vi: "Hệ thống tìm lời bài hát 4 tầng (LRCLIB, NetEase, QQ/KuGou, YouTube Music)",
+        en: "4-tier lyrics engine combining LRCLIB, NetEase, QQ/KuGou, and YouTube Music sources",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Tích hợp Windows SMTC (hiển thị ảnh bìa & điều khiển trên màn hình khóa/phím cứng) và Discord Rich Presence trực tiếp bằng Rust.",
+          en: "Integrated Windows SMTC media session controls and native Rust Discord Rich Presence.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung quét & phát nhạc lưu trên máy (Local Music + EQ), chế độ Smart Radio tự động nối bài hợp gu, bảng tìm kiếm nhanh Ctrl+K và tra lời 4 tầng.",
+          en: "Added Local Music library playback, Smart Radio auto-queue, Ctrl+K quick command palette, and 4-tier multi-source lyrics lookup.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Bổ sung giao thức mussy-local trong lõi Rust để đọc tệp nhạc nội bộ an toàn và hỗ trợ tua mượt.",
+          en: "Added the mussy-local custom URI protocol in Rust for safe, seekable local audio streaming.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.13`,
+    assets: buildDefaultAssets("1.0.13"),
+    totalDownloads: 0,
+    isLatest: false,
+  },
   {
     version: "1.0.12",
     tag: "v1.0.12",
@@ -70,7 +935,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.12`,
     assets: buildDefaultAssets("1.0.12"),
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.11",

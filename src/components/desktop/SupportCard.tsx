@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { Check, Copy, Heart } from "lucide-react";
 import { MussyLogo } from "@/components/brand/MussyLogo";
+import { ChangelogModal } from "@/components/desktop/ChangelogModal";
+import { CURRENT_APP_TAG } from "@/data/app-version";
 import { cn } from "@/lib/utils/cn";
 import { buildVietQrPayload } from "@/lib/utils/vietqr";
 import { useTranslation } from "@/stores/language-store";
@@ -115,6 +117,7 @@ export function SupportCard() {
   const isVi = language === "vi";
   const [amount, setAmount] = useState<number>(0);
   const [copied, setCopied] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   const payload = useMemo(
     () =>
@@ -150,9 +153,18 @@ export function SupportCard() {
               <h2 className="text-[16px] font-bold tracking-tight text-[var(--text-primary)]">
                 Mussy
               </h2>
-              <span className="rounded-full bg-[#ff6b3d]/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#ff6b3d]">
-                v1.0.30
-              </span>
+              <button
+                type="button"
+                onClick={() => setChangelogOpen(true)}
+                title={
+                  isVi
+                    ? "Xem nhật ký cập nhật (Changelog)"
+                    : "View release changelog"
+                }
+                className="cursor-pointer rounded-full bg-[#ff6b3d]/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#ff6b3d] transition-opacity hover:opacity-85"
+              >
+                {CURRENT_APP_TAG}
+              </button>
             </div>
             <p className="text-[12.5px] text-[var(--text-secondary)]">
               {isVi
@@ -295,6 +307,11 @@ export function SupportCard() {
         </div>
       </div>
       </section>
+
+      <ChangelogModal
+        open={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
+      />
     </div>
   );
 }

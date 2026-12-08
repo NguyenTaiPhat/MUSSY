@@ -14,10 +14,16 @@ import type {
   ReleasesResult,
 } from "@/types/release";
 
-const CACHE_KEY = "mussy-landing:releases:v2";
+const CACHE_KEY = "mussy-landing:releases:v3";
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
 const MAX_COMPARE_ENRICHMENTS = 3;
+const PROXY_RELEASES_URL = "/api/releases";
+
+interface ProxyReleasesResponse {
+  source?: "github-api" | "github-atom" | "unavailable";
+  releases?: GitHubReleaseApiItem[];
+}
 
 interface CachedReleasesPayload {
   syncedAt: string;
@@ -460,32 +466,70 @@ export async function fetchMussyReleases(options?: {
   const timeout = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
   try {
-    const response = await fetchFn(GITHUB_API_RELEASES_URL, {
-      headers: {
-        Accept: "application/vnd.github+json",
-      },
-      signal: controller.signal,
-    });
+    let raw: GitHubReleaseApiItem[] | null = null;
+    let shouldEnrichWithCompare = true;
 
-    if (!response.ok) {
-      return {
-        releases: CURATED_RELEASES,
-        source: "fallback",
-        syncedAt: null,
-      };
+    try {
+      const proxyResponse = await fetchFn(PROXY_RELEASES_URL, {
+        headers: {
+          Accept: "application/json",
+        },
+        signal: controller.signal,
+      });
+
+      const contentType = proxyResponse.headers?.get("content-type") ?? "";
+      if (proxyResponse.ok && contentType.includes("application/json")) {
+        const payload = (await proxyResponse.json()) as
+          | ProxyReleasesResponse
+          | GitHubReleaseApiItem[];
+        if (Array.isArray(payload) && payload.length > 0) {
+          raw = payload;
+        } else if (
+          !Array.isArray(payload) &&
+          Array.isArray(payload?.releases) &&
+          payload.releases.length > 0
+        ) {
+          raw = payload.releases;
+          if (payload.source === "github-atom") {
+            shouldEnrichWithCompare = false;
+          }
+        }
+      }
+    } catch {
+      // Proxy unavailable (e.g. static preview or local vite dev); fall back to GitHub API
     }
 
-    const raw = (await response.json()) as GitHubReleaseApiItem[];
-    if (!Array.isArray(raw) || raw.length === 0) {
-      return {
-        releases: CURATED_RELEASES,
-        source: "fallback",
-        syncedAt: null,
-      };
+    if (!raw) {
+      const response = await fetchFn(GITHUB_API_RELEASES_URL, {
+        headers: {
+          Accept: "application/vnd.github+json",
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        return {
+          releases: CURATED_RELEASES,
+          source: "fallback",
+          syncedAt: null,
+        };
+      }
+
+      const apiRaw = (await response.json()) as GitHubReleaseApiItem[];
+      if (!Array.isArray(apiRaw) || apiRaw.length === 0) {
+        return {
+          releases: CURATED_RELEASES,
+          source: "fallback",
+          syncedAt: null,
+        };
+      }
+      raw = apiRaw;
     }
 
     const parsed = parseGitHubReleases(raw, CURATED_RELEASES);
-    const releases = await enrichGenericLiveReleases(parsed, fetchFn, controller.signal);
+    const releases = shouldEnrichWithCompare
+      ? await enrichGenericLiveReleases(parsed, fetchFn, controller.signal)
+      : parsed;
     const syncedAt = new Date().toISOString();
     writeCachedReleases({ releases, syncedAt });
 

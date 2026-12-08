@@ -1,0 +1,412 @@
+export type ChangelogCategory = "feature" | "ui" | "fix" | "system";
+
+export interface LocalizedCopy {
+  vi: string;
+  en: string;
+}
+
+export interface AppChangelogItem {
+  category: ChangelogCategory;
+  text: LocalizedCopy;
+}
+
+export interface AppChangelogEntry {
+  version: string;
+  tag: string;
+  date: string;
+  title: LocalizedCopy;
+  summary: LocalizedCopy;
+  highlights: LocalizedCopy[];
+  changes: AppChangelogItem[];
+}
+
+import {
+  CHANGELOG_SEEN_STORAGE_KEY,
+  CURRENT_APP_TAG,
+  CURRENT_APP_VERSION,
+  parseUpdateNotesLines,
+} from "@/data/app-version";
+
+export {
+  CHANGELOG_SEEN_STORAGE_KEY,
+  CURRENT_APP_TAG,
+  CURRENT_APP_VERSION,
+  parseUpdateNotesLines,
+};
+
+/**
+ * Curated bilingual in-app release ledger for Mussy Desktop.
+ * Newest version first so both "What's New" after auto-update and the Settings Changelog modal stay in sync.
+ */
+export const APP_CHANGELOG: AppChangelogEntry[] = [
+  {
+    version: "1.0.31",
+    tag: "v1.0.31",
+    date: "2026-12-09",
+    title: {
+      vi: "Nhật ký cập nhật (Changelog) trong ứng dụng & Xem nhanh Có gì mới khi nâng cấp",
+      en: "In-App Release Changelog, What's New Modal & Update Banner Release Notes",
+    },
+    summary: {
+      vi: "Xem trọn bộ lịch sử thay đổi song ngữ Việt–Anh ngay trong Mussy Desktop, xem trước ghi chú cập nhật trên banner báo update và tự hiện tóm tắt Có gì mới sau mỗi lần nâng cấp.",
+      en: "Browse full bilingual release changelogs directly inside Mussy Desktop, preview incoming update notes on the Update Banner, and see a one-time What's New summary after upgrading.",
+    },
+    highlights: [
+      {
+        vi: "Modal Nhật ký cập nhật ngay trong Cài đặt & thẻ Giới thiệu, hỗ trợ lọc theo danh mục",
+        en: "Built-in Release Changelog modal in Settings & About with category filters",
+      },
+      {
+        vi: "Hiển thị trực tiếp gạch đầu dòng Có gì mới trên Banner thông báo cập nhật",
+        en: "Live release-note highlights previewed right inside the Update Banner",
+      },
+      {
+        vi: "Tự động mở thông báo Có gì mới 1 lần duy nhất sau khi nâng cấp phiên bản",
+        en: "Automatic one-time What's New modal after upgrading to a newer version",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung Modal Nhật ký cập nhật (ChangelogModal, tách chunk lazy) với bộ lọc Tính năng mới / Giao diện / Sửa lỗi / Hệ thống và nút mở nhanh trong Cài đặt → Cập nhật ứng dụng & trang Giới thiệu.",
+          en: "Added a lazy-loaded ChangelogModal with category filter tabs accessible from Settings → Application Updates and the Support/About version badge.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Hiển thị tóm tắt nội dung cập nhật ngay trên UpdateBanner và mục Cập nhật trong Cài đặt, kèm tự động mở modal Có gì mới một lần khi người dùng vừa nâng cấp phiên bản.",
+          en: "Surfaced parsed release notes directly in UpdateBanner and Settings, plus a one-time automatic What's New modal for returning users after upgrading.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.30",
+    tag: "v1.0.30",
+    date: "2026-12-09",
+    title: {
+      vi: "Lõi âm thanh Pure-Rust WASAPI & DSP, Đóng băng WebView2 dưới Tray & Tối ưu RAM/GPU",
+      en: "Pure-Rust Native WASAPI Audio & DSP Engine, WebView2 Tray Suspension & GPU/RAM Optimization",
+    },
+    summary: {
+      vi: "Chuyển toàn bộ giải mã nhạc, Sound Studio DSP và phát nền sang lõi Rust (Symphonia + CPAL WASAPI), cho phép Windows đóng băng hoàn toàn WebView2 khi thu xuống System Tray.",
+      en: "Moved audio decoding, full Sound Studio DSP, and background queue playback into pure Rust (Symphonia + CPAL WASAPI), enabling true Windows WebView2 suspension in the System Tray.",
+    },
+    highlights: [
+      {
+        vi: "Phát nhạc thuần Rust WASAPI kèm đủ 10-band EQ, 8D, Reverb, Delay & Limiter",
+        en: "Pure-Rust WASAPI playback with full 10-band EQ, 8D, Reverb, Delay & Limiter DSP",
+      },
+      {
+        vi: "Đóng băng WebView2 thật sự (TrySuspend + Low Memory) khi ẩn xuống System Tray",
+        en: "True Windows WebView2 TrySuspend + Low Memory mode when minimized to System Tray",
+      },
+      {
+        vi: "Bake ảnh nền ambient 1 lần/bài thay blur 60fps & tách bundle lazy-load siêu nhẹ",
+        en: "Once-per-track baked ambient backdrops replacing 60fps blur & lazy-split bundles",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Xây dựng lõi phát nhạc thuần Rust (Symphonia + CPAL WASAPI) hỗ trợ MP3, FLAC, WAV, OGG, M4A/AAC, đọc HTTP Range theo chunk 256 KB (~6 MB LRU), crossfade equal-power và tự bỏ qua SponsorBlock.",
+          en: "Built a pure-Rust audio engine (Symphonia + CPAL WASAPI) for MP3, FLAC, WAV, OGG, and M4A/AAC with 256 KB HTTP Range caching (~6 MB LRU), equal-power crossfade, and autonomous SponsorBlock skipping.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Chuyển trọn bộ Sound Studio DSP (Preamp, 10-band Peaking EQ, Spatial Width, Balance, 8D Binaural, Stereo Delay, 4 preset Reverb, Loudness Limiter) xuống Rust thời gian thực.",
+          en: "Ported the complete Sound Studio DSP chain (Preamp, 10-band EQ, Spatial Width, Balance, 8D Binaural, Stereo Delay, 4 Reverb presets, Loudness Limiter) to real-time Rust.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Kích hoạt chế độ Low Memory + TrySuspend của WebView2 khi ẩn cửa sổ xuống Tray; SMTC, System Tray và Global Hotkeys điều khiển trực tiếp vào Rust, tự đồng bộ lại UI khi mở lên.",
+          en: "Enabled Windows WebView2 Low Memory + TrySuspend in System Tray; SMTC, Tray, and Global Hotkeys control Rust directly and resync the UI smoothly on wake.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thay thế blur 60fps liên tục bằng texture 64×64 bake 1 lần mỗi bài, tách bundle bằng React.lazy và hủy hẳn cửa sổ Widget/Mini Lyrics khi đóng để giải phóng RAM.",
+          en: "Replaced 60fps CSS blur animations with once-per-track 64×64 baked textures, lazy-split secondary routes, and destroyed floating overlays on close to reclaim RAM.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.29",
+    tag: "v1.0.29",
+    date: "2026-12-08",
+    title: {
+      vi: "Lời Karaoke chạy từng chữ 60fps, Tự lưu vị trí khi tắt app & Đồng bộ 2 chiều YT Music",
+      en: "60fps Word-by-Word Karaoke Lyrics, Abrupt-Close Resume & 2-Way YT Music Sync",
+    },
+    summary: {
+      vi: "Ra mắt chế độ lời bài hát Karaoke chạy mượt 60fps từng chữ, tự động lưu lại đúng vị trí giây đang nghe khi tắt app đột ngột và đồng bộ lịch sử + nút Thích hai chiều với YouTube Music.",
+      en: "Introduced 60fps word-level Karaoke lyric sweep, automatic playback recovery across abrupt exits, and auth-gated YouTube Music watchtime & two-way Like sync.",
+    },
+    highlights: [
+      {
+        vi: "Karaoke quét mượt từng chữ 60fps (YRC/ELRC chuẩn từng từ + nội suy LRC)",
+        en: "60fps word-by-word Karaoke sweep with exact YRC/ELRC & smart LRC timing",
+      },
+      {
+        vi: "Tự động lưu đúng giây đang nghe kể cả khi tắt ứng dụng đột ngột",
+        en: "Automatic playback position persistence across abrupt exits",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm Karaoke chạy từng chữ 60fps trên Trình phát mở rộng và Mini Lyrics nổi, hỗ trợ nguồn NetEase YRC và nội suy thông minh cho LRC thường.",
+          en: "Added 60fps word-sync Karaoke lyrics in Expanded Player and Mini Lyrics with NetEase YRC support and LRC estimation.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Lưu tự động bài đang phát và mốc giây định kỳ 2 giây cũng như ngay khi tua, ẩn hoặc đóng cửa sổ để mở lại nghe tiếp ngay đúng vị trí.",
+          en: "Continuously persisted active track and playback timestamp on seek, blur, hide, and close for instant session resume.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Đồng bộ thời lượng nghe (watchtime) và nút Thích 2 chiều an toàn khi đã đăng nhập YouTube Music.",
+          en: "Implemented auth-gated YouTube Music watchtime tracking and two-way Like sync.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.28",
+    tag: "v1.0.28",
+    date: "2026-12-07",
+    title: {
+      vi: "Thiết kế lại Thư viện (Library Hub), Chi tiết Playlist & Ghim ở Sidebar",
+      en: "Redesigned Library Hub, Playlist Detail View & Sidebar Placement",
+    },
+    summary: {
+      vi: "Làm mới giao diện Thư viện với ảnh bìa ghép 4 ô (Artwork Mosaic), trang chi tiết playlist hỗ trợ đổi tên/thêm nhanh bài hát và đặt playlist ghim ngay trong Sidebar.",
+      en: "Redesigned the Library Hub with 2×2 artwork mosaics, full Playlist Detail management, and Sidebar playlist shortcuts.",
+    },
+    highlights: [
+      {
+        vi: "Ảnh bìa ghép 4 ô (Artwork Mosaic) tự động & màn hình Chi tiết Playlist đầy đủ",
+        en: "Automatic 2×2 artwork mosaics and full Playlist Detail workspace",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Làm mới LibraryView theo bố cục Hub hiện đại với ảnh bìa ghép 4 bài và sắp xếp nút Tạo/Ghim danh sách phát trong mục Thư viện trên Sidebar.",
+          en: "Redesigned LibraryView with 2×2 playlist mosaics and organized Create/Pinned playlists inside Sidebar Library.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung màn hình Chi tiết Playlist hỗ trợ đổi tên, thêm nhanh bài từ thư viện, xóa từng bài và lưu bản sao từ playlist đồng bộ YT Music.",
+          en: "Added Playlist Detail view with rename, quick-add track drawer, track removal, and local copies of synced YT Music playlists.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.27",
+    tag: "v1.0.27",
+    date: "2026-12-06",
+    title: {
+      vi: "Năm phát hành, Tìm kiếm phân trang \"Tìm thêm\" & Đủ đĩa đơn Nghệ sĩ",
+      en: "Release Years, Paginated Search Load-More & Full Artist Singles",
+    },
+    summary: {
+      vi: "Hiển thị năm phát hành trên Album/Đĩa đơn, mở rộng tìm kiếm phân trang không còn giới hạn 12 bài và hiển thị đầy đủ kệ Đĩa đơn trên trang Nghệ sĩ.",
+      en: "Surfaced release years across albums and search, enabled paginated Load More search beyond 12 results, and completed Artist singles shelves.",
+    },
+    highlights: [
+      {
+        vi: "Tìm kiếm phân trang vô hạn với nút \"Tìm thêm\" từ YouTube Music",
+        en: "Paginated search with live Load More continuation tokens",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Hỗ trợ phân trang tìm kiếm thực (ytm_search_paged) kèm nút Tìm thêm giúp duyệt sâu danh sách kết quả.",
+          en: "Added real paginated YouTube Music search (ytm_search_paged) with Load More.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Tách chuẩn năm phát hành khỏi tiêu đề phụ, phân loại đúng kệ Đĩa đơn Nghệ sĩ và tinh chỉnh cuộn trang Album.",
+          en: "Separated release year metadata cleanly, fixed Artist singles classification, and refined Album scrolling.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.26",
+    tag: "v1.0.26",
+    date: "2026-12-06",
+    title: {
+      vi: "Thanh trượt Kính mờ / Khung viền & Hiệu ứng chuyển cảnh mượt",
+      en: "Customizable Glass/Frame Sliders & Smooth Overlay Choreography",
+    },
+    summary: {
+      vi: "Tùy chỉnh trực tiếp phong cách khung (Glass/Frosted/Outline/Matte), độ trong suốt, độ mờ kính và kiểu chuyển động giao diện trong Cài đặt.",
+      en: "Added live sliders for glass opacity, blur, surface styles, and selectable motion presets in Settings.",
+    },
+    highlights: [
+      {
+        vi: "Chỉnh trực tiếp kiểu bề mặt, độ đục kính (15–100%) & độ mờ (0–32px)",
+        en: "Live frame style, surface opacity (15–100%), and glass blur (0–32px) controls",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Thêm Appearance & Frame Studio với thanh trượt độ mờ/độ trong suốt, 3 kiểu chuyển động (Mượt mà/Sống động/Tối giản) và khôi phục mặc định.",
+          en: "Added Appearance & Frame Studio sliders, three motion styles, and one-click defaults reset.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.25",
+    tag: "v1.0.25",
+    date: "2026-12-06",
+    title: {
+      vi: "Cài đặt 2 cột, Background Studio & Tối ưu máy cấu hình yếu",
+      en: "2-Column Settings, Background Studio & Low-End PC Optimization",
+    },
+    summary: {
+      vi: "Tổ chức lại Cài đặt theo 2 cột có ô tìm kiếm nhanh, bổ sung Background Studio (Động / Tĩnh / Đơn sắc) và hồ sơ tối ưu 1 chạm cho máy yếu.",
+      en: "Rebuilt Settings with searchable 2-column categories, Background Studio modes, and a Low-End PC performance profile.",
+    },
+    highlights: [
+      {
+        vi: "Background Studio (Động / Tĩnh / Đơn sắc) & hồ sơ Tối ưu máy yếu 1 chạm",
+        en: "Background Studio modes & one-click Low-End PC optimization profile",
+      },
+    ],
+    changes: [
+      {
+        category: "ui",
+        text: {
+          vi: "Thiết kế lại trang Cài đặt 2 cột có tìm kiếm nhanh và chuyển mục Ủng hộ sang trang riêng gọn gàng.",
+          en: "Redesigned Settings into a searchable 2-column layout with Support moved to its own route.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Bổ sung hồ sơ hiệu năng cho máy yếu (giảm blur, giảm chuyển động, giới hạn độ phân giải ảnh bìa).",
+          en: "Added Low-End PC performance preset reducing blur, motion, and high-res artwork decoding.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.24",
+    tag: "v1.0.24",
+    date: "2026-12-06",
+    title: {
+      vi: "Trang Album riêng, Tìm kiếm Hàng chờ tinh gọn & Ghim nổi Widget",
+      en: "Dedicated Album Page, Quiet Queue Search & Pinned Desktop Widget",
+    },
+    summary: {
+      vi: "Bổ sung trang Album riêng hỗ trợ lưu trọn album vào Thư viện, làm gọn tìm kiếm ngay trong Hàng chờ và mặc định ghim luôn nổi Desktop Widget.",
+      en: "Launched dedicated Album view with full save, streamlined Queue search, and persistent always-on-top Desktop Widget pinning.",
+    },
+    highlights: [
+      {
+        vi: "Trang Album riêng (/album/:id) & Desktop Widget mặc định ghim luôn nổi",
+        en: "Dedicated Album view (/album/:id) & pinned-by-default Desktop Widget",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Xây dựng trang AlbumView riêng cùng tab Album đã lưu trong Thư viện, mở trực tiếp từ trang Nghệ sĩ.",
+          en: "Built dedicated AlbumView and Saved Albums tab linked from Artist release cards.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Tinh giản hàng kết quả tìm kiếm trong Hàng chờ (Phát tiếp / Thêm hàng chờ / nhấn Esc xóa nhanh) và lưu trạng thái ghim Desktop Widget.",
+          en: "Streamlined Queue inline search actions and persisted Desktop Widget always-on-top pin state.",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.21",
+    tag: "v1.0.21",
+    date: "2026-12-05",
+    title: {
+      vi: "Sound Studio Pro: 10-Band EQ, 8D Audio, Reverb/Delay, AutoEQ & SponsorBlock",
+      en: "Sound Studio Pro: 10-Band EQ, 8D Audio, Reverb/Delay, AutoEQ & SponsorBlock",
+    },
+    summary: {
+      vi: "Ra mắt hệ thống phát luồng âm thanh trực tiếp cùng Sound Studio đầy đủ (EQ 10 băng tần, 8D, Reverb, Delay, AutoEQ) và tự động bỏ qua đoạn quảng cáo/intro với SponsorBlock.",
+      en: "Introduced direct audio streaming with full Sound Studio DSP (10-band EQ, 8D, Reverb, Delay, AutoEQ) and automatic SponsorBlock skipping.",
+    },
+    highlights: [
+      {
+        vi: "Sound Studio 10-Band EQ, 8D Audio, Reverb/Delay, AutoEQ & SponsorBlock",
+        en: "10-Band EQ, 8D Audio, Reverb/Delay, AutoEQ profiles & SponsorBlock",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Tích hợp luồng âm thanh trực tiếp, Sound Studio DSP, tra cứu profile tai nghe AutoEQ và tự bỏ qua đoạn không phải nhạc SponsorBlock (kèm sửa proxy chunk 2MB ở v1.0.23 và thống kê Recap PNG ở v1.0.22).",
+          en: "Added direct audio streaming, Sound Studio DSP, AutoEQ headphone profiles, and SponsorBlock auto-skip (followed by Recap PNG stats in v1.0.22 and 2MB proxy chunking/stall recovery in v1.0.23).",
+        },
+      },
+    ],
+  },
+  {
+    version: "1.0.13",
+    tag: "v1.0.13",
+    date: "2026-12-04",
+    title: {
+      vi: "Windows SMTC, Discord RPC, Smart Radio, Nhạc nội bộ & Lời bài hát 4 tầng",
+      en: "Windows SMTC, Discord RPC, Smart Radio, Local Music & 4-Tier Lyrics",
+    },
+    summary: {
+      vi: "Nền tảng tính năng desktop cốt lõi: Windows SMTC, Discord Rich Presence, Smart Radio, phát nhạc nội bộ từ ổ cứng, bảng lệnh Ctrl+K, skin Widget Poster/Cassette và tìm lời thông minh 4 tầng.",
+      en: "Core desktop suite introducing Windows SMTC, Discord Rich Presence, Smart Radio, Local Music playback, Ctrl+K palette, Widget skins, and smart 4-tier lyrics.",
+    },
+    highlights: [
+      {
+        vi: "Windows SMTC, Discord RPC, Local Music, Smart Radio, Ctrl+K & Lời 4 tầng",
+        en: "Windows SMTC, Discord RPC, Local Music, Smart Radio, Ctrl+K & 4-Tier Lyrics",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Tích hợp Windows SMTC, Discord Rich Presence, thư viện nhạc nội bộ (mussy-local), Smart Radio, Ctrl+K, chọn phiên bản lời thông minh (v1.0.14–v1.0.15), skin Widget Poster/Cassette & Recap (v1.0.16) và video bìa Nghệ sĩ HD native (v1.0.18–v1.0.20).",
+          en: "Integrated Windows SMTC, Discord RPC, local audio library, Smart Radio, Ctrl+K, smart lyrics picker (v1.0.14–v1.0.15), Widget Poster/Cassette & Recap (v1.0.16), and native HD Artist cover videos (v1.0.18–v1.0.20).",
+        },
+      },
+    ],
+  },
+];

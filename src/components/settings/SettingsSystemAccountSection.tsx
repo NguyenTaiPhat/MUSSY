@@ -1,29 +1,38 @@
+import { useState } from "react";
 import {
   ArrowRight,
   Download,
   Heart,
+  History,
   LogIn,
   LogOut,
   RefreshCw,
 } from "lucide-react";
 import { MussyLogo } from "@/components/brand/MussyLogo";
 import { YouTubeMusicLogo } from "@/components/brand/YouTubeMusicLogo";
+import { ChangelogModal } from "@/components/desktop/ChangelogModal";
 import {
   SettingsControlRow,
   SettingsGroup,
   SettingsToggleRow,
 } from "@/components/settings/SettingsSectionPrimitives";
+import {
+  APP_CHANGELOG,
+  CURRENT_APP_TAG,
+  parseUpdateNotesLines,
+} from "@/data/changelog";
 import { Link } from "@/lib/router";
 import { cn } from "@/lib/utils/cn";
 import { useDesktopStore } from "@/stores/desktop-store";
 import { useTranslation } from "@/stores/language-store";
 import { useYtMusicStore } from "@/stores/ytmusic-store";
 
-const APP_VERSION = "v1.0.30";
+const APP_VERSION = CURRENT_APP_TAG;
 
 export function SettingsSystemAccountSection() {
   const { language } = useTranslation();
   const isVi = language === "vi";
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   const ytmStatus = useYtMusicStore((s) => s.status);
   const ytmAccount = useYtMusicStore((s) => s.account);
@@ -45,11 +54,14 @@ export function SettingsSystemAccountSection() {
   const setAutoUpdateEnabled = useDesktopStore((s) => s.setAutoUpdateEnabled);
   const updateStatus = useDesktopStore((s) => s.updateStatus);
   const availableVersion = useDesktopStore((s) => s.availableVersion);
+  const updateNotes = useDesktopStore((s) => s.updateNotes);
   const updateError = useDesktopStore((s) => s.updateError);
   const checkForUpdates = useDesktopStore((s) => s.checkForUpdates);
   const installAvailableUpdate = useDesktopStore(
     (s) => s.installAvailableUpdate,
   );
+  const parsedUpdateNotes = parseUpdateNotesLines(updateNotes);
+  const latestChangelog = APP_CHANGELOG[0];
 
   const isAuthenticated = ytmStatus === "authenticated";
   const lastSyncText = ytmLastSyncedAt
@@ -288,6 +300,45 @@ export function SettingsSystemAccountSection() {
           )}
         </SettingsControlRow>
 
+        {updateStatus === "available" && parsedUpdateNotes.length > 0 ? (
+          <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-raised)]/40 px-4 py-3">
+            <p className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+              {isVi
+                ? `Có gì mới trong v${availableVersion}:`
+                : `What's new in v${availableVersion}:`}
+            </p>
+            <ul className="mt-1.5 space-y-1 text-[12px] text-[var(--text-secondary)]">
+              {parsedUpdateNotes.map((line, idx) => (
+                <li key={idx} className="flex items-start gap-1.5">
+                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[var(--accent)]" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <SettingsControlRow
+          stackOnMobile
+          label={isVi ? "Nhật ký cập nhật (Changelog)" : "Release Changelog"}
+          description={
+            latestChangelog
+              ? `${latestChangelog.tag} — ${latestChangelog.title[isVi ? "vi" : "en"]}`
+              : isVi
+                ? "Xem các thay đổi mới nhất trong ứng dụng."
+                : "Browse the latest changes in Mussy Desktop."
+          }
+        >
+          <button
+            type="button"
+            onClick={() => setChangelogOpen(true)}
+            className="mussy-focus-ring inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--text-muted)]/35 hover:bg-[var(--bg-card)]"
+          >
+            <History size={13} strokeWidth={1.7} />
+            <span>{isVi ? "Xem thay đổi" : "View changelog"}</span>
+          </button>
+        </SettingsControlRow>
+
         <SettingsToggleRow
           label={
             isVi
@@ -334,6 +385,11 @@ export function SettingsSystemAccountSection() {
           </Link>
         </div>
       </SettingsGroup>
+
+      <ChangelogModal
+        open={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
+      />
     </div>
   );
 }
