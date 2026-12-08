@@ -54,6 +54,18 @@ impl LocalMusicState {
         };
         guard.iter().any(|root| canon.starts_with(root))
     }
+
+    pub(crate) fn resolve_allowed_local_url(&self, raw_url: &str) -> Option<PathBuf> {
+        let query = raw_url.split_once('?')?.1;
+        let encoded_path = query.split('&').find_map(|kv| kv.strip_prefix("path="))?;
+        let decoded = percent_decode_str(encoded_path).decode_utf8_lossy().to_string();
+        let candidate = PathBuf::from(decoded.trim());
+        if self.is_path_allowed(&candidate) {
+            fs::canonicalize(candidate).ok()
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

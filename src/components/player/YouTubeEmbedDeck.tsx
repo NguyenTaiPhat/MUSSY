@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { shouldUseYouTubeIframe } from "@/lib/audio/playback-routing";
 import { findSponsorBlockSkipTarget } from "@/lib/audio/sponsorblock";
 import { isDevServerProxyAvailable } from "@/lib/desktop/audio-stream-bridge";
+import { setWebviewMediaActive } from "@/lib/desktop/native-audio-bridge";
 import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useLanguageStore } from "@/stores/language-store";
@@ -249,6 +250,36 @@ export function YouTubeEmbedDeck() {
   const autoCrossfadeTriggeredRef = useRef<string | null>(null);
   const bufferUiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevStatusRef = useRef(status);
+  const webviewMediaReportedRef = useRef(false);
+
+  // Prevent Windows WebView2 tray suspension only while YouTube IFrame fallback is actively playing.
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const isPlayingInIframe =
+      isYouTubeActive &&
+      Boolean(currentTrack) &&
+      (status === "playing" ||
+        status === "loading" ||
+        status === "buffering" ||
+        status === "retrying");
+
+    if (isPlayingInIframe && !webviewMediaReportedRef.current) {
+      webviewMediaReportedRef.current = true;
+      void setWebviewMediaActive(true);
+    } else if (!isPlayingInIframe && webviewMediaReportedRef.current) {
+      webviewMediaReportedRef.current = false;
+      void setWebviewMediaActive(false);
+    }
+  }, [isYouTubeActive, currentTrack, status]);
+
+  useEffect(() => {
+    return () => {
+      if (webviewMediaReportedRef.current) {
+        webviewMediaReportedRef.current = false;
+        void setWebviewMediaActive(false);
+      }
+    };
+  }, []);
 
   const clearBufferUiTimer = useCallback(() => {
     if (bufferUiTimerRef.current !== null) {

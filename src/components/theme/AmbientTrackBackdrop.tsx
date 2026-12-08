@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAmbientMotion } from "@/components/player/CrossfadeCover";
+import { useBakedAmbientBackdrop } from "@/lib/theme/ambient-bake";
 import { getAmbientCoverUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -39,7 +39,22 @@ export function AmbientTrackBackdrop() {
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
   const backgroundIntensity = useDesktopStore((s) => s.backgroundIntensity);
   const reduceBlur = useDesktopStore((s) => s.reduceBlur);
-  const motion = useAmbientMotion(true);
+  const isLight = theme === "light";
+  const saturateAmount =
+    backgroundIntensity === "subtle"
+      ? 1.45
+      : backgroundIntensity === "vivid"
+        ? isLight
+          ? 2.05
+          : 2.25
+        : isLight
+          ? 1.85
+          : 2.05;
+  const brightnessAmount = isLight ? 1.12 : 1.06;
+  const bakedCurrent = useBakedAmbientBackdrop(
+    backgroundMode === "solid" ? null : coverUrl,
+    { saturate: saturateAmount, brightness: brightnessAmount },
+  );
 
   const [pair, setPair] = useState<CoverState>({
     current: coverUrl,
@@ -69,62 +84,24 @@ export function AmbientTrackBackdrop() {
     return null;
   }
 
-  const isLight = theme === "light";
-  const blurRadiusPx = reduceBlur ? 22 : 42;
-  const saturateAmount =
-    backgroundIntensity === "subtle"
-      ? 1.45
-      : backgroundIntensity === "vivid"
-        ? isLight
-          ? 2.1
-          : 2.35
-        : isLight
-          ? 1.9
-          : 2.15;
-  const filterStyle = isLight
-    ? `blur(${blurRadiusPx}px) saturate(${saturateAmount}) brightness(1.12)`
-    : `blur(${blurRadiusPx}px) saturate(${saturateAmount}) brightness(1.06)`;
-  const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
+  const fallbackFilterStyle = isLight
+    ? `blur(${reduceBlur ? 16 : 24}px) saturate(${saturateAmount}) brightness(${brightnessAmount})`
+    : `blur(${reduceBlur ? 16 : 24}px) saturate(${saturateAmount}) brightness(${brightnessAmount})`;
   const layerOpacity = isLight
     ? LIGHT_INTENSITY_OPACITY[backgroundIntensity]
     : DARK_INTENSITY_OPACITY[backgroundIntensity];
 
-  const renderDriftImages = (src: string) => {
-    if (!motion.enabled || backgroundMode === "static" || reduceBlur) {
-      return (
-        <img
-          src={src}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 h-full w-full scale-115 object-cover"
-          style={{ filter: filterStyle }}
-        />
-      );
-    }
-
+  const renderAmbientImage = (src: string, isCurrent: boolean) => {
+    const useBaked = isCurrent && bakedCurrent.isBaked && bakedCurrent.url;
     return (
-      <>
-        <img
-          src={src}
-          alt=""
-          referrerPolicy="no-referrer"
-          className={cn(
-            "absolute -inset-[12%] h-[124%] w-[124%] max-w-none object-cover ambient-subtle-a",
-            pausedClass,
-          )}
-          style={{ filter: filterStyle }}
-        />
-        <img
-          src={src}
-          alt=""
-          referrerPolicy="no-referrer"
-          className={cn(
-            "ambient-aurora-blend absolute -inset-[12%] h-[124%] w-[124%] max-w-none object-cover ambient-subtle-b",
-            pausedClass,
-          )}
-          style={{ filter: filterStyle, opacity: isLight ? 0.38 : 0.5 }}
-        />
-      </>
+      <img
+        src={useBaked ? bakedCurrent.url! : src}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full scale-110 object-cover"
+        style={useBaked ? undefined : { filter: fallbackFilterStyle }}
+      />
     );
   };
 
@@ -145,7 +122,7 @@ export function AmbientTrackBackdrop() {
             key={`prev-${pair.seq}-${pair.previous}`}
             className="absolute inset-0"
           >
-            {renderDriftImages(pair.previous)}
+            {renderAmbientImage(pair.previous, false)}
           </div>
         ) : null}
 
@@ -158,7 +135,7 @@ export function AmbientTrackBackdrop() {
               pair.seq > 0 && !reduceBlur && "animate-ambient-crossfade",
             )}
           >
-            {renderDriftImages(pair.current)}
+            {renderAmbientImage(pair.current, true)}
           </div>
         ) : null}
       </div>

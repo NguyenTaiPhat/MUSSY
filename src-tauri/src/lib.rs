@@ -1,10 +1,13 @@
 mod audio_stream;
 mod local_music;
 mod media_integrations;
+mod native_audio;
+mod native_dsp;
 mod ytmusic;
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -15,6 +18,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 struct DesktopState {
     close_to_tray: AtomicBool,
     widget_always_on_top: AtomicBool,
+    main_suspended: Arc<AtomicBool>,
+    webview_media_active: AtomicBool,
 }
 
 const DEFAULT_WIDGET_WIDTH: f64 = 348.0;
@@ -79,7 +84,8 @@ fn toggle_floating_window(
     if let Some(win) = app.get_webview_window(label) {
         let visible = win.is_visible().unwrap_or(false);
         if visible {
-            let _ = win.hide();
+            // Destroy secondary overlay window instead of hiding so WebView2 releases its renderer RAM
+            let _ = win.destroy();
             emit_window_states(app);
             return Ok(false);
         } else {
@@ -118,6 +124,10 @@ fn toggle_floating_window(
     }
 
     builder.build().map_err(|e| e.to_string())?;
+    // If main is suspended in Tray, wake it silently so FloatingWindowSync streams live lyrics to the overlay
+    if app.state::<DesktopState>().main_suspended.load(Ordering::Relaxed) {
+        resume_main_webview(app, false);
+    }
     emit_window_states(app);
     Ok(true)
 }
@@ -133,13 +143,129 @@ async fn toggle_widget_window(app: AppHandle) -> Result<bool, String> {
     )
 }
 
-#[tauri::command]
-async fn focus_main_window(app: AppHandle) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("main") {
+pub(crate) fn suspend_main_webview(app: &AppHandle, require_already_hidden: bool) {
+    let state = app.state::<DesktopState>();
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    if require_already_hidden {
+        if win.is_visible().unwrap_or(true) {
+            return;
+        }
+    } else {
+        let _ = win.hide();
+    }
+
+    let has_floating_overlay = app.get_webview_window("widget").is_some()
+        || app.get_webview_window("mini-lyrics").is_some();
+    let can_suspend =
+        !state.webview_media_active.load(Ordering::Relaxed) && !has_floating_overlay;
+
+    #[cfg(target_os = "windows")]
+    {
+        let suspended_flag = Arc::clone(&state.main_suspended);
+        let _ = win.with_webview(move |wv| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_19, ICoreWebView2_3,
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            };
+            use webview2_com::TrySuspendCompletedHandler;
+            use windows_core::Interface;
+
+            unsafe {
+                if let Ok(core) = wv.controller().CoreWebView2() {
+                    if let Ok(wv19) = core.cast::<ICoreWebView2_19>() {
+                        let _ = wv19.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                        );
+                    }
+                    if can_suspend {
+                        if let Ok(wv3) = core.cast::<ICoreWebView2_3>() {
+                            let flag_done = Arc::clone(&suspended_flag);
+                            let handler = TrySuspendCompletedHandler::create(Box::new(
+                                move |res, is_ok| {
+                                    if res.is_ok() && is_ok {
+                                        flag_done.store(true, Ordering::Relaxed);
+                                    }
+                                    Ok(())
+                                },
+                            ));
+                            let _ = wv3.TrySuspend(&handler);
+                        }
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = can_suspend;
+    }
+}
+
+pub(crate) fn resume_main_webview(app: &AppHandle, show_window: bool) {
+    let state = app.state::<DesktopState>();
+    let was_suspended = state.main_suspended.swap(false, Ordering::Relaxed);
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = win.with_webview(move |wv| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_19, ICoreWebView2_3,
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+            };
+            use windows_core::Interface;
+
+            unsafe {
+                if let Ok(core) = wv.controller().CoreWebView2() {
+                    if let Ok(wv3) = core.cast::<ICoreWebView2_3>() {
+                        let _ = wv3.Resume();
+                    }
+                    if let Ok(wv19) = core.cast::<ICoreWebView2_19>() {
+                        let _ = wv19.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    if show_window {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
     }
+
+    if was_suspended || show_window {
+        let native = app.state::<native_audio::NativeAudioState>();
+        if native.is_native_active() {
+            native.emit_state_if_awake(app, true, false);
+            if was_suspended {
+                let app_clone = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(140)).await;
+                    let native_delayed = app_clone.state::<native_audio::NativeAudioState>();
+                    if native_delayed.is_native_active() {
+                        native_delayed.emit_state_if_awake(&app_clone, true, false);
+                    }
+                });
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn set_webview_media_active(state: tauri::State<'_, DesktopState>, active: bool) {
+    state.webview_media_active.store(active, Ordering::Relaxed);
+}
+
+#[tauri::command]
+async fn focus_main_window(app: AppHandle) -> Result<(), String> {
+    resume_main_webview(&app, true);
     Ok(())
 }
 
@@ -235,12 +361,15 @@ fn register_shortcut_action(app: &AppHandle, combo: &str, action: &'static str) 
                             });
                         }
                         _ => {
-                            let _ = app_handle.emit(
-                                "mussy:remote-command",
-                                RemoteCmd {
-                                    action: action.to_string(),
-                                },
-                            );
+                            let native = app_handle.state::<native_audio::NativeAudioState>();
+                            if !native.handle_remote_action(&app_handle, action, None) {
+                                let _ = app_handle.emit(
+                                    "mussy:remote-command",
+                                    RemoteCmd {
+                                        action: action.to_string(),
+                                    },
+                                );
+                            }
                         }
                     }
                 }
@@ -297,35 +426,40 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.unminimize();
-                    let _ = win.set_focus();
-                }
+                resume_main_webview(app, true);
             }
             "play_pause" => {
-                let _ = app.emit(
-                    "mussy:remote-command",
-                    RemoteCmd {
-                        action: "toggle_play".to_string(),
-                    },
-                );
+                let native = app.state::<native_audio::NativeAudioState>();
+                if !native.handle_remote_action(app, "toggle_play", None) {
+                    let _ = app.emit(
+                        "mussy:remote-command",
+                        RemoteCmd {
+                            action: "toggle_play".to_string(),
+                        },
+                    );
+                }
             }
             "next" => {
-                let _ = app.emit(
-                    "mussy:remote-command",
-                    RemoteCmd {
-                        action: "next".to_string(),
-                    },
-                );
+                let native = app.state::<native_audio::NativeAudioState>();
+                if !native.handle_remote_action(app, "next", None) {
+                    let _ = app.emit(
+                        "mussy:remote-command",
+                        RemoteCmd {
+                            action: "next".to_string(),
+                        },
+                    );
+                }
             }
             "prev" => {
-                let _ = app.emit(
-                    "mussy:remote-command",
-                    RemoteCmd {
-                        action: "prev".to_string(),
-                    },
-                );
+                let native = app.state::<native_audio::NativeAudioState>();
+                if !native.handle_remote_action(app, "prev", None) {
+                    let _ = app.emit(
+                        "mussy:remote-command",
+                        RemoteCmd {
+                            action: "prev".to_string(),
+                        },
+                    );
+                }
             }
             "widget" => {
                 let h = app.clone();
@@ -346,6 +480,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 });
             }
             "quit" => {
+                resume_main_webview(app, false);
                 let _ = app.emit("mussy:save-playback-session", ());
                 let handle = app.clone();
                 std::thread::spawn(move || {
@@ -363,11 +498,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             } = event
             {
                 let app = tray.app_handle();
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.unminimize();
-                    let _ = win.set_focus();
-                }
+                resume_main_webview(app, true);
             }
         });
 
@@ -381,24 +512,28 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Keep WebView2 media & audio pipelines unthrottled when minimized, hidden to tray,
-    // or occluded behind other windows — applied uniformly across all windows so they
-    // share the same data directory cleanly.
+    // Allow Edge WebView2 to naturally throttle occluded/hidden windows and reclaim RAM
+    // while Rust Native Audio handles background playback seamlessly.
     #[cfg(target_os = "windows")]
     {
         if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
             std::env::set_var(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+                "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
             );
         }
     }
+
+    let main_suspended = Arc::new(AtomicBool::new(false));
 
     tauri::Builder::default()
         .manage(DesktopState {
             close_to_tray: AtomicBool::new(true),
             widget_always_on_top: AtomicBool::new(true),
+            main_suspended: Arc::clone(&main_suspended),
+            webview_media_active: AtomicBool::new(false),
         })
+        .manage(native_audio::NativeAudioState::new(Arc::clone(&main_suspended)))
         .manage(media_integrations::MediaIntegrationState::new())
         .manage(local_music::LocalMusicState::new())
         .manage(audio_stream::AudioStreamState::new())
@@ -415,11 +550,7 @@ pub fn run() {
             audio_stream::handle_audio_stream_protocol(state, request, responder);
         })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.show();
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-            }
+            resume_main_webview(app, true);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
@@ -445,6 +576,11 @@ pub fn run() {
                     if state.close_to_tray.load(Ordering::Relaxed) {
                         api.prevent_close();
                         let _ = window.hide();
+                        // Give WebView2 120ms to flush localStorage snapshot, then apply Low Memory + TrySuspend
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(120));
+                            suspend_main_webview(&app_handle, true);
+                        });
                     } else {
                         api.prevent_close();
                         let _ = window.hide();
@@ -455,12 +591,14 @@ pub fn run() {
                     }
                 }
             } else if window.label() == "widget" || window.label() == "mini-lyrics" {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
-                    emit_window_states(window.app_handle());
-                } else if matches!(event, WindowEvent::Destroyed) {
-                    emit_window_states(window.app_handle());
+                if matches!(event, WindowEvent::Destroyed) {
+                    let app_handle = window.app_handle().clone();
+                    emit_window_states(&app_handle);
+                    // If main is hidden in Tray and no overlays remain, allow WebView2 to suspend now
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                        suspend_main_webview(&app_handle, true);
+                    });
                 }
             }
         })
@@ -473,8 +611,18 @@ pub fn run() {
             set_window_always_on_top,
             set_window_ignore_cursor,
             set_close_to_tray,
+            set_webview_media_active,
             update_tray_tooltip,
             register_desktop_hotkeys,
+            native_audio::native_audio_play_track,
+            native_audio::native_audio_pause,
+            native_audio::native_audio_resume,
+            native_audio::native_audio_stop,
+            native_audio::native_audio_seek,
+            native_audio::native_audio_set_volume,
+            native_audio::native_audio_set_dsp,
+            native_audio::native_audio_sync_queue,
+            native_audio::native_audio_get_state,
             ytmusic::ytm_open_login,
             ytmusic::ytm_get_status,
             ytmusic::ytm_logout,

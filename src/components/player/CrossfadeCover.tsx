@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useBakedAmbientBackdrop } from "@/lib/theme/ambient-bake";
 import {
   getAmbientCoverUrl,
   getArtworkFallbackUrl,
@@ -104,10 +105,15 @@ export function AmbientCoverCrossfade({
   pauseWhenExpanded?: boolean;
   fallback?: ReactNode;
 }) {
-  const motion = useAmbientMotion(pauseWhenExpanded);
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
-  const reduceBlur = useDesktopStore((s) => s.reduceBlur);
   const ambientUrl = getAmbientCoverUrl(coverUrl);
+  const baked = useBakedAmbientBackdrop(
+    backgroundMode === "solid" ? null : ambientUrl,
+    {
+      saturate: drift === "aurora" ? 2.1 : 1.85,
+      brightness: drift === "aurora" ? 1.14 : 1.08,
+    },
+  );
   const [pair, setPair] = useState<CoverPair>({
     current: ambientUrl,
     previous: null,
@@ -136,58 +142,16 @@ export function AmbientCoverCrossfade({
     return fallback ?? null;
   }
 
-  const shouldDrift = drift !== "none" && motion.enabled && !reduceBlur;
-  const driftAClass =
-    drift === "aurora" ? "ambient-aurora-a" : "ambient-subtle-a";
-  const driftBClass =
-    drift === "aurora" ? "ambient-aurora-b" : "ambient-subtle-b";
-  const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
-
+  // Render pre-blurred 64x64 atmospheric canvas texture (zero live 60fps blur passes)
   const renderCoverLayers = (url: string) => {
-    if (!shouldDrift) {
-      return (
-        <div
-          className={className}
-          style={{ backgroundImage: `url("${url}")` }}
-        />
-      );
-    }
-    if (drift === "subtle") {
-      return (
-        <div
-          className={cn(className, driftAClass, pausedClass)}
-          style={{ backgroundImage: `url("${url}")` }}
-        />
-      );
-    }
+    const resolvedUrl =
+      url === ambientUrl && baked.isBaked && baked.url ? baked.url : url;
+    const usingBaked = url === ambientUrl && baked.isBaked && Boolean(baked.url);
     return (
-      <>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
-          alt=""
-          referrerPolicy="no-referrer"
-          onError={handleArtworkImgError}
-          className={cn(
-            "absolute top-1/2 left-1/2 -mt-[42vmax] -ml-[42vmax] h-[84vmax] w-[84vmax] max-w-none rounded-full object-cover blur-[44px] saturate-[225%] brightness-[1.2] md:blur-[54px]",
-            driftAClass,
-            pausedClass,
-          )}
-        />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={url}
-          alt=""
-          referrerPolicy="no-referrer"
-          onError={handleArtworkImgError}
-          className={cn(
-            "ambient-aurora-blend absolute top-1/2 left-1/2 -mt-[40vmax] -ml-[40vmax] h-[80vmax] w-[80vmax] max-w-none rounded-full object-cover blur-[48px] saturate-[240%] brightness-[1.24] md:blur-[58px]",
-            driftBClass,
-            pausedClass,
-          )}
-          style={{ opacity: 0.72 }}
-        />
-      </>
+      <div
+        className={usingBaked ? "absolute inset-0 bg-cover bg-center scale-110" : className}
+        style={{ backgroundImage: `url("${resolvedUrl}")` }}
+      />
     );
   };
 

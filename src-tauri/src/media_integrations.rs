@@ -59,6 +59,30 @@ impl MediaIntegrationState {
             })
             .ok();
     }
+
+    pub fn push_update(&self, payload: NativeMediaPayload) {
+        if let Ok(guard) = self.tx.lock() {
+            if let Some(tx) = guard.as_ref() {
+                let _ = tx.send(MediaWorkerMsg::Update(payload));
+            }
+        }
+    }
+
+    pub fn push_clear(&self) {
+        if let Ok(guard) = self.tx.lock() {
+            if let Some(tx) = guard.as_ref() {
+                let _ = tx.send(MediaWorkerMsg::Clear);
+            }
+        }
+    }
+}
+
+fn dispatch_media_action(app: &AppHandle, action: &str, value: Option<f64>) {
+    let native = app.state::<crate::native_audio::NativeAudioState>();
+    if native.handle_remote_action(app, action, value) {
+        return;
+    }
+    emit_remote(app, action, value);
 }
 
 fn emit_remote(app: &AppHandle, action: &str, value: Option<f64>) {
@@ -85,19 +109,19 @@ fn init_smtc(app: &AppHandle) -> Option<MediaControls> {
     controls
         .attach(move |event: MediaControlEvent| match event {
             MediaControlEvent::Play | MediaControlEvent::Pause | MediaControlEvent::Toggle => {
-                emit_remote(&emit_app, "toggle_play", None);
+                dispatch_media_action(&emit_app, "toggle_play", None);
             }
             MediaControlEvent::Next => {
-                emit_remote(&emit_app, "next", None);
+                dispatch_media_action(&emit_app, "next", None);
             }
             MediaControlEvent::Previous => {
-                emit_remote(&emit_app, "prev", None);
+                dispatch_media_action(&emit_app, "prev", None);
             }
             MediaControlEvent::Stop => {
-                emit_remote(&emit_app, "toggle_play", None);
+                dispatch_media_action(&emit_app, "toggle_play", None);
             }
             MediaControlEvent::SetPosition(MediaPosition(pos)) => {
-                emit_remote(&emit_app, "seek", Some(pos.as_secs_f64()));
+                dispatch_media_action(&emit_app, "seek", Some(pos.as_secs_f64()));
             }
             _ => {}
         })

@@ -62,6 +62,15 @@ struct CachedStreamEntry {
     resolved: ResolvedAudioStream,
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct ResolvedDirectStreamSource {
+    pub upstream_url: String,
+    pub content_type: String,
+    pub user_agent: String,
+    pub content_length: Option<u64>,
+    pub resolved: ResolvedAudioStream,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedAudioStream {
@@ -220,6 +229,84 @@ impl AudioStreamState {
         if let Ok(mut map) = self.streams.lock() {
             map.remove(key);
         }
+    }
+
+    pub(crate) fn http_client(&self) -> reqwest::Client {
+        self.client.clone()
+    }
+
+    pub(crate) fn get_cached_direct_source_by_proxy_url(
+        &self,
+        proxy_url: &str,
+    ) -> Option<ResolvedDirectStreamSource> {
+        let parsed = Url::parse(proxy_url).ok()?;
+        let raw_key = parsed
+            .query_pairs()
+            .find_map(|(k, v)| if k == "key" { Some(v.into_owned()) } else { None })?;
+        let entry = self.get_stream(&raw_key)?;
+        Some(ResolvedDirectStreamSource {
+            upstream_url: entry.upstream_url,
+            content_type: entry.content_type,
+            user_agent: entry.user_agent,
+            content_length: entry.content_length,
+            resolved: entry.resolved,
+        })
+    }
+
+    /// Resolves a direct audio stream suited for Pure-Rust decoding (preferring M4A/AAC `itag=140`)
+    /// directly from YouTube player profiles without requiring WebView JS/BotGuard.
+    pub(crate) async fn resolve_direct_source_for_native(
+        &self,
+        app: &AppHandle,
+        video_id: &str,
+        quality: Option<&str>,
+        force_refresh: bool,
+    ) -> Option<ResolvedDirectStreamSource> {
+        let trimmed = video_id.trim();
+        if !is_safe_video_id(trimmed) {
+            return None;
+        }
+        // Symphonia pure-Rust decodes AAC/MP4 (itag 140) natively without external C libopus
+        let effective_quality = match quality.unwrap_or("high_aac") {
+            "low" | "medium" | "high_aac" => "high_aac",
+            _ => "high_aac",
+        };
+        let cache_key = format!("{trimmed}_{effective_quality}");
+        if !force_refresh {
+            if let Some(entry) = self.get_stream(&cache_key) {
+                return Some(ResolvedDirectStreamSource {
+                    upstream_url: entry.upstream_url,
+                    content_type: entry.content_type,
+                    user_agent: entry.user_agent,
+                    content_length: entry.content_length,
+                    resolved: entry.resolved,
+                });
+            }
+        }
+        let resolved = resolve_ytm_audio_stream_inner(
+            app,
+            self,
+            trimmed,
+            effective_quality,
+            force_refresh,
+        )
+        .await?;
+        let entry = self.get_stream(&cache_key)?;
+        Some(ResolvedDirectStreamSource {
+            upstream_url: entry.upstream_url,
+            content_type: entry.content_type,
+            user_agent: entry.user_agent,
+            content_length: entry.content_length,
+            resolved,
+        })
+    }
+
+    pub(crate) async fn fetch_sponsorblock_internal(
+        &self,
+        video_id: &str,
+        categories: &[String],
+    ) -> Vec<SponsorBlockSegment> {
+        fetch_sponsorblock_inner(self, video_id, categories).await
     }
 }
 
@@ -662,12 +749,29 @@ pub async fn ytm_resolve_audio_stream(
         _ => "high_opus",
     };
 
+    Ok(resolve_ytm_audio_stream_inner(
+        &app,
+        &state,
+        trimmed,
+        quality_key,
+        force_refresh == Some(true),
+    )
+    .await)
+}
+
+async fn resolve_ytm_audio_stream_inner(
+    app: &AppHandle,
+    state: &AudioStreamState,
+    trimmed: &str,
+    quality_key: &str,
+    force_refresh: bool,
+) -> Option<ResolvedAudioStream> {
     let cache_key = format!("{trimmed}_{quality_key}");
     let encoded_key = utf8_percent_encode(&cache_key, NON_ALPHANUMERIC).to_string();
 
-    if force_refresh != Some(true) {
+    if !force_refresh {
         if let Some(cached) = state.get_stream(&cache_key) {
-            return Ok(Some(cached.resolved));
+            return Some(cached.resolved);
         }
     } else {
         state.evict_stream(&cache_key);
@@ -675,9 +779,9 @@ pub async fn ytm_resolve_audio_stream(
 
     let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
 
-    let visitor_data = get_or_fetch_visitor_data(&state).await;
+    let visitor_data = get_or_fetch_visitor_data(state).await;
     let wants_premium = quality_key == "high_opus" || quality_key == "high_aac";
-    let has_cookies = crate::ytmusic::load_cookies(&app).is_some();
+    let has_cookies = crate::ytmusic::load_cookies(app).is_some();
 
     let mut profiles: Vec<PlayerClientProfile> = Vec::new();
 
@@ -749,7 +853,7 @@ pub async fn ytm_resolve_audio_stream(
     for profile in &profiles {
         let candidates = fetch_player_candidates(
             &state.client,
-            &app,
+            app,
             trimmed,
             profile,
             visitor_data.as_deref(),
@@ -804,12 +908,12 @@ pub async fn ytm_resolve_audio_stream(
                 },
             );
 
-            return Ok(Some(resolved));
+            return Some(resolved);
         }
     }
 
     eprintln!("[audio_stream] all player profiles failed for {} ({})", trimmed, quality_key);
-    Ok(None)
+    None
 }
 
 fn empty_cors_response(status: u16) -> http::Response<Vec<u8>> {
@@ -1424,13 +1528,21 @@ pub async fn fetch_sponsorblock_segments(
     video_id: String,
     categories: Vec<String>,
 ) -> Result<Vec<SponsorBlockSegment>, String> {
+    Ok(fetch_sponsorblock_inner(&state, &video_id, &categories).await)
+}
+
+async fn fetch_sponsorblock_inner(
+    state: &AudioStreamState,
+    video_id: &str,
+    categories: &[String],
+) -> Vec<SponsorBlockSegment> {
     let trimmed = video_id.trim();
     if !is_safe_video_id(trimmed) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
     let mut clean_cats: Vec<String> = categories
-        .into_iter()
+        .iter()
         .map(|c| c.trim().to_ascii_lowercase())
         .filter(|c| ALLOWED_SPONSORBLOCK_CATEGORIES.contains(&c.as_str()))
         .collect();
@@ -1438,14 +1550,14 @@ pub async fn fetch_sponsorblock_segments(
     clean_cats.dedup();
 
     if clean_cats.is_empty() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
     let cache_key = format!("{trimmed}:{}", clean_cats.join(","));
     if let Ok(guard) = state.sponsorblock_cache.lock() {
         if let Some((cached_at, segments)) = guard.get(&cache_key) {
             if cached_at.elapsed() < Duration::from_secs(30 * 60) {
-                return Ok(segments.clone());
+                return segments.clone();
             }
         }
     }
@@ -1478,7 +1590,7 @@ pub async fn fetch_sponsorblock_segments(
         guard.insert(cache_key, (Instant::now(), segments.clone()));
     }
 
-    Ok(segments)
+    segments
 }
 
 fn parse_sponsorblock_json(raw: &Value) -> Vec<SponsorBlockSegment> {

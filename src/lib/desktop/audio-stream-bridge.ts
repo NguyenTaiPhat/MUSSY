@@ -81,6 +81,22 @@ export async function resolveYtmAudioStream(
   const cleaned = videoId.trim();
   if (!cleaned || !canResolveAudioStream()) return null;
 
+  // In Tauri desktop, resolve directly in Rust FIRST so the heavy ~717KB youtubei.js + BotGuard VM
+  // chunk never loads into WebView2 memory unless every Rust player profile fails.
+  if (isTauriRuntime()) {
+    const rustResolved = await invokeTauriCommand<ResolvedAudioStream | null>(
+      "ytm_resolve_audio_stream",
+      {
+        videoId: cleaned,
+        quality,
+        forceRefresh,
+      },
+    );
+    if (rustResolved?.streamUrl) {
+      return rustResolved;
+    }
+  }
+
   try {
     const { resolveYtmStreamWithWebPo } = await import(
       "@/lib/audio/ytm-webpo-resolver"
@@ -98,14 +114,7 @@ export async function resolveYtmAudioStream(
   }
 
   if (isTauriRuntime()) {
-    return invokeTauriCommand<ResolvedAudioStream | null>(
-      "ytm_resolve_audio_stream",
-      {
-        videoId: cleaned,
-        quality,
-        forceRefresh,
-      },
-    );
+    return null;
   }
 
   return fetchDevProxyJson<ResolvedAudioStream | null>(

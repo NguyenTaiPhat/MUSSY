@@ -11,8 +11,25 @@ import {
   resolveYtmAudioStream,
   type ResolvedAudioStream,
 } from "@/lib/desktop/audio-stream-bridge";
+import {
+  listenNativeAudioState,
+  listenNativeFallbackTrack,
+  nativeAudioPause,
+  nativeAudioPlayTrack,
+  nativeAudioResume,
+  nativeAudioSeek,
+  nativeAudioSetDsp,
+  nativeAudioSetVolume,
+  nativeAudioStop,
+  nativeAudioSyncQueue,
+  setWebviewMediaActive,
+  toNativeTrackMeta,
+  type NativeAudioEventPayload,
+  type NativeFallbackTrackEvent,
+} from "@/lib/desktop/native-audio-bridge";
 import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
+import { useDesktopStore } from "@/stores/desktop-store";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
@@ -169,6 +186,13 @@ export class MussyAudioEngine {
   private resolvedStreamMeta = new Map<string, ResolvedAudioStream>();
   private skippedSponsorUuidsByTrack = new Map<string, Set<string>>();
   private streamRefreshAttemptedTrackIds = new Set<string>();
+  private nativeFailedTrackIds = new Set<string>();
+  private nativeActive = false;
+  private nativeTrackId: string | null = null;
+  private applyingNativeSync = false;
+  private unsubscribeDesktop: (() => void) | null = null;
+  private unlistenNativeState: (() => void) | null = null;
+  private unlistenNativeFallback: (() => void) | null = null;
 
   constructor(options: AudioEngineOptions = {}) {
     this.createAudioFn = options.createAudio;
@@ -255,6 +279,7 @@ export class MussyAudioEngine {
       }
       this.resolvedStreamMeta.clear();
       this.streamRefreshAttemptedTrackIds.clear();
+      this.nativeFailedTrackIds.clear();
       this.clearPreload();
     }
 
@@ -275,9 +300,12 @@ export class MussyAudioEngine {
 
     const needsIframe = this.shouldRouteToYouTubeIframe(track);
     const activeIndex = this.activeDeckIndex;
+    const currentlyPlayingNative =
+      this.nativeActive && this.nativeTrackId === track.id;
     const currentlyPlayingOnDeck =
-      this.deckTrackIds[activeIndex] === track.id &&
-      Boolean(this.deckResolvedSrc[activeIndex]);
+      currentlyPlayingNative ||
+      (this.deckTrackIds[activeIndex] === track.id &&
+        Boolean(this.deckResolvedSrc[activeIndex]));
 
     if (needsIframe && currentlyPlayingOnDeck) {
       const resumeSec = Math.max(
@@ -289,6 +317,11 @@ export class MussyAudioEngine {
         this.lastHandledSeekSeq = usePlayerStore.getState().seekRequestSeq;
       }
       useAudioDspStore.getState().setActiveStreamInfo(null);
+      if (this.nativeActive) {
+        this.nativeActive = false;
+        this.nativeTrackId = null;
+        void nativeAudioStop();
+      }
       this.stopAndResetAllHtml5(true);
       if (store.status === "error" || store.status === "retrying") {
         store.setStatus("loading");
@@ -621,6 +654,16 @@ export class MussyAudioEngine {
     this.dspGraph.applySettings(useAudioDspStore.getState());
     this.unsubscribeDsp = useAudioDspStore.subscribe((next, prev) => {
       this.dspGraph.applySettings(next);
+      if (isTauriRuntime()) {
+        void nativeAudioSetDsp(next);
+        if (
+          next.audioQuality !== prev.audioQuality ||
+          next.sponsorBlockEnabled !== prev.sponsorBlockEnabled ||
+          next.sponsorBlockCategories !== prev.sponsorBlockCategories
+        ) {
+          this.pushQueueSnapshotToNative(usePlayerStore.getState());
+        }
+      }
       const qualityChanged = next.audioQuality !== prev.audioQuality;
       const explicitPreferenceChanged =
         qualityChanged ||
@@ -635,6 +678,38 @@ export class MussyAudioEngine {
         );
       }
     });
+
+    if (isTauriRuntime()) {
+      void nativeAudioSetVolume(initial.volume, initial.isMuted);
+      void nativeAudioSetDsp(useAudioDspStore.getState());
+      this.pushQueueSnapshotToNative(initial);
+
+      this.unsubscribeDesktop = useDesktopStore.subscribe((next, prev) => {
+        if (next.discordRpcEnabled !== prev.discordRpcEnabled) {
+          this.pushQueueSnapshotToNative(usePlayerStore.getState());
+        }
+      });
+
+      void listenNativeAudioState((ev) => {
+        this.handleNativeAudioStateEvent(ev);
+      }).then((fn) => {
+        if (this.destroyed) {
+          fn();
+        } else {
+          this.unlistenNativeState = fn;
+        }
+      });
+
+      void listenNativeFallbackTrack((ev) => {
+        this.handleNativeFallbackEvent(ev);
+      }).then((fn) => {
+        if (this.destroyed) {
+          fn();
+        } else {
+          this.unlistenNativeFallback = fn;
+        }
+      });
+    }
 
     this.tickTimer = setInterval(() => {
       this.onTick();
@@ -673,6 +748,28 @@ export class MussyAudioEngine {
       this.unsubscribeDsp = null;
     }
 
+    if (this.unsubscribeDesktop) {
+      this.unsubscribeDesktop();
+      this.unsubscribeDesktop = null;
+    }
+
+    if (this.unlistenNativeState) {
+      this.unlistenNativeState();
+      this.unlistenNativeState = null;
+    }
+    if (this.unlistenNativeFallback) {
+      this.unlistenNativeFallback();
+      this.unlistenNativeFallback = null;
+    }
+    if (this.nativeActive) {
+      this.nativeActive = false;
+      this.nativeTrackId = null;
+      void nativeAudioStop();
+    }
+    if (isTauriRuntime()) {
+      void setWebviewMediaActive(false);
+    }
+
     this.cancelMicroFade();
     this.dspGraph.destroy();
 
@@ -700,6 +797,7 @@ export class MussyAudioEngine {
     this.resolvedStreamMeta.clear();
     this.skippedSponsorUuidsByTrack.clear();
     this.streamRefreshAttemptedTrackIds.clear();
+    this.nativeFailedTrackIds.clear();
     this.handedOffTrackId = null;
   }
 
@@ -1038,12 +1136,30 @@ export class MussyAudioEngine {
     track: PlayerTrack,
     fade = false,
   ): void {
+    const safeTarget = Number.isFinite(targetSec) ? Math.max(0, targetSec) : 0;
+
+    if (this.nativeActive && this.nativeTrackId === track.id) {
+      const progressDur = usePlaybackProgressStore.getState().durationSec;
+      const nativeDur =
+        Number.isFinite(progressDur) && progressDur > 0
+          ? progressDur
+          : track.durationSec;
+      const clampedNative =
+        nativeDur > 0 ? Math.min(nativeDur, safeTarget) : safeTarget;
+      void nativeAudioSeek(clampedNative);
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: track.id,
+        currentTimeSec: clampedNative,
+      });
+      usePlayerStore.getState().clearSeekRequest();
+      return;
+    }
+
     const activeDeck = this.getActiveDeck();
     const deckDuration =
       activeDeck && Number.isFinite(activeDeck.duration) && activeDeck.duration > 0
         ? activeDeck.duration
         : track.durationSec;
-    const safeTarget = Number.isFinite(targetSec) ? Math.max(0, targetSec) : 0;
     const clamped =
       deckDuration > 0 ? Math.min(deckDuration, safeTarget) : safeTarget;
 
@@ -1133,10 +1249,173 @@ export class MussyAudioEngine {
     usePlayerStore.getState().clearSeekRequest();
   }
 
+  private pushQueueSnapshotToNative(state: PlayerState): void {
+    if (!isTauriRuntime()) return;
+    const dsp = useAudioDspStore.getState();
+    const desktop = useDesktopStore.getState();
+    void nativeAudioSyncQueue({
+      queue: state.queue.map(toNativeTrackMeta),
+      queueIndex: state.queueIndex,
+      repeatMode: state.repeatMode,
+      shuffle: state.shuffle,
+      shuffledOrder: state.shuffledOrder,
+      crossfadeSeconds: state.crossfadeSeconds,
+      gaplessEnabled: state.gaplessEnabled,
+      audioQuality: dsp.audioQuality,
+      sponsorBlockEnabled: dsp.sponsorBlockEnabled,
+      sponsorBlockCategories: dsp.sponsorBlockCategories,
+      discordEnabled: desktop.discordRpcEnabled,
+    });
+  }
+
+  private handleNativeAudioStateEvent(ev: NativeAudioEventPayload): void {
+    if (this.destroyed || !ev.active || !ev.trackId) {
+      return;
+    }
+    this.nativeActive = true;
+    this.nativeTrackId = ev.trackId;
+    this.deckTrackIds[this.activeDeckIndex] = ev.trackId;
+
+    const store = usePlayerStore.getState();
+    const dsp = useAudioDspStore.getState();
+
+    if (
+      ev.streamInfo &&
+      (dsp.activeStreamInfo?.itag !== ev.streamInfo.itag ||
+        dsp.activeStreamInfo?.codec !== ev.streamInfo.codec ||
+        dsp.activeStreamInfo?.bitrateKbps !== ev.streamInfo.bitrateKbps ||
+        dsp.activeStreamInfo?.streamUrl !== ev.streamInfo.streamUrl)
+    ) {
+      dsp.setActiveStreamInfo(ev.streamInfo);
+    }
+    if (!dsp.dspActiveForCurrentTrack) {
+      dsp.setDspActiveForCurrentTrack(true);
+    }
+    if (
+      ev.sponsorSegments &&
+      ev.sponsorSegments.length > 0 &&
+      (dsp.activeSponsorSegments.length !== ev.sponsorSegments.length ||
+        dsp.activeSponsorSegments[0]?.uuid !== ev.sponsorSegments[0]?.uuid)
+    ) {
+      dsp.setActiveSponsorSegments(ev.sponsorSegments);
+    }
+    if (
+      ev.lastSkippedSponsor &&
+      dsp.lastSkippedSegmentLabel !== ev.lastSkippedSponsor
+    ) {
+      dsp.setLastSkippedSegmentLabel(ev.lastSkippedSponsor);
+    }
+
+    // Sync autonomous track advances or Tray-wake resyncs back into Zustand cleanly
+    const needsTrackSwitch =
+      (ev.trackChanged || ev.isResync) &&
+      store.currentTrack?.id !== ev.trackId;
+    const validStatus =
+      ev.status === "playing" ||
+      ev.status === "paused" ||
+      ev.status === "loading" ||
+      ev.status === "buffering" ||
+      ev.status === "idle" ||
+      ev.status === "error"
+        ? ev.status
+        : null;
+    const needsStatusSync =
+      validStatus !== null && store.status !== validStatus;
+
+    if (needsTrackSwitch || needsStatusSync) {
+      this.applyingNativeSync = true;
+      try {
+        if (needsTrackSwitch) {
+          const matched =
+            store.queue[ev.queueIndex]?.id === ev.trackId
+              ? store.queue[ev.queueIndex]
+              : store.queue.find((t) => t.id === ev.trackId) ?? null;
+          if (matched) {
+            const matchedIdx =
+              store.queue[ev.queueIndex]?.id === ev.trackId
+                ? ev.queueIndex
+                : store.queue.findIndex((t) => t.id === ev.trackId);
+            usePlayerStore.setState({
+              currentTrack: matched,
+              queueIndex: matchedIdx >= 0 ? matchedIdx : store.queueIndex,
+              status: validStatus ?? store.status,
+              errorMessage: null,
+            });
+            usePlaybackProgressStore
+              .getState()
+              .resetProgress(ev.durationSec || matched.durationSec, matched.id);
+          }
+        } else if (needsStatusSync && validStatus) {
+          usePlayerStore.setState({ status: validStatus });
+        }
+      } finally {
+        this.applyingNativeSync = false;
+      }
+    }
+
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: ev.trackId,
+      currentTimeSec: ev.positionSec,
+      durationSec: ev.durationSec > 0 ? ev.durationSec : undefined,
+      bufferedSec: ev.bufferedSec,
+    });
+  }
+
+  private handleNativeFallbackEvent(ev: NativeFallbackTrackEvent): void {
+    if (this.destroyed) return;
+    this.nativeActive = false;
+    this.nativeTrackId = null;
+
+    const store = usePlayerStore.getState();
+    const fallbackTrack =
+      store.queue[ev.queueIndex]?.id === ev.trackId
+        ? store.queue[ev.queueIndex]
+        : store.queue.find((t) => t.id === ev.trackId);
+    if (!fallbackTrack) return;
+
+    this.nativeFailedTrackIds.add(fallbackTrack.id);
+    if (ev.reason === "STREAM_RESOLVE_FAILED") {
+      useAudioDspStore.getState().markYoutubeFallback(fallbackTrack.id);
+    }
+    const targetIdx =
+      store.queue[ev.queueIndex]?.id === ev.trackId
+        ? ev.queueIndex
+        : Math.max(0, store.queue.findIndex((t) => t.id === ev.trackId));
+    if (store.currentTrack?.id === fallbackTrack.id) {
+      if (ev.reason !== "STREAM_RESOLVE_FAILED") {
+        void this.loadAndPlayTrack(fallbackTrack, 0);
+      }
+      return;
+    }
+    store.jumpToQueueIndex(targetIdx);
+  }
+
   private syncWithStore(next: PlayerState, prev: PlayerState | null): void {
-    if (!this.started || this.destroyed) return;
+    if (!this.started || this.destroyed || this.applyingNativeSync) return;
     const decks = this.ensureDecks();
     if (!decks) return;
+
+    if (isTauriRuntime()) {
+      if (
+        prev === null ||
+        next.volume !== prev.volume ||
+        next.isMuted !== prev.isMuted
+      ) {
+        void nativeAudioSetVolume(next.volume, next.isMuted);
+      }
+      if (
+        prev === null ||
+        next.queue !== prev.queue ||
+        next.queueIndex !== prev.queueIndex ||
+        next.repeatMode !== prev.repeatMode ||
+        next.shuffle !== prev.shuffle ||
+        next.shuffledOrder !== prev.shuffledOrder ||
+        next.crossfadeSeconds !== prev.crossfadeSeconds ||
+        next.gaplessEnabled !== prev.gaplessEnabled
+      ) {
+        this.pushQueueSnapshotToNative(next);
+      }
+    }
 
     const masterVolume = next.isMuted ? 0 : clampUnit(next.volume);
     if (this.crossfadeState) {
@@ -1150,6 +1429,14 @@ export class MussyAudioEngine {
     if (!next.currentTrack || next.status === "idle") {
       this.lastHandledSeekSeq = next.seekRequestSeq;
       useAudioDspStore.getState().setActiveStreamInfo(null);
+      if (this.nativeActive) {
+        this.nativeActive = false;
+        this.nativeTrackId = null;
+        void nativeAudioStop();
+      }
+      if (isTauriRuntime()) {
+        void setWebviewMediaActive(false);
+      }
       this.stopAndResetAllHtml5(true);
       return;
     }
@@ -1158,11 +1445,19 @@ export class MussyAudioEngine {
       // Preserve seekTargetSec for YouTubeEmbedDeck while updating sequence cursor
       this.lastHandledSeekSeq = next.seekRequestSeq;
       useAudioDspStore.getState().setActiveStreamInfo(null);
+      if (this.nativeActive) {
+        this.nativeActive = false;
+        this.nativeTrackId = null;
+        void nativeAudioStop();
+      }
       this.stopAndResetAllHtml5(true);
       return;
     }
 
-    if (next.status === "loading" || next.status === "playing") {
+    if (
+      !isTauriRuntime() &&
+      (next.status === "loading" || next.status === "playing")
+    ) {
       this.dspGraph.warmUp();
     }
 
@@ -1206,12 +1501,38 @@ export class MussyAudioEngine {
       prev !== null &&
       (prev.status !== "loading" || prev.currentTrack?.id !== next.currentTrack.id);
 
+    if (
+      !trackChanged &&
+      this.nativeActive &&
+      this.nativeTrackId === next.currentTrack.id
+    ) {
+      if (forcedTrackRestart) {
+        void nativeAudioSeek(0);
+        void nativeAudioResume();
+        return;
+      }
+      if (next.status === "paused" && prev?.status !== "paused") {
+        void nativeAudioPause();
+        return;
+      }
+      if (next.status === "playing" && prev?.status === "paused") {
+        void nativeAudioResume();
+        return;
+      }
+      return;
+    }
+
     if (trackChanged || (forcedTrackRestart && (!currentDeckSrc || prev?.status === "error"))) {
       this.clearRetryTimer();
       this.cancelCrossfade(true);
       this.clearPreload();
 
       if (next.status === "paused" || next.status === "error") {
+        if (this.nativeActive) {
+          this.nativeActive = false;
+          this.nativeTrackId = null;
+          void nativeAudioStop();
+        }
         if (currentDeckTrackId !== next.currentTrack.id) {
           this.resetDeck(activeIndex, activeDeck);
         }
@@ -1297,6 +1618,9 @@ export class MussyAudioEngine {
       this.clearRetryTimer();
       this.cancelCrossfade(true);
       this.softPauseDeck(activeDeck);
+      if (isTauriRuntime()) {
+        void setWebviewMediaActive(false);
+      }
       return;
     }
 
@@ -1429,6 +1753,60 @@ export class MussyAudioEngine {
     this.deckTrackIds[deckIndex] = track.id;
 
     try {
+      // Level 2: Prefer Pure-Rust Symphonia + CPAL WASAPI playback inside Tauri desktop so
+      // WebView2 Audio/Media pipelines stay idle and the main window can safely TrySuspend in Tray.
+      if (
+        isTauriRuntime() &&
+        !this.shouldRouteToYouTubeIframe(track) &&
+        !this.nativeFailedTrackIds.has(track.id)
+      ) {
+        const dspState = useAudioDspStore.getState();
+        const nativeRes = await nativeAudioPlayTrack({
+          track: toNativeTrackMeta(track),
+          initialPositionSec:
+            Number.isFinite(initialPositionSec) && initialPositionSec > 0
+              ? initialPositionSec
+              : 0,
+          quality: dspState.audioQuality,
+        });
+        if (this.destroyed || mySeq !== this.loadSeq || controller.signal.aborted) {
+          return;
+        }
+        const latestAfterNative = usePlayerStore.getState();
+        if (
+          latestAfterNative.currentTrack?.id !== track.id ||
+          latestAfterNative.status === "paused" ||
+          latestAfterNative.status === "idle"
+        ) {
+          if (nativeRes?.ok) {
+            void nativeAudioPause();
+          }
+          return;
+        }
+        if (nativeRes?.ok) {
+          this.nativeActive = true;
+          this.nativeTrackId = track.id;
+          this.deckTrackIds[deckIndex] = track.id;
+          this.deckResolvedSrc[deckIndex] = null;
+          this.resetDeck(deckIndex === 0 ? 1 : 0, decks[deckIndex === 0 ? 1 : 0]);
+          void setWebviewMediaActive(false);
+          dspState.setActiveStreamInfo(nativeRes.streamInfo ?? null);
+          dspState.setDspActiveForCurrentTrack(true);
+          if (
+            latestAfterNative.status === "loading" ||
+            latestAfterNative.status === "retrying"
+          ) {
+            latestAfterNative.setStatus("playing");
+          }
+          return;
+        }
+        if (this.nativeActive) {
+          this.nativeActive = false;
+          this.nativeTrackId = null;
+          void nativeAudioStop();
+        }
+      }
+
       const descriptor = await this.resolveDescriptor(track, controller.signal);
       if (this.destroyed || mySeq !== this.loadSeq || controller.signal.aborted) {
         return;
@@ -1542,7 +1920,14 @@ export class MussyAudioEngine {
 
       if (currentState.status === "paused" || currentState.status === "idle") {
         deck.pause();
+        if (isTauriRuntime()) {
+          void setWebviewMediaActive(false);
+        }
         return;
+      }
+
+      if (isTauriRuntime()) {
+        void setWebviewMediaActive(true);
       }
 
       if (
@@ -1572,7 +1957,7 @@ export class MussyAudioEngine {
   }
 
   private onTick(): void {
-    if (!this.started || this.destroyed || !this.decks) return;
+    if (!this.started || this.destroyed || !this.decks || this.nativeActive) return;
 
     const state = usePlayerStore.getState();
     const activeTrack = state.currentTrack;
