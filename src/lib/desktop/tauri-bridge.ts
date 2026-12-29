@@ -56,13 +56,18 @@ export interface PlaybackSyncPayload {
 
 export interface RemoteCommandPayload {
   action:
+    | "play"
+    | "pause"
+    | "stop"
     | "toggle_play"
     | "next"
     | "prev"
+    | "previous"
     | "seek"
     | "toggle_like"
     | "cycle_repeat"
     | "toggle_shuffle"
+    | "toggle_mini_lyrics"
     | "volume_up"
     | "volume_down"
     | "toggle_mute";

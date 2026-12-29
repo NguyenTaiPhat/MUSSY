@@ -119,6 +119,60 @@ impl BiquadCoeffs {
         }
     }
 
+    /// Low-shelf EQ filter matching Web Audio BiquadFilterNode (`lowshelf`, S = 1.0).
+    fn lowshelf(freq_hz: f64, gain_db: f64, sample_rate: f64) -> Self {
+        if gain_db.abs() < 0.01 || freq_hz <= 0.0 || freq_hz >= sample_rate * 0.49 {
+            return Self::identity();
+        }
+        let a = 10f64.powf(gain_db / 40.0);
+        let w0 = 2.0 * PI * freq_hz / sample_rate;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let two_sqrt_a_alpha = sin_w0 * (2.0 * a).sqrt();
+
+        let b0 = a * ((a + 1.0) - (a - 1.0) * cos_w0 + two_sqrt_a_alpha);
+        let b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cos_w0);
+        let b2 = a * ((a + 1.0) - (a - 1.0) * cos_w0 - two_sqrt_a_alpha);
+        let a0 = (a + 1.0) + (a - 1.0) * cos_w0 + two_sqrt_a_alpha;
+        let a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cos_w0);
+        let a2 = (a + 1.0) + (a - 1.0) * cos_w0 - two_sqrt_a_alpha;
+
+        Self {
+            b0: b0 / a0,
+            b1: b1 / a0,
+            b2: b2 / a0,
+            a1: a1 / a0,
+            a2: a2 / a0,
+        }
+    }
+
+    /// High-shelf EQ filter matching Web Audio BiquadFilterNode (`highshelf`, S = 1.0).
+    fn highshelf(freq_hz: f64, gain_db: f64, sample_rate: f64) -> Self {
+        if gain_db.abs() < 0.01 || freq_hz <= 0.0 || freq_hz >= sample_rate * 0.49 {
+            return Self::identity();
+        }
+        let a = 10f64.powf(gain_db / 40.0);
+        let w0 = 2.0 * PI * freq_hz / sample_rate;
+        let cos_w0 = w0.cos();
+        let sin_w0 = w0.sin();
+        let two_sqrt_a_alpha = sin_w0 * (2.0 * a).sqrt();
+
+        let b0 = a * ((a + 1.0) + (a - 1.0) * cos_w0 + two_sqrt_a_alpha);
+        let b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cos_w0);
+        let b2 = a * ((a + 1.0) + (a - 1.0) * cos_w0 - two_sqrt_a_alpha);
+        let a0 = (a + 1.0) - (a - 1.0) * cos_w0 + two_sqrt_a_alpha;
+        let a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cos_w0);
+        let a2 = (a + 1.0) - (a - 1.0) * cos_w0 - two_sqrt_a_alpha;
+
+        Self {
+            b0: b0 / a0,
+            b1: b1 / a0,
+            b2: b2 / a0,
+            a1: a1 / a0,
+            a2: a2 / a0,
+        }
+    }
+
     /// Peaking EQ filter matching Web Audio BiquadFilterNode (RBJ Audio EQ Cookbook).
     fn peaking(freq_hz: f64, q: f64, gain_db: f64, sample_rate: f64) -> Self {
         if gain_db.abs() < 0.01 || freq_hz <= 0.0 || freq_hz >= sample_rate * 0.49 {
@@ -223,11 +277,12 @@ impl AllpassFilter {
 
     #[inline]
     fn process(&mut self, input: f32) -> f32 {
-        let buf_out = self.buf[self.idx];
-        let out = -input + buf_out;
-        let next = input + buf_out * 0.5;
-        self.buf[self.idx] = if next.is_finite() && next.abs() > 1e-12 {
-            next
+        // True unity-magnitude Schroeder allpass: H(z) = (-g + z^-N) / (1 - g z^-N), g = 0.5
+        let w_delayed = self.buf[self.idx];
+        let w_now = input + 0.5 * w_delayed;
+        let out = -0.5 * w_now + w_delayed;
+        self.buf[self.idx] = if w_now.is_finite() && w_now.abs() > 1e-12 {
+            w_now
         } else {
             0.0
         };
@@ -235,7 +290,11 @@ impl AllpassFilter {
         if self.idx >= self.buf.len() {
             self.idx = 0;
         }
-        out
+        if out.is_finite() {
+            out
+        } else {
+            0.0
+        }
     }
 
     fn reset(&mut self) {
@@ -272,6 +331,7 @@ pub struct NativeDspProcessor {
     delay_write: usize,
     delay_lp_l: f32,
     delay_lp_r: f32,
+    delay_lp_alpha: f32,
 
     // Schroeder/Freeverb Reverb (4 stereo comb + 2 stereo allpass)
     comb_l: [CombFilter; 4],
@@ -280,9 +340,29 @@ pub struct NativeDspProcessor {
     allpass_r: [AllpassFilter; 2],
     reverb_feedback: f32,
     reverb_damp: f32,
+    reverb_in_gain: f32,
 
-    // Soft Loudness/Compressor envelope
+    // Soft Loudness/Compressor envelope (sample-rate normalized)
     comp_env: f32,
+    comp_attack_coeff: f32,
+    comp_release_coeff: f32,
+}
+
+#[inline]
+fn soft_clip(x: f32) -> f32 {
+    if !x.is_finite() {
+        return 0.0;
+    }
+    const THRESHOLD: f32 = 0.90;
+    const CEILING: f32 = 0.999;
+    const HEADROOM: f32 = CEILING - THRESHOLD;
+    let abs_x = x.abs();
+    if abs_x <= THRESHOLD {
+        x
+    } else {
+        let shaped = THRESHOLD + HEADROOM * ((abs_x - THRESHOLD) / HEADROOM).tanh();
+        x.signum() * shaped.min(CEILING)
+    }
 }
 
 impl NativeDspProcessor {
@@ -292,6 +372,9 @@ impl NativeDspProcessor {
         let comb_base = [1116usize, 1188, 1277, 1356];
         let ap_base = [556usize, 441];
         let spread = (23.0 * scale).round().max(1.0) as usize;
+        let delay_lp_alpha = (1.0 - (-2.0 * PI * 3200.0 / sr).exp()).clamp(0.05, 0.95) as f32;
+        let comp_attack_coeff = (1.0 - (-1.0 / (0.005 * sr)).exp()).clamp(1e-4, 1.0) as f32;
+        let comp_release_coeff = (1.0 - (-1.0 / (0.250 * sr)).exp()).clamp(1e-5, 1.0) as f32;
 
         let delay_cap = ((sr * 1.3).ceil() as usize).max(4096);
         let mut proc = Self {
@@ -315,6 +398,7 @@ impl NativeDspProcessor {
             delay_write: 0,
             delay_lp_l: 0.0,
             delay_lp_r: 0.0,
+            delay_lp_alpha,
             comb_l: [
                 CombFilter::new((comb_base[0] as f64 * scale) as usize),
                 CombFilter::new((comb_base[1] as f64 * scale) as usize),
@@ -335,22 +419,64 @@ impl NativeDspProcessor {
                 AllpassFilter::new((ap_base[0] as f64 * scale) as usize + spread),
                 AllpassFilter::new((ap_base[1] as f64 * scale) as usize + spread),
             ],
-            reverb_feedback: 0.80,
-            reverb_damp: 0.35,
+            reverb_feedback: 0.83,
+            reverb_damp: 0.36,
+            reverb_in_gain: 0.11,
             comp_env: 0.0,
+            comp_attack_coeff,
+            comp_release_coeff,
         };
         proc.recompute_params();
         proc
     }
 
+    pub fn settings(&self) -> NativeDspSettings {
+        self.settings.clone()
+    }
+
     pub fn update_settings(&mut self, settings: NativeDspSettings) {
+        let eq_turned_off = self.settings.eq_enabled && !settings.eq_enabled;
+        let delay_turned_off = self.settings.delay_enabled && !settings.delay_enabled;
+        let reverb_turned_off = self.settings.reverb_enabled && !settings.reverb_enabled;
+        let reverb_preset_changed =
+            self.settings.reverb_preset != settings.reverb_preset;
+
         self.settings = settings;
         self.recompute_params();
+
+        if eq_turned_off {
+            self.eq_state_l = [BiquadState::default(); 10];
+            self.eq_state_r = [BiquadState::default(); 10];
+        }
+        if delay_turned_off {
+            self.delay_buf_l.fill(0.0);
+            self.delay_buf_r.fill(0.0);
+            self.delay_lp_l = 0.0;
+            self.delay_lp_r = 0.0;
+        }
+        if reverb_turned_off || reverb_preset_changed {
+            for c in &mut self.comb_l {
+                c.reset();
+            }
+            for c in &mut self.comb_r {
+                c.reset();
+            }
+            for a in &mut self.allpass_l {
+                a.reset();
+            }
+            for a in &mut self.allpass_r {
+                a.reset();
+            }
+        }
     }
 
     pub fn reset_tails(&mut self) {
         self.eq_state_l = [BiquadState::default(); 10];
         self.eq_state_r = [BiquadState::default(); 10];
+        self.eight_d_prev_in_l = 0.0;
+        self.eight_d_prev_in_r = 0.0;
+        self.eight_d_prev_out_l = 0.0;
+        self.eight_d_prev_out_r = 0.0;
         self.eight_d_ring_l.fill(0.0);
         self.eight_d_ring_r.fill(0.0);
         self.delay_buf_l.fill(0.0);
@@ -373,8 +499,12 @@ impl NativeDspProcessor {
     }
 
     fn recompute_params(&mut self) {
-        let clamped_preamp = self.settings.preamp_db.clamp(-12.0, 12.0);
-        self.preamp_gain = 10f32.powf(clamped_preamp / 20.0);
+        self.preamp_gain = if self.settings.eq_enabled {
+            let clamped_preamp = self.settings.preamp_db.clamp(-12.0, 12.0);
+            10f32.powf(clamped_preamp / 20.0)
+        } else {
+            1.0
+        };
 
         for i in 0..10 {
             let gain = if self.settings.eq_enabled {
@@ -382,18 +512,22 @@ impl NativeDspProcessor {
             } else {
                 0.0
             };
-            self.eq_coeffs[i] =
-                BiquadCoeffs::peaking(EQ_FREQUENCIES_10[i], 1.414, gain, self.sample_rate);
+            self.eq_coeffs[i] = match i {
+                0 => BiquadCoeffs::lowshelf(EQ_FREQUENCIES_10[0], gain, self.sample_rate),
+                9 => BiquadCoeffs::highshelf(EQ_FREQUENCIES_10[9], gain, self.sample_rate),
+                _ => BiquadCoeffs::peaking(EQ_FREQUENCIES_10[i], 1.41, gain, self.sample_rate),
+            };
         }
 
-        let (fb, damp) = match self.settings.reverb_preset.as_str() {
-            "room" => (0.68, 0.42),
-            "plate" => (0.81, 0.20),
-            "cathedral" => (0.90, 0.48),
-            _ => (0.83, 0.36), // hall
+        let (fb, damp, in_gain) = match self.settings.reverb_preset.as_str() {
+            "room" => (0.68, 0.42, 0.16),
+            "plate" => (0.80, 0.20, 0.13),
+            "cathedral" => (0.89, 0.46, 0.085),
+            _ => (0.83, 0.36, 0.11), // hall
         };
         self.reverb_feedback = fb;
         self.reverb_damp = damp;
+        self.reverb_in_gain = in_gain;
     }
 
     #[inline]
@@ -461,49 +595,77 @@ impl NativeDspProcessor {
             let phase_step = dir * (2.0 * PI / (period_sec * fs));
             self.eight_d_phase = (self.eight_d_phase + phase_step).rem_euclid(2.0 * PI);
 
-            let az = self.eight_d_phase.sin();
+            // Subtle stereo crossfeed keeps hard-panned instruments audible during 360° orbit
+            let mono = 0.5 * (l + r);
+            let src_l = l * 0.72 + mono * 0.28;
+            let src_r = r * 0.72 + mono * 0.28;
+
+            self.eight_d_ring_l[self.eight_d_write] = src_l as f32;
+            self.eight_d_ring_r[self.eight_d_write] = src_r as f32;
+
+            let pan_sin = self.eight_d_phase.sin(); // +1 right, -1 left
             let omega0 = 7840.0;
             let alpha_min = 0.14;
-            let theta_min = 2.6179938779914944;
+            let theta_min = 2.6179938779914944; // 150 deg in rad
             let c = 2.0 * fs;
             let denom = c + omega0;
             let a1 = (omega0 - c) / denom;
             let max_itd = (0.00058 * fs).min(48.0);
 
-            let theta_l = (PI / 2.0) * (1.0 + az);
-            let theta_r = (PI / 2.0) * (1.0 - az);
-            let alpha_l =
-                (1.0 + alpha_min / 2.0) + (1.0 - alpha_min / 2.0) * ((theta_l / theta_min) * PI).cos();
-            let alpha_r =
-                (1.0 + alpha_min / 2.0) + (1.0 - alpha_min / 2.0) * ((theta_r / theta_min) * PI).cos();
+            let itd_l = pan_sin.max(0.0) * max_itd;
+            let itd_r = (-pan_sin).max(0.0) * max_itd;
+            let del_l = Self::read_ring_interp(&self.eight_d_ring_l, self.eight_d_write, 1.0 + itd_l);
+            let del_r = Self::read_ring_interp(&self.eight_d_ring_r, self.eight_d_write, 1.0 + itd_r);
+            self.eight_d_write = (self.eight_d_write + 1) & 127;
 
-            let b0_l = (omega0 + alpha_l * c) / denom;
+            let theta_l = (-pan_sin).clamp(-1.0, 1.0).acos();
+            let theta_r = pan_sin.clamp(-1.0, 1.0).acos();
+            let raw_alpha_l = (1.0 + 0.5 * alpha_min)
+                + (1.0 - 0.5 * alpha_min) * ((theta_l / theta_min) * PI).cos();
+            let raw_alpha_r = (1.0 + 0.5 * alpha_min)
+                + (1.0 - 0.5 * alpha_min) * ((theta_r / theta_min) * PI).cos();
+            let alpha_l = (raw_alpha_l * 0.52).clamp(0.14, 1.02);
+            let alpha_r = (raw_alpha_r * 0.52).clamp(0.14, 1.02);
+
+            let b0_l = (alpha_l * c + omega0) / denom;
             let b1_l = (omega0 - alpha_l * c) / denom;
-            let b0_r = (omega0 + alpha_r * c) / denom;
+            let b0_r = (alpha_r * c + omega0) / denom;
             let b1_r = (omega0 - alpha_r * c) / denom;
 
-            let filt_l = b0_l * l + b1_l * self.eight_d_prev_in_l - a1 * self.eight_d_prev_out_l;
-            let filt_r = b0_r * r + b1_r * self.eight_d_prev_in_r - a1 * self.eight_d_prev_out_r;
-            self.eight_d_prev_in_l = l;
-            self.eight_d_prev_in_r = r;
+            let mut filt_l = b0_l * del_l + b1_l * self.eight_d_prev_in_l - a1 * self.eight_d_prev_out_l;
+            let mut filt_r = b0_r * del_r + b1_r * self.eight_d_prev_in_r - a1 * self.eight_d_prev_out_r;
+            if !filt_l.is_finite() {
+                filt_l = 0.0;
+            }
+            if !filt_r.is_finite() {
+                filt_r = 0.0;
+            }
+            self.eight_d_prev_in_l = del_l;
+            self.eight_d_prev_in_r = del_r;
             self.eight_d_prev_out_l = filt_l;
             self.eight_d_prev_out_r = filt_r;
 
-            self.eight_d_ring_l[self.eight_d_write] = filt_l as f32;
-            self.eight_d_ring_r[self.eight_d_write] = filt_r as f32;
+            let front_back = self.eight_d_phase.cos();
+            let depth_gain = 0.88 + 0.12 * front_back;
+            let norm_pan = (pan_sin + 1.0) * 0.5;
+            let ild_l = (norm_pan * PI * 0.5).cos() * 1.06 + 0.14;
+            let ild_r = (norm_pan * PI * 0.5).sin() * 1.06 + 0.14;
 
-            let delay_l = if az > 0.0 { az * max_itd } else { 0.0 };
-            let delay_r = if az < 0.0 { (-az) * max_itd } else { 0.0 };
-            let del_l = Self::read_ring_interp(&self.eight_d_ring_l, self.eight_d_write, delay_l);
-            let del_r = Self::read_ring_interp(&self.eight_d_ring_r, self.eight_d_write, delay_r);
-            self.eight_d_write = (self.eight_d_write + 1) & 127;
-
-            let pan_angle = (az * 0.72 + 1.0) * (PI * 0.25);
-            let wet_l = del_l * pan_angle.cos() * 1.12;
-            let wet_r = del_r * pan_angle.sin() * 1.12;
+            let wet_l = (filt_l * ild_l * depth_gain).clamp(-1.15, 1.15);
+            let wet_r = (filt_r * ild_r * depth_gain).clamp(-1.15, 1.15);
             let mix = self.eight_d_fade;
             l = l * (1.0 - mix) + wet_l * mix;
             r = r * (1.0 - mix) + wet_r * mix;
+
+            if target_8d < 0.5 && self.eight_d_fade <= 0.0001 {
+                self.eight_d_fade = 0.0;
+                self.eight_d_prev_in_l = 0.0;
+                self.eight_d_prev_in_r = 0.0;
+                self.eight_d_prev_out_l = 0.0;
+                self.eight_d_prev_out_r = 0.0;
+                self.eight_d_ring_l.fill(0.0);
+                self.eight_d_ring_r.fill(0.0);
+            }
         }
 
         let mut fl = l as f32;
@@ -518,23 +680,26 @@ impl NativeDspProcessor {
             let tap_l = self.delay_buf_l[read_idx];
             let tap_r = self.delay_buf_r[read_idx];
 
-            // Warm 1-pole lowpass damping in feedback loop
-            self.delay_lp_l = self.delay_lp_l * 0.65 + tap_l * 0.35;
-            self.delay_lp_r = self.delay_lp_r * 0.65 + tap_r * 0.35;
+            // Warm sample-rate-normalized ~3.2 kHz 1-pole lowpass damping in feedback loop
+            let alpha = self.delay_lp_alpha;
+            self.delay_lp_l += (tap_l - self.delay_lp_l) * alpha;
+            self.delay_lp_r += (tap_r - self.delay_lp_r) * alpha;
 
             let fb = self.settings.delay_feedback.clamp(0.0, 0.85);
-            self.delay_buf_l[self.delay_write] = fl + self.delay_lp_l * fb;
-            self.delay_buf_r[self.delay_write] = fr + self.delay_lp_r * fb;
+            let next_l = fl + self.delay_lp_l * fb;
+            let next_r = fr + self.delay_lp_r * fb;
+            self.delay_buf_l[self.delay_write] = if next_l.is_finite() { next_l } else { 0.0 };
+            self.delay_buf_r[self.delay_write] = if next_r.is_finite() { next_r } else { 0.0 };
             self.delay_write = (self.delay_write + 1) % cap;
 
-            let mix = self.settings.delay_mix.clamp(0.0, 0.85);
-            fl = fl * (1.0 - mix * 0.35) + self.delay_lp_l * mix;
-            fr = fr * (1.0 - mix * 0.35) + self.delay_lp_r * mix;
+            let mix = self.settings.delay_mix.clamp(0.0, 1.0);
+            fl = fl * (1.0 - mix * 0.35) + self.delay_lp_l * (mix * 0.85);
+            fr = fr * (1.0 - mix * 0.35) + self.delay_lp_r * (mix * 0.85);
         }
 
         // 6. Algorithmic Stereo Reverb
         if self.settings.reverb_enabled && self.settings.reverb_mix > 0.001 {
-            let mono_in = (fl + fr) * 0.18;
+            let mono_in = (fl + fr) * self.reverb_in_gain;
             let mut wet_l = 0.0f32;
             let mut wet_r = 0.0f32;
             for i in 0..4 {
@@ -545,31 +710,37 @@ impl NativeDspProcessor {
                 wet_l = self.allpass_l[i].process(wet_l);
                 wet_r = self.allpass_r[i].process(wet_r);
             }
-            let mix = self.settings.reverb_mix.clamp(0.0, 0.85);
-            fl = fl * (1.0 - mix * 0.35) + wet_l * mix;
-            fr = fr * (1.0 - mix * 0.35) + wet_r * mix;
+            let mix = self.settings.reverb_mix.clamp(0.0, 1.0);
+            fl = fl * (1.0 - mix * 0.45) + wet_l * mix;
+            fr = fr * (1.0 - mix * 0.45) + wet_r * mix;
         }
 
         // 7. Loudness Soft Compressor + Master Safety Limiter
         if self.settings.loudness_enabled {
             let peak = fl.abs().max(fr.abs());
-            let coeff = if peak > self.comp_env { 0.015 } else { 0.0005 };
-            self.comp_env += (peak - self.comp_env) * coeff;
-            let threshold = 0.25f32;
-            let gain = if self.comp_env > threshold {
-                let over = self.comp_env / threshold;
-                (over.powf(-0.62) * 1.45).clamp(0.35, 1.8)
+            let coeff = if peak > self.comp_env {
+                self.comp_attack_coeff
             } else {
-                1.45
+                self.comp_release_coeff
+            };
+            self.comp_env += (peak - self.comp_env) * coeff;
+            let threshold = 0.1585f32; // -16 dBFS matching Web Audio DynamicsCompressor
+            let noise_floor = 0.002f32; // -54 dBFS gate avoids boosting silence
+            let gain = if self.comp_env <= noise_floor {
+                1.0
+            } else if self.comp_env > threshold {
+                let over = self.comp_env / threshold;
+                (over.powf(-0.75) * 1.18).clamp(0.25, 1.5)
+            } else {
+                let ramp = ((self.comp_env - noise_floor) / (threshold - noise_floor)).clamp(0.0, 1.0);
+                1.0 + 0.18 * ramp
             };
             fl *= gain;
             fr *= gain;
         }
 
-        // Soft clip above 0.96 so aggressive EQ boosts never harsh-clip
-        let out_l = if fl.abs() > 0.96 { fl.tanh() } else { fl };
-        let out_r = if fr.abs() > 0.96 { fr.tanh() } else { fr };
-        (out_l, out_r)
+        // Smooth C1 soft-clipper above 0.90 (continuous value & derivative, bounded to (-1, 1))
+        (soft_clip(fl), soft_clip(fr))
     }
 }
 
@@ -631,5 +802,171 @@ mod tests {
         }
         // 8D + stereo reverb must generate distinct L/R channels
         assert!(diff_energy > 10.0);
+    }
+
+    #[test]
+    fn soft_clip_is_continuous_and_monotonic() {
+        let mut prev = -1.0f32;
+        for step in -200..=200 {
+            let x = step as f32 * 0.01;
+            let y = soft_clip(x);
+            assert!(y.is_finite() && y.abs() < 1.0);
+            assert!(y >= prev - 1e-6, "non-monotonic at x={x}: {y} < {prev}");
+            prev = y;
+        }
+        // Zero discontinuity across threshold 0.90
+        let below = soft_clip(0.8999);
+        let above = soft_clip(0.9001);
+        assert!((above - below).abs() < 0.001, "step discontinuity: {below} -> {above}");
+    }
+
+    #[test]
+    fn eq_disabled_bypasses_preamp_and_bands() {
+        let mut dsp = NativeDspProcessor::new(48_000);
+        let mut s = NativeDspSettings::default();
+        s.eq_enabled = false;
+        s.preamp_db = -9.0;
+        s.bands = [6.0; 10];
+        dsp.update_settings(s);
+        let (l, r) = dsp.process_frame(0.5, -0.3);
+        assert!((l - 0.5).abs() < 1e-5);
+        assert!((r + 0.3).abs() < 1e-5);
+    }
+
+    #[test]
+    fn allpass_is_unity_magnitude_and_cathedral_stays_bounded() {
+        let mut ap = AllpassFilter::new(113);
+        let mut in_energy = 0.0f64;
+        let mut out_energy = 0.0f64;
+        for i in 0..8192 {
+            let x = if i < 2048 {
+                (2.0 * PI * 1000.0 * i as f64 / 48_000.0).sin() as f32 * 0.5
+            } else {
+                0.0
+            };
+            let y = ap.process(x);
+            assert!(y.is_finite());
+            in_energy += (x as f64) * (x as f64);
+            out_energy += (y as f64) * (y as f64);
+        }
+        let ratio = out_energy / in_energy;
+        assert!((ratio - 1.0).abs() < 0.05, "allpass energy ratio={ratio}");
+
+        // Cathedral reverb must stay bounded and clear tails when toggled off->on
+        let mut dsp = NativeDspProcessor::new(44_100);
+        let mut s = NativeDspSettings::default();
+        s.reverb_enabled = true;
+        s.reverb_preset = "cathedral".to_string();
+        s.reverb_mix = 0.85;
+        dsp.update_settings(s.clone());
+        let mut peak = 0.0f32;
+        for i in 0..20_000 {
+            let x = (2.0 * PI * 220.0 * i as f64 / 44_100.0).sin() as f32 * 0.4;
+            let (l, r) = dsp.process_frame(x, x);
+            peak = peak.max(l.abs()).max(r.abs());
+        }
+        assert!(peak < 1.0 && peak > 0.2);
+
+        // Disable then re-enable reverb -> tail must be cleared (no old burst on silence)
+        s.reverb_enabled = false;
+        dsp.update_settings(s.clone());
+        s.reverb_enabled = true;
+        dsp.update_settings(s);
+        let (sl, sr) = dsp.process_frame(0.0, 0.0);
+        assert!(sl.abs() < 1e-6 && sr.abs() < 1e-6);
+    }
+
+    #[test]
+    fn spatial_balance_delay_and_8d_directions_work_individually_across_sample_rates() {
+        for sr in [44_100u32, 48_000, 96_000] {
+            // Spatial width=0 collapses stereo to mono
+            let mut dsp = NativeDspProcessor::new(sr);
+            let mut s = NativeDspSettings::default();
+            s.spatial_enabled = true;
+            s.spatial_width = 0.0;
+            dsp.update_settings(s);
+            let (l, r) = dsp.process_frame(0.6, -0.2);
+            assert!((l - 0.2).abs() < 1e-4 && (r - 0.2).abs() < 1e-4);
+
+            // Balance = +1 mutes left channel
+            let mut s_bal = NativeDspSettings::default();
+            s_bal.balance = 1.0;
+            dsp.update_settings(s_bal);
+            let (bl, br) = dsp.process_frame(0.5, 0.5);
+            assert!(bl.abs() < 1e-5 && (br - 0.5).abs() < 1e-5);
+
+            // 8D left_to_right vs right_to_left pan in opposite directions without clipping
+            let mut d_lr = NativeDspProcessor::new(sr);
+            let mut d_rl = NativeDspProcessor::new(sr);
+            let mut s_lr = NativeDspSettings::default();
+            s_lr.eight_d_enabled = true;
+            s_lr.eight_d_direction = "left_to_right".to_string();
+            s_lr.eight_d_period_sec = 4.0;
+            let mut s_rl = s_lr.clone();
+            s_rl.eight_d_direction = "right_to_left".to_string();
+            d_lr.update_settings(s_lr);
+            d_rl.update_settings(s_rl);
+
+            let quarter = (sr as usize) / 2;
+            let mut diff_lr = 0.0f64;
+            let mut diff_rl = 0.0f64;
+            for i in 0..quarter {
+                let x = (2.0 * PI * 440.0 * i as f64 / sr as f64).sin() as f32 * 0.4;
+                let (ll, lr) = d_lr.process_frame(x, x);
+                let (rl, rr) = d_rl.process_frame(x, x);
+                assert!(ll.abs() < 1.0 && lr.abs() < 1.0 && rl.abs() < 1.0 && rr.abs() < 1.0);
+                diff_lr += (lr.abs() - ll.abs()) as f64;
+                diff_rl += (rr.abs() - rl.abs()) as f64;
+            }
+            assert!(diff_lr * diff_rl < 0.0, "opposite 8D directions should invert pan");
+
+            // Delay disabled clears stale tail
+            let mut s_del = NativeDspSettings::default();
+            s_del.delay_enabled = true;
+            s_del.delay_time_ms = 25.0;
+            s_del.delay_mix = 0.5;
+            dsp.update_settings(s_del.clone());
+            for _ in 0..2000 {
+                let _ = dsp.process_frame(0.5, 0.5);
+            }
+            s_del.delay_enabled = false;
+            dsp.update_settings(s_del.clone());
+            s_del.delay_enabled = true;
+            dsp.update_settings(s_del);
+            let (dl, dr) = dsp.process_frame(0.0, 0.0);
+            assert!(dl.abs() < 1e-5 && dr.abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn native_dsp_settings_camel_case_serde_roundtrip() {
+        let json = r#"{
+            "eqEnabled": true,
+            "preampDb": -3.5,
+            "bands": [3, 2, 1, 0, -1, 0, 1, 2, 3, 4],
+            "spatialEnabled": true,
+            "spatialWidth": 1.6,
+            "balance": -0.25,
+            "loudnessEnabled": true,
+            "softFadeEnabled": false,
+            "eightDEnabled": true,
+            "eightDDirection": "right_to_left",
+            "eightDPeriodSec": 12.5,
+            "reverbEnabled": true,
+            "reverbPreset": "plate",
+            "reverbMix": 0.4,
+            "delayEnabled": true,
+            "delayTimeMs": 320,
+            "delayFeedback": 0.45,
+            "delayMix": 0.35
+        }"#;
+        let parsed: NativeDspSettings = serde_json::from_str(json).expect("valid camelCase DSP json");
+        assert_eq!(parsed.preamp_db, -3.5);
+        assert_eq!(parsed.bands[9], 4.0);
+        assert!(parsed.eight_d_enabled);
+        assert_eq!(parsed.eight_d_direction, "right_to_left");
+        assert_eq!(parsed.eight_d_period_sec, 12.5);
+        assert_eq!(parsed.reverb_preset, "plate");
+        assert_eq!(parsed.delay_time_ms, 320.0);
     }
 }

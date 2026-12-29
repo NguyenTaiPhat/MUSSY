@@ -80,6 +80,10 @@ export function ExpandedPlayer() {
   const [visible, setVisible] = useState(expandedOpen);
   const [tapSeq, setTapSeq] = useState<Record<string, number>>({});
 
+  useEffect(() => {
+    setFailedCover(null);
+  }, [currentTrack?.id]);
+
   const pulseButton = (key: string) => {
     setTapSeq((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
   };
@@ -94,11 +98,12 @@ export function ExpandedPlayer() {
     return () => window.clearTimeout(timer);
   }, [expandedOpen, visible]);
 
-  // Handle Escape key to collapse
+  // Handle Escape key to collapse (unless already consumed by a child popover/search)
   useEffect(() => {
     if (!expandedOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         setExpandedOpen(false);
       }
@@ -225,7 +230,7 @@ export function ExpandedPlayer() {
 
             {/* Track Info & Controls */}
             <div className="w-full max-w-[520px] space-y-5">
-              <TrackHandoffBridge variant="panel" />
+              <TrackHandoffBridge variant="expanded" />
               <div className="flex items-center justify-between gap-4">
                 <div
                   key={`meta-${currentTrack?.id ?? "none"}`}

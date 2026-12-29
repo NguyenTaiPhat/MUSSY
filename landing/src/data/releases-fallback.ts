@@ -30,6 +30,67 @@ function buildDefaultAssets(version: string) {
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
   {
+    version: "1.0.32",
+    tag: "v1.0.32",
+    publishedAt: "2026-12-29T19:55:00Z",
+    title: {
+      vi: "Sửa toàn diện chuyển bài, Chồng âm (Crossfade), Studio Âm thanh DSP & Khay hệ thống",
+      en: "Track Switching, Crossfade, Sound Studio DSP & System Tray Stability Overhaul",
+    },
+    summary: {
+      vi: "Khắc phục triệt để các lỗi chuyển bài, chồng âm 5s, lặp 1 bài, tua cuối bài, hiệu ứng Studio Âm thanh (8D, Reverb, EQ, Limiter) và đánh thức cửa sổ từ System Tray trên lõi âm thanh thuần Rust WASAPI.",
+      en: "Resolved track-switching races, 5s crossfade & Repeat-One cutoffs, end-of-track seek deadlocks, Sound Studio DSP accuracy & popover clipping, and Windows Tray suspend/wake synchronization across the native Rust WASAPI engine.",
+    },
+    highlights: [
+      {
+        vi: "Chuyển bài nhanh, chồng âm 5s, Lặp 1 bài, Hẹn giờ tắt & tua cuối bài hoạt động chuẩn xác không khựng",
+        en: "Reliable rapid track switching, 5s crossfade, Repeat-One, Sleep Timer, and end-of-track seeking without stalls",
+      },
+      {
+        vi: "Cải thiện độ chuẩn xác Studio Âm thanh DSP (8D, Reverb, 10-Band EQ, Limiter) và sửa lỗi cắt khuất mục cuối",
+        en: "Upgraded Sound Studio DSP fidelity (8D, Reverb, 10-Band EQ, Limiter) and fixed popover clipping & full Reset",
+      },
+      {
+        vi: "Khắc phục lỗi đơ UI khi mở lại từ System Tray, chống nhấn đúp phím media SMTC & bật phím tắt Mini Lyrics",
+        en: "Eliminated Windows Tray resume UI freeze, deduplicated SMTC/hardware media keys, and wired Mini Lyrics hotkey",
+      },
+    ],
+    changes: [
+      {
+        category: "fix",
+        text: {
+          vi: "Khắc phục lỗi sự kiện trạng thái cũ 200ms ghi đè khi chuyển bài nhanh, bỏ qua yêu cầu bị thay thế (SUPERSEDED), giữ đúng vị trí giây khi fallback lỗi giải mã giữa bài, hồi phục tua ở 2 giây cuối/EOF, tách cache AAC riêng cho lõi Rust và làm mượt bộ chuyển mẫu 44.1kHz→48kHz.",
+          en: "Fixed stale 200ms monitor ticks overwriting track switches, ignored SUPERSEDED races, preserved playback position on mid-track decode fallback, revived seeks near EOF, isolated Rust AAC-only stream caching, and fixed 44.1kHz→48kHz resampler continuity.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa lỗi Chồng âm (5s) làm nhảy bài khi bật Lặp 1 bài hoặc cắt sớm 5 giây ở bài cuối; đồng bộ Hẹn giờ hết bài & hẹn giờ theo phút ngay cả khi ẩn xuống Tray và loại bỏ khóa chặn (lock-free) trên luồng WASAPI thời gian thực.",
+          en: "Fixed 5s Crossfade breaking Repeat-One and cutting off the final track 5s early; synced Sleep-After-Track and Tray-safe timed Sleep Timer into Rust, and made WASAPI callback cancellation lock-free.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Nâng cấp chất lượng DSP thuần Rust (giữ nguyên cài đặt DSP khi đổi sample rate & tự phục hồi khi rút/đổi thiết bị âm thanh, soft-clipper C¹ mượt, 8D Brown & Duda chuẩn hóa, allpass Reverb ổn định, bypass Preamp khi tắt EQ + bộ lọc Low/High Shelf, giảm tải IPC khi kéo thanh trượt) và mở rộng khung Studio Âm thanh kèm thanh cuộn mảnh, nút đặt lại cả FX & EQ và cảnh báo khi đang phát IFrame tắt DSP.",
+          en: "Hardened native Rust DSP (preserved settings across sample-rate changes & device reconnects, C¹ continuous soft-clipper, normalized Brown & Duda 8D, unity-magnitude Schroeder reverb allpass, EQ preamp bypass + low/high shelf, throttled DSP IPC) and fixed Sound Studio popover height/scrollbar clipping, full FX+EQ Reset, and DSP-bypassed banner.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Chống lỗi kẹt trạng thái đóng băng WebView2 dưới Tray (suspend_gen) và tự đồng bộ lại trạng thái khi mở cửa sổ, chống nhảy đúp phím cứng media/SMTC và kích hoạt phím tắt bật/tắt Mini Lyrics.",
+          en: "Fixed Windows Tray WebView2 suspend race (suspend_gen) with reliable wake resync, deduplicated SMTC and hardware media keys, and registered the toggle_mini_lyrics global hotkey.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.32`,
+    assets: buildDefaultAssets("1.0.32"),
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
     version: "1.0.31",
     tag: "v1.0.31",
     publishedAt: "2026-12-08T17:45:00Z",
@@ -74,7 +135,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.31`,
     assets: buildDefaultAssets("1.0.31"),
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.30",

@@ -357,4 +357,15 @@ describe("Audio DSP, Routing, Persistence & SponsorBlock", () => {
 
     engine.destroy();
   });
+
+  it("resets AudioDspGraph internal state cleanly across destroy() and remount", async () => {
+    const { AudioDspGraph } = await import("@/lib/audio/audio-dsp");
+    const graph = new AudioDspGraph();
+    graph.applySettings(useAudioDspStore.getState());
+    graph.destroy();
+
+    // Calling applySettings and destroy again after teardown must remain safe
+    expect(() => graph.applySettings(useAudioDspStore.getState())).not.toThrow();
+    expect(() => graph.destroy()).not.toThrow();
+  });
 });

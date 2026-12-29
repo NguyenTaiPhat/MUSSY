@@ -253,8 +253,9 @@ impl AudioStreamState {
         })
     }
 
-    /// Resolves a direct audio stream suited for Pure-Rust decoding (preferring M4A/AAC `itag=140`)
-    /// directly from YouTube player profiles without requiring WebView JS/BotGuard.
+    /// Resolves a direct audio stream suited for Pure-Rust Symphonia decoding (strictly AAC/MP4,
+    /// never Opus/WebM) directly from YouTube player profiles without requiring WebView JS/BotGuard.
+    /// Uses a dedicated cache namespace (`{vid}_native_{tier}`) so Opus user caches are never poisoned.
     pub(crate) async fn resolve_direct_source_for_native(
         &self,
         app: &AppHandle,
@@ -266,32 +267,52 @@ impl AudioStreamState {
         if !is_safe_video_id(trimmed) {
             return None;
         }
-        // Symphonia pure-Rust decodes AAC/MP4 (itag 140) natively without external C libopus
-        let effective_quality = match quality.unwrap_or("high_aac") {
-            "low" | "medium" | "high_aac" => "high_aac",
-            _ => "high_aac",
+        let native_tier = match quality.unwrap_or("high_aac") {
+            "low" => "low",
+            "medium" => "medium",
+            _ => "high",
         };
-        let cache_key = format!("{trimmed}_{effective_quality}");
+        let cache_key = format!("{trimmed}_native_{native_tier}");
         if !force_refresh {
             if let Some(entry) = self.get_stream(&cache_key) {
-                return Some(ResolvedDirectStreamSource {
-                    upstream_url: entry.upstream_url,
-                    content_type: entry.content_type,
-                    user_agent: entry.user_agent,
-                    content_length: entry.content_length,
-                    resolved: entry.resolved,
-                });
+                if is_native_decodable_entry(&entry) {
+                    return Some(ResolvedDirectStreamSource {
+                        upstream_url: entry.upstream_url,
+                        content_type: entry.content_type,
+                        user_agent: entry.user_agent,
+                        content_length: entry.content_length,
+                        resolved: entry.resolved,
+                    });
+                }
+            }
+            // Reuse any already-cached AAC stream (e.g. previously registered via WebPO)
+            for alt_q in ["high_aac", "medium", "low"] {
+                let alt_key = format!("{trimmed}_{alt_q}");
+                if let Some(entry) = self.get_stream(&alt_key) {
+                    if is_native_decodable_entry(&entry) {
+                        return Some(ResolvedDirectStreamSource {
+                            upstream_url: entry.upstream_url,
+                            content_type: entry.content_type,
+                            user_agent: entry.user_agent,
+                            content_length: entry.content_length,
+                            resolved: entry.resolved,
+                        });
+                    }
+                }
             }
         }
-        let resolved = resolve_ytm_audio_stream_inner(
+        let resolved = resolve_native_aac_stream_inner(
             app,
             self,
             trimmed,
-            effective_quality,
+            native_tier,
             force_refresh,
         )
         .await?;
         let entry = self.get_stream(&cache_key)?;
+        if !is_native_decodable_entry(&entry) {
+            return None;
+        }
         Some(ResolvedDirectStreamSource {
             upstream_url: entry.upstream_url,
             content_type: entry.content_type,
@@ -476,6 +497,47 @@ fn extract_audio_candidates(data: &Value) -> Vec<AudioCandidate> {
     }
 
     out
+}
+
+fn is_native_decodable_entry(entry: &CachedStreamEntry) -> bool {
+    let codec = entry.resolved.codec.to_ascii_lowercase();
+    let ct = entry.content_type.to_ascii_lowercase();
+    let mime = entry.resolved.mime_type.to_ascii_lowercase();
+    codec != "opus" && !ct.contains("webm") && !mime.contains("webm") && !mime.contains("opus")
+}
+
+fn pick_best_native_aac_candidate(
+    candidates: &[AudioCandidate],
+    native_tier: &str,
+) -> Option<AudioCandidate> {
+    let aac_only: Vec<&AudioCandidate> = candidates
+        .iter()
+        .filter(|c| {
+            let mime = c.mime_type.to_ascii_lowercase();
+            c.codec == "aac" && !mime.contains("webm") && !mime.contains("opus")
+        })
+        .collect();
+    if aac_only.is_empty() {
+        return None;
+    }
+
+    let preferred_itags: &[u32] = match native_tier {
+        "low" => &[139, 140, 141],
+        "medium" => &[140, 139, 141],
+        _ => &[141, 140, 139],
+    };
+
+    for &target in preferred_itags {
+        if let Some(found) = aac_only.iter().find(|c| c.itag == target) {
+            return Some((*found).clone());
+        }
+    }
+
+    if native_tier == "low" {
+        aac_only.into_iter().min_by_key(|c| c.bitrate_bps).cloned()
+    } else {
+        aac_only.into_iter().max_by_key(|c| c.bitrate_bps).cloned()
+    }
 }
 
 fn pick_best_audio_candidate(candidates: &[AudioCandidate], quality: &str) -> Option<AudioCandidate> {
@@ -913,6 +975,150 @@ async fn resolve_ytm_audio_stream_inner(
     }
 
     eprintln!("[audio_stream] all player profiles failed for {} ({})", trimmed, quality_key);
+    None
+}
+
+async fn resolve_native_aac_stream_inner(
+    app: &AppHandle,
+    state: &AudioStreamState,
+    trimmed: &str,
+    native_tier: &str,
+    force_refresh: bool,
+) -> Option<ResolvedAudioStream> {
+    let cache_key = format!("{trimmed}_native_{native_tier}");
+    let encoded_key = utf8_percent_encode(&cache_key, NON_ALPHANUMERIC).to_string();
+
+    if !force_refresh {
+        if let Some(cached) = state.get_stream(&cache_key) {
+            if is_native_decodable_entry(&cached) {
+                return Some(cached.resolved);
+            }
+        }
+    } else {
+        state.evict_stream(&cache_key);
+    }
+
+    let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
+    let visitor_data = get_or_fetch_visitor_data(state).await;
+    let wants_premium = native_tier == "high";
+    let has_cookies = crate::ytmusic::load_cookies(app).is_some();
+
+    let mut profiles: Vec<PlayerClientProfile> = Vec::new();
+    if wants_premium && has_cookies {
+        profiles.push(PlayerClientProfile {
+            name: "ANDROID_MUSIC",
+            user_agent: "com.google.android.apps.youtube.music/8.05.51 (Linux; U; Android 14; en_US; Pixel 8) gzip",
+            client_context: json!({
+                "clientName": "ANDROID_MUSIC",
+                "clientVersion": "8.05.51",
+                "androidSdkVersion": 34,
+                "osName": "Android",
+                "osVersion": "14",
+                "hl": "en",
+                "gl": "US"
+            }),
+            use_auth: true,
+        });
+    }
+    profiles.push(PlayerClientProfile {
+        name: "IOS",
+        user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        client_context: json!({
+            "clientName": "IOS",
+            "clientVersion": "20.10.4",
+            "deviceMake": "Apple",
+            "deviceModel": "iPhone16,2",
+            "osName": "iPhone",
+            "osVersion": "18.3.2.22D82",
+            "hl": "en",
+            "gl": "US"
+        }),
+        use_auth: false,
+    });
+    profiles.push(PlayerClientProfile {
+        name: "ANDROID",
+        user_agent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+        client_context: json!({
+            "clientName": "ANDROID",
+            "clientVersion": "20.10.38",
+            "androidSdkVersion": 34,
+            "osName": "Android",
+            "osVersion": "14",
+            "hl": "en",
+            "gl": "US"
+        }),
+        use_auth: false,
+    });
+    profiles.push(PlayerClientProfile {
+        name: "ANDROID_VR",
+        user_agent: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        client_context: json!({
+            "clientName": "ANDROID_VR",
+            "clientVersion": "1.61.48",
+            "androidSdkVersion": 32,
+            "deviceMake": "Oculus",
+            "deviceModel": "Quest 3",
+            "osName": "Android",
+            "osVersion": "12L",
+            "hl": "en",
+            "gl": "US"
+        }),
+        use_auth: false,
+    });
+
+    for profile in &profiles {
+        let candidates = fetch_player_candidates(
+            &state.client,
+            app,
+            trimmed,
+            profile,
+            visitor_data.as_deref(),
+        )
+        .await;
+        // Strictly select AAC/MP4 candidates so Opus-only profiles continue to next profile
+        if let Some(best) = pick_best_native_aac_candidate(&candidates, native_tier) {
+            let preflight_total = match preflight_stream_url(&state.client, &best.url, profile.user_agent).await {
+                Ok(total) => total,
+                Err(status) => {
+                    eprintln!(
+                        "[audio_stream] native preflight failed on {} itag={} for {}: status={}",
+                        profile.name, best.itag, trimmed, status
+                    );
+                    continue;
+                }
+            };
+
+            let expires_at_ms = parse_expire_ms_from_url(&best.url);
+            let content_type = normalize_content_type(&best.mime_type);
+            let bitrate_kbps = (best.bitrate_bps / 1000) as u32;
+            let resolved = ResolvedAudioStream {
+                stream_url: proxy_url,
+                mime_type: best.mime_type,
+                bitrate_kbps,
+                itag: best.itag,
+                codec: best.codec,
+                duration_sec: best.duration_sec,
+                expires_at_ms,
+            };
+
+            state.insert_stream(
+                cache_key.clone(),
+                CachedStreamEntry {
+                    upstream_url: best.url,
+                    content_type,
+                    user_agent: profile.user_agent.to_string(),
+                    content_length: preflight_total.or(best.content_length),
+                    expires_at_ms,
+                    cached_at: Instant::now(),
+                    resolved: resolved.clone(),
+                },
+            );
+
+            return Some(resolved);
+        }
+    }
+
+    eprintln!("[audio_stream] all native AAC profiles failed for {} ({})", trimmed, native_tier);
     None
 }
 
@@ -2091,5 +2297,53 @@ Filter 10: ON PK Fc 16000 Hz Gain 0.0 dB Q 1.41
         let (s2, e2) = parse_client_range("bytes=500-999", Some(10_000_000)).unwrap();
         assert_eq!(s2, 500);
         assert_eq!(e2, Some(999));
+    }
+
+    #[test]
+    fn native_aac_selector_never_picks_opus_and_respects_quality_tier() {
+        let opus_only = vec![AudioCandidate {
+            itag: 251,
+            url: "https://rr1.googlevideo.com/videoplayback".into(),
+            mime_type: "audio/webm; codecs=\"opus\"".into(),
+            codec: "opus".into(),
+            bitrate_bps: 160_000,
+            content_length: Some(2_000_000),
+            duration_sec: 180,
+        }];
+        assert!(pick_best_native_aac_candidate(&opus_only, "high").is_none());
+
+        let mixed = vec![
+            opus_only[0].clone(),
+            AudioCandidate {
+                itag: 139,
+                url: "https://rr1.googlevideo.com/videoplayback?itag=139".into(),
+                mime_type: "audio/mp4; codecs=\"mp4a.40.5\"".into(),
+                codec: "aac".into(),
+                bitrate_bps: 48_000,
+                content_length: Some(900_000),
+                duration_sec: 180,
+            },
+            AudioCandidate {
+                itag: 140,
+                url: "https://rr1.googlevideo.com/videoplayback?itag=140".into(),
+                mime_type: "audio/mp4; codecs=\"mp4a.40.2\"".into(),
+                codec: "aac".into(),
+                bitrate_bps: 129_000,
+                content_length: Some(2_400_000),
+                duration_sec: 180,
+            },
+            AudioCandidate {
+                itag: 141,
+                url: "https://rr1.googlevideo.com/videoplayback?itag=141".into(),
+                mime_type: "audio/mp4; codecs=\"mp4a.40.2\"".into(),
+                codec: "aac".into(),
+                bitrate_bps: 256_000,
+                content_length: Some(4_800_000),
+                duration_sec: 180,
+            },
+        ];
+        assert_eq!(pick_best_native_aac_candidate(&mixed, "low").unwrap().itag, 139);
+        assert_eq!(pick_best_native_aac_candidate(&mixed, "medium").unwrap().itag, 140);
+        assert_eq!(pick_best_native_aac_candidate(&mixed, "high").unwrap().itag, 141);
     }
 }

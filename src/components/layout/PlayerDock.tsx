@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "@/lib/router";
 import {
   Disc3,
@@ -149,6 +149,10 @@ export function PlayerDock() {
   const [failedCover, setFailedCover] = useState<string | null>(null);
   const [tapSeq, setTapSeq] = useState<Record<string, number>>({});
   const { t } = useTranslation();
+
+  useEffect(() => {
+    setFailedCover(null);
+  }, [currentTrack?.id]);
 
   const pulseButton = (key: string) => {
     setTapSeq((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));

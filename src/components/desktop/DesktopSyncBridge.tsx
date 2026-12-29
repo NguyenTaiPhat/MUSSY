@@ -10,6 +10,7 @@ import {
   type RemoteCommandPayload,
 } from "@/lib/desktop/tauri-bridge";
 import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
+import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
 import {
   usePlaybackProgressStore,
@@ -164,6 +165,7 @@ export function DesktopSyncBridge() {
   const widgetOpen = useDesktopStore((s) => s.widgetOpen);
   const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
   const discordRpcEnabled = useDesktopStore((s) => s.discordRpcEnabled);
+  const nativeAudioActive = useAudioDspStore((s) => s.nativeAudioActive);
 
   // Hydrate desktop settings, check YT Music status, and silently check for updates on boot
   useEffect(() => {
@@ -177,9 +179,11 @@ export function DesktopSyncBridge() {
     return () => clearTimeout(updateTimer);
   }, []);
 
-  // Update Windows System Tray tooltip when active track changes
+  // Update Windows System Tray tooltip & SMTC/Discord when JS/WebView owns playback.
+  // Yield to Rust's native push_os_media_integrations while native Rust audio is active.
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    if (nativeAudioActive) return;
     if (currentTrack) {
       const prefix = status === "playing" ? "▶ " : "⏸ ";
       void updateTrayTooltip(
@@ -207,7 +211,7 @@ export function DesktopSyncBridge() {
       void updateTrayTooltip("Mussy — Windows Music Player");
       void clearNativeMediaState();
     }
-  }, [currentTrack, status, seekRequestSeq, discordRpcEnabled]);
+  }, [currentTrack, status, seekRequestSeq, discordRpcEnabled, nativeAudioActive]);
 
   // Register global Tauri listeners ONCE on mount with leak-safe async cleanup
   useEffect(() => {
@@ -221,8 +225,29 @@ export function DesktopSyncBridge() {
     void listenEvent<RemoteCommandPayload>("mussy:remote-command", (cmd) => {
       const store = usePlayerStore.getState();
       const progress = usePlaybackProgressStore.getState();
+      const action = cmd.action as string;
 
-      switch (cmd.action) {
+      switch (action) {
+        case "play":
+          if (
+            store.status === "paused" ||
+            store.status === "idle" ||
+            store.status === "error"
+          ) {
+            store.togglePlayPause();
+          }
+          break;
+        case "pause":
+        case "stop":
+          if (
+            store.status === "playing" ||
+            store.status === "loading" ||
+            store.status === "buffering" ||
+            store.status === "retrying"
+          ) {
+            store.togglePlayPause();
+          }
+          break;
         case "toggle_play":
           store.togglePlayPause();
           break;
@@ -230,6 +255,7 @@ export function DesktopSyncBridge() {
           store.nextTrack("manual");
           break;
         case "prev":
+        case "previous":
           store.previousTrack(progress.currentTimeSec);
           break;
         case "seek":

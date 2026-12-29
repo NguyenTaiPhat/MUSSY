@@ -887,7 +887,42 @@ export class AudioDspGraph {
       }
       this.eightDWorkletUrl = null;
     }
+    this.eightDWorkletNode = null;
+    this.eightDWorkletReady = false;
+    this.eightDWorkletLoading = false;
+    this.eightDFallbackPan = null;
+    this.eightDFallbackFilter = null;
+    this.eightDFallbackPhase = 0;
+
+    this.preampGain = null;
+    this.eqFilters = [];
+    this.splitter = null;
+    this.merger = null;
+    this.gainLL = null;
+    this.gainLR = null;
+    this.gainRL = null;
+    this.gainRR = null;
+    this.balanceNode = null;
+    this.delayPreGain = null;
+    this.delayDryGain = null;
+    this.delayWetSend = null;
+    this.delayNode = null;
+    this.delayFilter = null;
+    this.delayFeedbackGain = null;
+    this.delaySumGain = null;
+    this.reverbDryGain = null;
+    this.reverbWetSend = null;
+    this.convolverNode = null;
+    this.reverbOutGain = null;
+    this.activeReverbPreset = null;
     this.reverbBufferCache.clear();
+    this.compressor = null;
+    this.makeupGain = null;
+    this.masterOutput = null;
+
+    this.sources = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
+    this.connectedElements = new WeakSet<HTMLAudioElement>();
+
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;

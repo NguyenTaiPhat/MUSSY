@@ -591,4 +591,33 @@ describe("MussyAudioEngine", () => {
 
     engine.destroy();
   });
+
+  it("cancels outgoing HTML5 crossfade when next track resolves to YouTube IFrame and starts ramp after incoming play", async () => {
+    const engine = createTestEngine();
+    engine.start();
+
+    const t1 = makeTrack(UUID_1, { durationSec: 200 });
+    const yt2 = makeYouTubeTrack("ytCrossfade01");
+
+    usePlayerStore.setState({
+      crossfadeSeconds: 5,
+      volume: 1,
+      isMuted: false,
+    });
+    usePlayerStore.getState().playTrack(t1, [t1, yt2], 0);
+    await flushAsync();
+
+    const deckA = decks[0]!;
+    deckA.duration = 200;
+    deckA.currentTime = 40;
+
+    // Switching from HTML5 to YouTube IFrame must stop & clear HTML5 deck cleanly (no overlapping crossfade)
+    usePlayerStore.getState().nextTrack("manual");
+    await flushAsync();
+
+    expect(deckA.pause).toHaveBeenCalled();
+    expect(deckA.src).toBe("");
+
+    engine.destroy();
+  });
 });

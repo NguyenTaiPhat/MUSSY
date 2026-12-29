@@ -684,4 +684,34 @@ describe("player-persistence & hydration", () => {
     });
     expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(1.5);
   });
+
+  it("handles repeatMode one and sleepAfterTrack consistently on crossfade and resets progress", () => {
+    const t1 = makeTrack(UUID_1, { durationSec: 180 });
+    const t2 = makeTrack(UUID_2, { durationSec: 200 });
+
+    usePlayerStore.getState().playTrack(t1, [t1, t2], 0);
+    usePlayerStore.setState({ repeatMode: "one" });
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: UUID_1,
+      currentTimeSec: 175,
+    });
+
+    expect(usePlayerStore.getState().getNextTrackInfo("crossfade")).toEqual({
+      index: 0,
+      track: t1,
+    });
+    usePlayerStore.getState().nextTrack("crossfade");
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(UUID_1);
+    expect(usePlayerStore.getState().queueIndex).toBe(0);
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(usePlayerStore.getState().seekTargetSec).toBe(0);
+    expect(usePlaybackProgressStore.getState().currentTimeSec).toBe(0);
+
+    // Sleep after track pauses cleanly on crossfade trigger too
+    usePlayerStore.setState({ repeatMode: "off", sleepAfterTrack: true });
+    usePlayerStore.getState().nextTrack("crossfade");
+    expect(usePlayerStore.getState().sleepAfterTrack).toBe(false);
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(UUID_1);
+  });
 });

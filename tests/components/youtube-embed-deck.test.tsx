@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DesktopSyncBridge } from "@/components/desktop/DesktopSyncBridge";
 import { AudioEngineProvider } from "@/components/player/AudioEngineProvider";
 import { YouTubeEmbedDeck } from "@/components/player/YouTubeEmbedDeck";
 import { ToastProvider } from "@/components/ui/ToastProvider";
@@ -7,11 +8,15 @@ import {
   getAudioEngine,
   resetAudioEngineForTests,
 } from "@/lib/audio/audio-engine";
+import * as mediaSession from "@/lib/audio/media-session";
 import {
   PLAYER_STORAGE_KEY,
   loadPlayerSnapshot,
   savePlayerSnapshot,
 } from "@/lib/audio/player-persistence";
+import * as nativeBridge from "@/lib/desktop/native-audio-bridge";
+import * as tauriBridge from "@/lib/desktop/tauri-bridge";
+import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { usePlaybackProgressStore, usePlayerStore } from "@/stores/player-store";
 import type { PlayerTrack } from "@/types/player";
@@ -758,6 +763,7 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
     expect(loadSpy).toHaveBeenCalledWith(
       expect.objectContaining({ id: UUID_1 }),
       73.5,
+      expect.objectContaining({ queueIndex: 0, useCrossfade: false }),
     );
   });
 
@@ -833,5 +839,219 @@ describe("YouTubeEmbedDeck & AudioEngineProvider", () => {
       window.dispatchEvent(new Event("pagehide"));
     });
     expect(loadPlayerSnapshot()?.positionSec).toBe(121.4);
+  });
+
+  it("recovers from same-track restart (loading while already playing) and resets autoCrossfade trigger on revisit", async () => {
+    const yt1 = makeYouTubeTrack("vidLoopOne", { durationSec: 200 });
+    const yt2 = makeYouTubeTrack("vidLoopTwo", { durationSec: 200 });
+    usePlayerStore.setState({ crossfadeSeconds: 5, volume: 1 });
+
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1, [yt1, yt2], 0);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const p1 = createdPlayers[0]!;
+    act(() => {
+      p1.events.onReady?.({ target: p1 });
+      p1.events.onStateChange?.({ data: 1, target: p1 });
+    });
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    // Re-calling jumpToQueueIndex(0) while already playing must NOT freeze in "loading"
+    p1.seekTo.mockClear();
+    p1.playVideo.mockClear();
+    act(() => {
+      usePlayerStore.getState().jumpToQueueIndex(0);
+    });
+    expect(p1.seekTo).toHaveBeenCalledWith(0, true);
+    expect(p1.playVideo).toHaveBeenCalled();
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    // Trigger auto-crossfade from yt1 -> yt2
+    p1.getCurrentTime.mockReturnValue(196);
+    p1.getDuration.mockReturnValue(200);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt2.id);
+
+    const p2 = createdPlayers[1]!;
+    act(() => {
+      p2.events.onReady?.({ target: p2 });
+      p2.events.onStateChange?.({ data: 1, target: p2 });
+    });
+
+    // Manually go back to yt1 -> yt1 must be able to auto-crossfade again
+    act(() => {
+      usePlayerStore.getState().previousTrack(1);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt1.id);
+
+    const p1Again = createdPlayers.at(-1)!;
+    p1Again.getCurrentTime.mockReturnValue(196);
+    p1Again.getDuration.mockReturnValue(200);
+    act(() => {
+      p1Again.events.onReady?.({ target: p1Again });
+      p1Again.events.onStateChange?.({ data: 1, target: p1Again });
+    });
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt2.id);
+  });
+
+  it("does not autoplay promoted preloaded YouTube deck when store status is paused", async () => {
+    const yt1 = makeYouTubeTrack("vidPausePreA", { durationSec: 200 });
+    const yt2 = makeYouTubeTrack("vidPausePreB", { durationSec: 200 });
+    usePlayerStore.setState({ crossfadeSeconds: 4, volume: 1 });
+
+    render(<YouTubeEmbedDeck />);
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1, [yt1, yt2], 0);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const p1 = createdPlayers[0]!;
+    act(() => {
+      p1.events.onReady?.({ target: p1 });
+      p1.events.onStateChange?.({ data: 1, target: p1 });
+    });
+
+    // Preload yt2 on standby deck
+    p1.getCurrentTime.mockReturnValue(193);
+    p1.getDuration.mockReturnValue(200);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const p2 = createdPlayers[1]!;
+    act(() => {
+      p2.events.onReady?.({ target: p2 });
+    });
+    p2.playVideo.mockClear();
+
+    // Pause, then remove active track -> queue advances to yt2 in "paused" status
+    act(() => {
+      usePlayerStore.getState().setStatus("paused");
+      usePlayerStore.getState().removeFromQueue(0);
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(yt2.id);
+    expect(usePlayerStore.getState().status).toBe("paused");
+    expect(p2.playVideo).not.toHaveBeenCalled();
+  });
+
+  it("skips navigator.mediaSession in Tauri runtime and uses ref-counted webview media source for iframe", async () => {
+    const isTauriSpy = vi.spyOn(tauriBridge, "isTauriRuntime").mockReturnValue(true);
+    const bindSpy = vi.spyOn(mediaSession, "bindMediaSessionHandlers");
+    const sourceActiveSpy = vi
+      .spyOn(nativeBridge, "setWebviewMediaSourceActive")
+      .mockResolvedValue();
+    useAudioDspStore.setState({
+      directAudioEnabled: false,
+      preferVideoPlayback: true,
+    });
+
+    const yt1 = makeYouTubeTrack("vidTauriGate");
+    const { unmount } = render(
+      <ToastProvider>
+        <AudioEngineProvider />
+      </ToastProvider>,
+    );
+
+    expect(bindSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      usePlayerStore.getState().playTrack(yt1);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(sourceActiveSpy).toHaveBeenCalledWith("iframe", true);
+
+    unmount();
+    expect(sourceActiveSpy).toHaveBeenCalledWith("iframe", false);
+    isTauriSpy.mockRestore();
+  });
+
+  it("DesktopSyncBridge yields OS media updates when nativeAudioActive is true and handles explicit play/pause/stop/previous commands", async () => {
+    vi.spyOn(tauriBridge, "isTauriRuntime").mockReturnValue(true);
+    const updateMediaSpy = vi
+      .spyOn(tauriBridge, "updateNativeMediaState")
+      .mockResolvedValue();
+    const tooltipSpy = vi
+      .spyOn(tauriBridge, "updateTrayTooltip")
+      .mockResolvedValue();
+
+    let remoteHandler: ((cmd: tauriBridge.RemoteCommandPayload) => void) | null =
+      null;
+    vi.spyOn(tauriBridge, "listenEvent").mockImplementation(
+      async (eventName, handler) => {
+        if (eventName === "mussy:remote-command") {
+          remoteHandler = handler as (cmd: tauriBridge.RemoteCommandPayload) => void;
+        }
+        return () => {};
+      },
+    );
+
+    const t1 = makeHtml5Track(UUID_1);
+    const t2 = makeHtml5Track("22222222-2222-4222-8222-222222222222");
+    useAudioDspStore.setState({ nativeAudioActive: true });
+    usePlayerStore.getState().playTrack(t2, [t1, t2], 1);
+    usePlayerStore.getState().setStatus("playing");
+
+    render(<DesktopSyncBridge />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Yields SMTC/Discord/tray tooltip updates to Rust while nativeAudioActive is true
+    expect(updateMediaSpy).not.toHaveBeenCalled();
+    expect(tooltipSpy).not.toHaveBeenCalled();
+
+    // Explicit pause when already paused is a no-op; explicit play starts playback
+    expect(remoteHandler).not.toBeNull();
+    act(() => {
+      remoteHandler!({ action: "pause" as tauriBridge.RemoteCommandPayload["action"] });
+    });
+    expect(usePlayerStore.getState().status).toBe("paused");
+    act(() => {
+      remoteHandler!({ action: "pause" as tauriBridge.RemoteCommandPayload["action"] });
+    });
+    expect(usePlayerStore.getState().status).toBe("paused");
+
+    act(() => {
+      remoteHandler!({ action: "play" as tauriBridge.RemoteCommandPayload["action"] });
+    });
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    act(() => {
+      remoteHandler!({ action: "stop" as tauriBridge.RemoteCommandPayload["action"] });
+    });
+    expect(usePlayerStore.getState().status).toBe("paused");
+
+    // Explicit "previous" navigates to previous track
+    usePlaybackProgressStore.getState().setProgress({ currentTimeSec: 0 });
+    act(() => {
+      remoteHandler!({
+        action: "previous" as tauriBridge.RemoteCommandPayload["action"],
+      });
+    });
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(t1.id);
   });
 });

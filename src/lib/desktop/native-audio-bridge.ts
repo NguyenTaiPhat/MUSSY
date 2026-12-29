@@ -30,6 +30,8 @@ export interface NativePlayRequest {
   quality?: string;
   resolvedProxyUrl?: string | null;
   forceRefresh?: boolean;
+  useCrossfade?: boolean;
+  queueIndex?: number | null;
 }
 
 export interface NativePlayResult {
@@ -37,6 +39,7 @@ export interface NativePlayResult {
   fallbackReason: string | null;
   streamInfo: ResolvedAudioStream | null;
   durationSec: number;
+  loadSeq?: number;
 }
 
 export interface NativeQueueSyncPayload {
@@ -51,12 +54,14 @@ export interface NativeQueueSyncPayload {
   sponsorBlockEnabled: boolean;
   sponsorBlockCategories: string[];
   discordEnabled: boolean;
+  sleepAfterTrack?: boolean;
+  sleepTimerEndsAt?: number | null;
 }
 
 export interface NativeAudioEventPayload {
   active: boolean;
   trackId: string | null;
-  queueIndex: number;
+  queueIndex?: number | null;
   status: string;
   positionSec: number;
   durationSec: number;
@@ -66,6 +71,10 @@ export interface NativeAudioEventPayload {
   lastSkippedSponsor: string | null;
   isResync: boolean;
   trackChanged: boolean;
+  loadSeq?: number;
+  pendingTrackId?: string | null;
+  transitionReason?: string | null;
+  sleepTimerTriggered?: boolean;
 }
 
 export interface NativeFallbackTrackEvent {
@@ -165,9 +174,34 @@ export async function nativeAudioGetState(): Promise<NativeAudioEventPayload | n
   return safeInvoke<NativeAudioEventPayload>("native_audio_get_state");
 }
 
+const activeWebviewMediaSources = new Set<"html5" | "iframe">();
+let lastReportedWebviewMediaActive: boolean | null = null;
+
 export async function setWebviewMediaActive(active: boolean): Promise<void> {
   if (!isTauriRuntime()) return;
+  lastReportedWebviewMediaActive = active;
   await safeInvoke("set_webview_media_active", { active });
+}
+
+export async function setWebviewMediaSourceActive(
+  source: "html5" | "iframe",
+  active: boolean,
+): Promise<void> {
+  if (active) {
+    activeWebviewMediaSources.add(source);
+  } else {
+    activeWebviewMediaSources.delete(source);
+  }
+  const anyActive = activeWebviewMediaSources.size > 0;
+  if (lastReportedWebviewMediaActive === anyActive) {
+    return;
+  }
+  await setWebviewMediaActive(anyActive);
+}
+
+export function resetWebviewMediaSourcesForTests(): void {
+  activeWebviewMediaSources.clear();
+  lastReportedWebviewMediaActive = null;
 }
 
 export async function listenNativeAudioState(

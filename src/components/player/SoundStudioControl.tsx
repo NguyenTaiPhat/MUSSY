@@ -29,6 +29,7 @@ import {
   useAudioDspStore,
 } from "@/stores/audio-dsp-store";
 import { useTranslation } from "@/stores/language-store";
+import { usePlayerStore } from "@/stores/player-store";
 
 type StudioTab = "fx" | "eq" | "stream";
 
@@ -175,6 +176,8 @@ export function SoundStudioControl({
     (s) => s.toggleSponsorBlockCategory,
   );
   const resetEffects = useAudioDspStore((s) => s.resetEffects);
+  const resetEq = useAudioDspStore((s) => s.resetEq);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
 
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(false);
@@ -214,7 +217,7 @@ export function SoundStudioControl({
     const spaceBelow = vh - rect.bottom - margin - gap;
     const openUpward = spaceAbove >= 260 || spaceAbove >= spaceBelow;
     const availHeight = openUpward ? spaceAbove : spaceBelow;
-    const panelHeight = Math.max(240, Math.min(476, availHeight));
+    const panelHeight = Math.max(240, Math.min(580, availHeight));
 
     const left = Math.max(
       margin,
@@ -239,7 +242,13 @@ export function SoundStudioControl({
     delayEnabled ||
     spatialEnabled ||
     loudnessEnabled ||
-    (eqEnabled && bands.some((b) => Math.abs(b) > 0.05));
+    Math.abs(balance) > 0.01 ||
+    (eqEnabled &&
+      (Math.abs(preampDb) > 0.05 || bands.some((b) => Math.abs(b) > 0.05)));
+
+  const dspDisabledByPref = !directAudioEnabled || preferVideoPlayback;
+  const isDspBypassed =
+    dspDisabledByPref || (Boolean(currentTrack) && !dspActiveForCurrentTrack);
 
   if (open && !rendered) {
     setRendered(true);
@@ -258,7 +267,15 @@ export function SoundStudioControl({
   useEffect(() => {
     if (!open) return;
     updatePopoverPosition();
-    const onViewportChange = () => updatePopoverPosition();
+    const onViewportChange = (event?: Event) => {
+      if (
+        event?.target instanceof Node &&
+        dialogRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      updatePopoverPosition();
+    };
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (
@@ -271,6 +288,8 @@ export function SoundStudioControl({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
         setOpen(false);
       }
     };
@@ -280,12 +299,12 @@ export function SoundStudioControl({
       passive: true,
     });
     document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, { capture: true });
     return () => {
       window.removeEventListener("resize", onViewportChange);
       window.removeEventListener("scroll", onViewportChange, true);
       document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open, updatePopoverPosition]);
 
@@ -364,7 +383,7 @@ export function SoundStudioControl({
       className={cn(
         "fixed z-[80] flex flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 p-4 text-[var(--text-primary)] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.58)] backdrop-blur-2xl",
         !popoverBox &&
-          "inset-x-3 bottom-20 mx-auto h-[460px] max-h-[calc(100vh-110px)] w-auto max-w-[404px]",
+          "inset-x-3 bottom-20 mx-auto h-[540px] max-h-[calc(100vh-110px)] w-auto max-w-[404px]",
         open
           ? "animate-popover-enter"
           : "animate-popover-exit pointer-events-none",
@@ -389,12 +408,28 @@ export function SoundStudioControl({
             <span className="rounded-full bg-[var(--status-positive)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--status-positive)]">
               DSP On
             </span>
+          ) : isDspBypassed ? (
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
+              {isVi ? "IFrame · Tắt DSP" : "IFrame · No DSP"}
+            </span>
           ) : null}
 
           <button
             type="button"
-            title={isVi ? "Đặt lại hiệu ứng" : "Reset effects"}
-            onClick={resetEffects}
+            title={
+              isVi
+                ? "Đặt lại toàn bộ hiệu ứng & EQ"
+                : "Reset all effects & EQ"
+            }
+            aria-label={
+              isVi
+                ? "Đặt lại toàn bộ hiệu ứng & EQ"
+                : "Reset all effects & EQ"
+            }
+            onClick={() => {
+              resetEffects();
+              resetEq?.();
+            }}
             className="mussy-focus-ring flex h-6 w-6 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
           >
             <RotateCcw size={12.5} />
@@ -480,12 +515,41 @@ export function SoundStudioControl({
             aria-hidden={activeTab !== "fx" || undefined}
             inert={activeTab !== "fx" ? true : undefined}
             className={cn(
-              "no-scrollbar h-full w-1/3 min-w-0 space-y-2.5 overflow-y-auto overflow-x-hidden pr-0.5 text-[12px] transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
+              "h-full w-1/3 min-w-0 space-y-2.5 overflow-y-auto overflow-x-hidden pr-1 pb-2.5 text-[12px] [scrollbar-color:var(--border-hairline)_transparent] [scrollbar-width:thin] transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
               activeTab === "fx"
                 ? "opacity-100 scale-100 blur-0"
                 : "pointer-events-none opacity-0 scale-[0.97] blur-[2px]",
             )}
           >
+              {isDspBypassed ? (
+                <div
+                  role="status"
+                  data-testid="dsp-bypassed-banner"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300"
+                >
+                  <span>
+                    {dspDisabledByPref
+                      ? isVi
+                        ? "DSP đang tạm tắt vì chế độ YouTube IFrame đang bật."
+                        : "DSP is bypassed while YouTube IFrame mode is enabled."
+                      : isVi
+                        ? "Bài này đang phát qua YouTube IFrame — 8D & hiệu ứng tạm không áp dụng."
+                        : "This track fell back to YouTube IFrame — 8D & FX are temporarily bypassed."}
+                  </span>
+                  {dspDisabledByPref ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDirectAudioEnabled(true);
+                        setPreferVideoPlayback(false);
+                      }}
+                      className="shrink-0 rounded-md bg-amber-500/20 px-2 py-1 text-[10.5px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/30"
+                    >
+                      {isVi ? "Bật DSP" : "Enable DSP"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               {/* 8D Audio Card */}
               <div
                 className={cn(
@@ -811,12 +875,40 @@ export function SoundStudioControl({
             aria-hidden={activeTab !== "eq" || undefined}
             inert={activeTab !== "eq" ? true : undefined}
             className={cn(
-              "no-scrollbar h-full w-1/3 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden px-0.5 text-[12px] transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
+              "h-full w-1/3 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden px-1 pb-2.5 text-[12px] [scrollbar-color:var(--border-hairline)_transparent] [scrollbar-width:thin] transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
               activeTab === "eq"
                 ? "opacity-100 scale-100 blur-0"
                 : "pointer-events-none opacity-0 scale-[0.97] blur-[2px]",
             )}
           >
+              {isDspBypassed ? (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300"
+                >
+                  <span>
+                    {dspDisabledByPref
+                      ? isVi
+                        ? "EQ đang tạm tắt vì chế độ YouTube IFrame đang bật."
+                        : "EQ is bypassed while YouTube IFrame mode is enabled."
+                      : isVi
+                        ? "Bài này đang phát qua YouTube IFrame — 10-Band EQ tạm không áp dụng."
+                        : "Current track uses YouTube IFrame fallback — 10-Band EQ is bypassed."}
+                  </span>
+                  {dspDisabledByPref ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDirectAudioEnabled(true);
+                        setPreferVideoPlayback(false);
+                      }}
+                      className="shrink-0 rounded-md bg-amber-500/20 px-2 py-1 text-[10.5px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/30"
+                    >
+                      {isVi ? "Bật DSP" : "Enable DSP"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="flex items-center justify-between gap-3">
                 <label className="flex cursor-pointer items-center gap-2 font-semibold text-[var(--text-primary)]">
                   <CircleCheck
@@ -856,8 +948,9 @@ export function SoundStudioControl({
                   max={12}
                   step={0.5}
                   value={preampDb}
+                  disabled={!eqEnabled}
                   onChange={(e) => setPreampDb(Number(e.target.value))}
-                  className="w-full accent-[var(--accent)]"
+                  className="w-full accent-[var(--accent)] disabled:opacity-45"
                 />
               </div>
 
@@ -992,7 +1085,7 @@ export function SoundStudioControl({
             aria-hidden={activeTab !== "stream" || undefined}
             inert={activeTab !== "stream" ? true : undefined}
             className={cn(
-              "no-scrollbar h-full w-1/3 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden pl-0.5 text-[12px] transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
+              "h-full w-1/3 min-w-0 space-y-3 overflow-y-auto overflow-x-hidden pl-1 pr-1 pb-2.5 text-[12px] [scrollbar-color:var(--border-hairline)_transparent] [scrollbar-width:thin] transition-[opacity,transform,filter] duration-[var(--duration-medium)] ease-[var(--ease-smooth-out)] motion-reduce:transition-none",
               activeTab === "stream"
                 ? "opacity-100 scale-100 blur-0"
                 : "pointer-events-none opacity-0 scale-[0.97] blur-[2px]",
@@ -1066,13 +1159,13 @@ export function SoundStudioControl({
                   <div>
                     <p className="font-medium text-[var(--text-primary)]">
                       {isVi
-                        ? "Phát Video / MV thay vì chỉ Audio"
-                        : "Prefer Video / MV instead of Audio-only"}
+                        ? "Chế độ tương thích YouTube IFrame"
+                        : "YouTube IFrame Compatibility Mode"}
                     </p>
                     <p className="text-[10.5px] text-[var(--text-muted)]">
                       {isVi
-                        ? "Dùng trình phát YouTube Video chuẩn"
-                        : "Uses embedded YouTube video player"}
+                        ? "Luôn phát qua trình phát nhúng YouTube (tạm tắt 8D & EQ)"
+                        : "Always use embedded YouTube player (disables 8D & EQ)"}
                     </p>
                   </div>
                   <CircleCheck

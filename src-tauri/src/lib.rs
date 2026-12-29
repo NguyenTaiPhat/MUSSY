@@ -6,8 +6,9 @@ mod native_dsp;
 mod ytmusic;
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -19,7 +20,41 @@ struct DesktopState {
     close_to_tray: AtomicBool,
     widget_always_on_top: AtomicBool,
     main_suspended: Arc<AtomicBool>,
+    suspend_gen: Arc<AtomicU64>,
     webview_media_active: AtomicBool,
+    last_media_action: Mutex<Option<(String, Instant)>>,
+}
+
+/// Deduplicates simultaneous Windows SMTC and global hardware media-key callbacks
+/// firing for the same physical press within 180ms.
+pub(crate) fn should_accept_media_action(app: &AppHandle, action: &str) -> bool {
+    if action == "seek" {
+        return true;
+    }
+    let normalized = match action {
+        "play" | "pause" | "toggle_play" | "stop" => "transport",
+        "prev" | "previous" => "prev",
+        other => other,
+    };
+    let state = app.state::<DesktopState>();
+    let Ok(mut guard) = state.last_media_action.lock() else {
+        return true;
+    };
+    let now = Instant::now();
+    if let Some((ref prev_key, prev_ts)) = *guard {
+        if prev_key == normalized && now.duration_since(prev_ts) < Duration::from_millis(180) {
+            return false;
+        }
+    }
+    *guard = Some((normalized.to_string(), now));
+    true
+}
+
+pub(crate) fn wake_webview_for_remote_if_suspended(app: &AppHandle) {
+    let state = app.state::<DesktopState>();
+    if state.main_suspended.load(Ordering::SeqCst) {
+        resume_main_webview(app, false);
+    }
 }
 
 const DEFAULT_WIDGET_WIDTH: f64 = 348.0;
@@ -161,9 +196,13 @@ pub(crate) fn suspend_main_webview(app: &AppHandle, require_already_hidden: bool
     let can_suspend =
         !state.webview_media_active.load(Ordering::Relaxed) && !has_floating_overlay;
 
+    let my_gen = state.suspend_gen.load(Ordering::SeqCst);
+
     #[cfg(target_os = "windows")]
     {
         let suspended_flag = Arc::clone(&state.main_suspended);
+        let gen_ref = Arc::clone(&state.suspend_gen);
+        let win_check = win.clone();
         let _ = win.with_webview(move |wv| {
             use webview2_com::Microsoft::Web::WebView2::Win32::{
                 ICoreWebView2_19, ICoreWebView2_3,
@@ -171,6 +210,11 @@ pub(crate) fn suspend_main_webview(app: &AppHandle, require_already_hidden: bool
             };
             use webview2_com::TrySuspendCompletedHandler;
             use windows_core::Interface;
+
+            // Abort suspension if main window was reopened/resumed while queued on UI thread
+            if gen_ref.load(Ordering::SeqCst) != my_gen || win_check.is_visible().unwrap_or(true) {
+                return;
+            }
 
             unsafe {
                 if let Ok(core) = wv.controller().CoreWebView2() {
@@ -182,10 +226,18 @@ pub(crate) fn suspend_main_webview(app: &AppHandle, require_already_hidden: bool
                     if can_suspend {
                         if let Ok(wv3) = core.cast::<ICoreWebView2_3>() {
                             let flag_done = Arc::clone(&suspended_flag);
+                            let gen_done = Arc::clone(&gen_ref);
+                            let wv3_resume = wv3.clone();
                             let handler = TrySuspendCompletedHandler::create(Box::new(
                                 move |res, is_ok| {
                                     if res.is_ok() && is_ok {
-                                        flag_done.store(true, Ordering::Relaxed);
+                                        if gen_done.load(Ordering::SeqCst) == my_gen {
+                                            flag_done.store(true, Ordering::SeqCst);
+                                        } else {
+                                            // Window resumed while TrySuspend was completing -> undo suspend
+                                            let _ = wv3_resume.Resume();
+                                            flag_done.store(false, Ordering::SeqCst);
+                                        }
                                     }
                                     Ok(())
                                 },
@@ -199,13 +251,14 @@ pub(crate) fn suspend_main_webview(app: &AppHandle, require_already_hidden: bool
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = can_suspend;
+        let _ = (can_suspend, my_gen);
     }
 }
 
 pub(crate) fn resume_main_webview(app: &AppHandle, show_window: bool) {
     let state = app.state::<DesktopState>();
-    let was_suspended = state.main_suspended.swap(false, Ordering::Relaxed);
+    state.suspend_gen.fetch_add(1, Ordering::SeqCst);
+    let was_suspended = state.main_suspended.swap(false, Ordering::SeqCst);
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
@@ -361,8 +414,12 @@ fn register_shortcut_action(app: &AppHandle, combo: &str, action: &'static str) 
                             });
                         }
                         _ => {
+                            if !should_accept_media_action(&app_handle, action) {
+                                return;
+                            }
                             let native = app_handle.state::<native_audio::NativeAudioState>();
                             if !native.handle_remote_action(&app_handle, action, None) {
+                                wake_webview_for_remote_if_suspended(&app_handle);
                                 let _ = app_handle.emit(
                                     "mussy:remote-command",
                                     RemoteCmd {
@@ -391,6 +448,7 @@ fn register_desktop_hotkeys(app: AppHandle, bindings: HotkeyBindings) -> Result<
     register_shortcut_action(&app, &bindings.next_track, "next");
     register_shortcut_action(&app, &bindings.prev_track, "prev");
     register_shortcut_action(&app, &bindings.toggle_widget, "toggle_widget");
+    register_shortcut_action(&app, &bindings.toggle_mini_lyrics, "toggle_mini_lyrics");
 
     Ok(())
 }
@@ -431,6 +489,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "play_pause" => {
                 let native = app.state::<native_audio::NativeAudioState>();
                 if !native.handle_remote_action(app, "toggle_play", None) {
+                    wake_webview_for_remote_if_suspended(app);
                     let _ = app.emit(
                         "mussy:remote-command",
                         RemoteCmd {
@@ -442,6 +501,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "next" => {
                 let native = app.state::<native_audio::NativeAudioState>();
                 if !native.handle_remote_action(app, "next", None) {
+                    wake_webview_for_remote_if_suspended(app);
                     let _ = app.emit(
                         "mussy:remote-command",
                         RemoteCmd {
@@ -453,6 +513,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "prev" => {
                 let native = app.state::<native_audio::NativeAudioState>();
                 if !native.handle_remote_action(app, "prev", None) {
+                    wake_webview_for_remote_if_suspended(app);
                     let _ = app.emit(
                         "mussy:remote-command",
                         RemoteCmd {
@@ -484,7 +545,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("mussy:save-playback-session", ());
                 let handle = app.clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    std::thread::sleep(std::time::Duration::from_millis(220));
                     handle.exit(0);
                 });
             }
@@ -525,13 +586,16 @@ pub fn run() {
     }
 
     let main_suspended = Arc::new(AtomicBool::new(false));
+    let suspend_gen = Arc::new(AtomicU64::new(0));
 
     tauri::Builder::default()
         .manage(DesktopState {
             close_to_tray: AtomicBool::new(true),
             widget_always_on_top: AtomicBool::new(true),
             main_suspended: Arc::clone(&main_suspended),
+            suspend_gen: Arc::clone(&suspend_gen),
             webview_media_active: AtomicBool::new(false),
+            last_media_action: Mutex::new(None),
         })
         .manage(native_audio::NativeAudioState::new(Arc::clone(&main_suspended)))
         .manage(media_integrations::MediaIntegrationState::new())

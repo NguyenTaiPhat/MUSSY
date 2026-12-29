@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { shouldUseYouTubeIframe } from "@/lib/audio/playback-routing";
 import { findSponsorBlockSkipTarget } from "@/lib/audio/sponsorblock";
 import { isDevServerProxyAvailable } from "@/lib/desktop/audio-stream-bridge";
-import { setWebviewMediaActive } from "@/lib/desktop/native-audio-bridge";
+import { setWebviewMediaSourceActive } from "@/lib/desktop/native-audio-bridge";
 import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useLanguageStore } from "@/stores/language-store";
@@ -265,10 +265,10 @@ export function YouTubeEmbedDeck() {
 
     if (isPlayingInIframe && !webviewMediaReportedRef.current) {
       webviewMediaReportedRef.current = true;
-      void setWebviewMediaActive(true);
+      void setWebviewMediaSourceActive("iframe", true);
     } else if (!isPlayingInIframe && webviewMediaReportedRef.current) {
       webviewMediaReportedRef.current = false;
-      void setWebviewMediaActive(false);
+      void setWebviewMediaSourceActive("iframe", false);
     }
   }, [isYouTubeActive, currentTrack, status]);
 
@@ -276,7 +276,7 @@ export function YouTubeEmbedDeck() {
     return () => {
       if (webviewMediaReportedRef.current) {
         webviewMediaReportedRef.current = false;
-        void setWebviewMediaActive(false);
+        void setWebviewMediaSourceActive("iframe", false);
       }
     };
   }, []);
@@ -312,6 +312,15 @@ export function YouTubeEmbedDeck() {
         el.style.pointerEvents = "none";
       }
     });
+  }, []);
+
+  const microFadeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const clearMicroFade = useCallback(() => {
+    if (microFadeTimerRef.current !== null) {
+      clearInterval(microFadeTimerRef.current);
+      microFadeTimerRef.current = null;
+    }
   }, []);
 
   const stopCrossfadeTimer = useCallback(() => {
@@ -730,21 +739,23 @@ export function YouTubeEmbedDeck() {
   useEffect(() => {
     return () => {
       clearBufferUiTimer();
+      clearMicroFade();
       stopCrossfadeTimer();
       destroyDeck("A");
       destroyDeck("B");
     };
-  }, [clearBufferUiTimer, destroyDeck, stopCrossfadeTimer]);
+  }, [clearBufferUiTimer, clearMicroFade, destroyDeck, stopCrossfadeTimer]);
 
   // Tear down decks immediately when switching away from YouTube (e.g. to HTML5 or idle)
   useEffect(() => {
     if (!isYouTubeActive) {
+      clearMicroFade();
       stopCrossfadeTimer();
       destroyDeck("A");
       destroyDeck("B");
       autoCrossfadeTriggeredRef.current = null;
     }
-  }, [isYouTubeActive, destroyDeck, stopCrossfadeTimer]);
+  }, [isYouTubeActive, clearMicroFade, destroyDeck, stopCrossfadeTimer]);
 
   // Mount or promote A/B deck whenever active YouTube track changes
   useEffect(() => {
@@ -763,8 +774,28 @@ export function YouTubeEmbedDeck() {
       currentActiveSlot.trackId === currentTrack.id &&
       currentActiveSlot.videoId === videoId
     ) {
+      const store = usePlayerStore.getState();
+      if (store.status === "loading" && currentActiveSlot.ready) {
+        clearMicroFade();
+        autoCrossfadeTriggeredRef.current = null;
+        try {
+          currentActiveSlot.player.seekTo(0, true);
+          currentActiveSlot.player.playVideo();
+        } catch {
+          // Ignore transient player error
+        }
+        usePlaybackProgressStore.getState().setProgress({
+          trackId: currentTrack.id,
+          currentTimeSec: 0,
+        });
+        currentActiveSlot.fromYtState = "playing";
+        store.setStatus("playing");
+      }
       return;
     }
+
+    clearMicroFade();
+    autoCrossfadeTriggeredRef.current = null;
 
     const existingProgress = usePlaybackProgressStore.getState();
     const shouldPreserveRestoredProgress =
@@ -783,7 +814,8 @@ export function YouTubeEmbedDeck() {
         store.lastTransitionReason !== "ended" &&
         currentActiveSlot.player &&
         currentActiveSlot.hasPlayedOnce &&
-        store.status !== "idle",
+        store.status !== "idle" &&
+        store.status !== "paused",
     );
 
     let isOutroTransition =
@@ -866,7 +898,11 @@ export function YouTubeEmbedDeck() {
           }
           standbySlot.player.setVolume(outgoingDeckRef.current ? 0 : targetVol);
           standbySlot.player.seekTo(0, true);
-          standbySlot.player.playVideo();
+          if (store.status !== "paused" && store.status !== "idle") {
+            standbySlot.player.playVideo();
+          } else {
+            standbySlot.player.pauseVideo();
+          }
         } catch {
           // Ignore
         }
@@ -880,22 +916,14 @@ export function YouTubeEmbedDeck() {
     isYouTubeActive,
     videoId,
     currentTrack,
+    clearMicroFade,
     destroyDeck,
     mountPlayerInDeck,
     stopCrossfadeTimer,
     syncDeckLayerStyles,
   ]);
 
-  // Sync play/pause transitions across active and outgoing decks
-  const microFadeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const clearMicroFade = useCallback(() => {
-    if (microFadeTimerRef.current !== null) {
-      clearInterval(microFadeTimerRef.current);
-      microFadeTimerRef.current = null;
-    }
-  }, []);
-
+  // Clear DSP active flag while YouTube IFrame is active
   useEffect(() => {
     if (isYouTubeActive) {
       useAudioDspStore.getState().setDspActiveForCurrentTrack(false);
@@ -942,6 +970,30 @@ export function YouTubeEmbedDeck() {
       clearMicroFade();
       if (activeSlot.ready && activeSlot.player) {
         const player = activeSlot.player;
+        const latest = usePlayerStore.getState();
+        const isSameTrackRestart =
+          status === "loading" &&
+          activeSlot.trackId !== null &&
+          activeSlot.trackId === latest.currentTrack?.id &&
+          activeSlot.hasPlayedOnce &&
+          activeSlot.pendingSeek === null;
+
+        if (isSameTrackRestart) {
+          autoCrossfadeTriggeredRef.current = null;
+          player.seekTo(0, true);
+          usePlaybackProgressStore.getState().setProgress({
+            trackId: activeSlot.trackId,
+            currentTimeSec: 0,
+          });
+          player.playVideo();
+          if (prevStatus === "playing") {
+            activeSlot.fromYtState = "playing";
+            latest.setStatus("playing");
+          }
+          outgoingPlayer?.playVideo();
+          return;
+        }
+
         if (activeSlot.pendingSeek !== null && activeSlot.pendingSeek > 0) {
           player.seekTo(activeSlot.pendingSeek, true);
           usePlaybackProgressStore.getState().setProgress({
@@ -949,7 +1001,6 @@ export function YouTubeEmbedDeck() {
           });
           activeSlot.pendingSeek = null;
         }
-        const latest = usePlayerStore.getState();
         const targetVol = Math.round(
           (latest.isMuted ? 0 : Math.min(1, Math.max(0, latest.volume))) * 100,
         );
@@ -1055,6 +1106,7 @@ export function YouTubeEmbedDeck() {
   useEffect(() => {
     if (!isYouTubeActive || seekTargetSec === null) return;
 
+    autoCrossfadeTriggeredRef.current = null;
     if (outgoingDeckRef.current) {
       stopCrossfadeTimer();
       destroyDeck(outgoingDeckRef.current);

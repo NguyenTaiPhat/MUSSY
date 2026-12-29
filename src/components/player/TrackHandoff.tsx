@@ -33,12 +33,13 @@ export function useTrackHandoffPreview(): TrackHandoffPreview | null {
   const shuffledOrder = usePlayerStore((s) => s.shuffledOrder);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const crossfadeSeconds = usePlayerStore((s) => s.crossfadeSeconds);
+  const sleepAfterTrack = usePlayerStore((s) => s.sleepAfterTrack);
 
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
   const durationSec = usePlaybackProgressStore((s) => s.durationSec);
   const progressTrackId = usePlaybackProgressStore((s) => s.trackId);
 
-  if (!currentTrack || repeatMode === "one") {
+  if (!currentTrack || repeatMode === "one" || sleepAfterTrack) {
     return null;
   }
 
@@ -154,7 +155,7 @@ export function TrackHandoffBridge({
         "animate-handoff-enter mussy-focus-ring group flex w-full items-center justify-between gap-2 rounded-[8px] py-1 text-left transition-opacity duration-[var(--duration-quick)] hover:opacity-100",
         isPanel
           ? "text-[var(--rp-text-secondary)] opacity-90"
-          : "text-white/75 hover:text-white",
+          : "text-[var(--ep-text-secondary)] opacity-90 hover:text-[var(--ep-text)]",
         className,
       )}
     >
@@ -167,7 +168,7 @@ export function TrackHandoffBridge({
         <span
           className={cn(
             "shrink-0 font-medium",
-            isPanel ? "text-[var(--rp-text-muted)]" : "text-white/55",
+            isPanel ? "text-[var(--rp-text-muted)]" : "text-[var(--ep-text-muted)]",
           )}
         >
           {label}
@@ -175,7 +176,7 @@ export function TrackHandoffBridge({
         <span
           className={cn(
             "truncate font-semibold",
-            isPanel ? "text-[var(--rp-text)]" : "text-white",
+            isPanel ? "text-[var(--rp-text)]" : "text-[var(--ep-text)]",
           )}
         >
           {handoff.nextTrack.title}
@@ -184,7 +185,7 @@ export function TrackHandoffBridge({
       <span
         className={cn(
           "font-mono-time shrink-0 text-[11px]",
-          isPanel ? "text-[var(--rp-text-muted)]" : "text-white/50",
+          isPanel ? "text-[var(--rp-text-muted)]" : "text-[var(--ep-text-muted)]",
         )}
       >
         {handoff.secondsUntilSwitch}s

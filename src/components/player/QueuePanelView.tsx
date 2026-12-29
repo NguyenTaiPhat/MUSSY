@@ -727,7 +727,13 @@ export function QueuePanelView({
                   </span>
                   <button
                     type="button"
-                    onClick={() => jumpToQueueIndex(index)}
+                    onClick={() => {
+                      if (isCurrent) {
+                        togglePlayPause();
+                      } else {
+                        jumpToQueueIndex(index);
+                      }
+                    }}
                     className="mussy-focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] text-left"
                   >
                     <div

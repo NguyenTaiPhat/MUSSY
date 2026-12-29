@@ -122,6 +122,7 @@ export interface AudioDspSettings {
 export interface AudioDspState extends AudioDspSettings {
   hydrated: boolean;
   dspActiveForCurrentTrack: boolean;
+  nativeAudioActive: boolean;
   activeStreamInfo: ResolvedAudioStream | null;
   activeSponsorSegments: SponsorBlockSegment[];
   lastSkippedSegmentLabel: string | null;
@@ -158,11 +159,13 @@ export interface AudioDspState extends AudioDspSettings {
   setSponsorBlockEnabled: (enabled: boolean) => void;
   toggleSponsorBlockCategory: (category: string) => void;
   setDspActiveForCurrentTrack: (active: boolean) => void;
+  setNativeAudioActive: (active: boolean) => void;
   setActiveStreamInfo: (info: ResolvedAudioStream | null) => void;
   setActiveSponsorSegments: (segments: SponsorBlockSegment[]) => void;
   setLastSkippedSegmentLabel: (label: string | null) => void;
   markYoutubeFallback: (trackId: string) => void;
   clearYoutubeFallback: (trackId?: string) => void;
+  resetEq: () => void;
   resetEffects: () => void;
   resetAll: () => void;
 }
@@ -327,6 +330,7 @@ export const useAudioDspStore = create<AudioDspState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   hydrated: false,
   dspActiveForCurrentTrack: false,
+  nativeAudioActive: false,
   activeStreamInfo: null,
   activeSponsorSegments: [],
   lastSkippedSegmentLabel: null,
@@ -609,6 +613,11 @@ export const useAudioDspStore = create<AudioDspState>((set, get) => ({
     set({ dspActiveForCurrentTrack });
   },
 
+  setNativeAudioActive: (nativeAudioActive) => {
+    if (get().nativeAudioActive === nativeAudioActive) return;
+    set({ nativeAudioActive });
+  },
+
   setActiveStreamInfo: (activeStreamInfo) => {
     set({ activeStreamInfo });
   },
@@ -645,12 +654,24 @@ export const useAudioDspStore = create<AudioDspState>((set, get) => ({
     set({ youtubeFallbackTrackIds: next });
   },
 
+  resetEq: () => {
+    set({
+      eqEnabled: DEFAULT_SETTINGS.eqEnabled,
+      preampDb: DEFAULT_SETTINGS.preampDb,
+      presetId: DEFAULT_SETTINGS.presetId,
+      bands: [...EQ_PRESETS.flat],
+      autoeqProfileName: null,
+    });
+    persistSettings(get());
+  },
+
   resetEffects: () => {
     set({
       spatialEnabled: DEFAULT_SETTINGS.spatialEnabled,
       spatialWidth: DEFAULT_SETTINGS.spatialWidth,
       balance: DEFAULT_SETTINGS.balance,
       loudnessEnabled: DEFAULT_SETTINGS.loudnessEnabled,
+      softFadeEnabled: DEFAULT_SETTINGS.softFadeEnabled,
       eightDEnabled: DEFAULT_SETTINGS.eightDEnabled,
       eightDDirection: DEFAULT_SETTINGS.eightDDirection,
       eightDPeriodSec: DEFAULT_SETTINGS.eightDPeriodSec,
@@ -673,6 +694,7 @@ export const useAudioDspStore = create<AudioDspState>((set, get) => ({
       sponsorBlockCategories: [...DEFAULT_SPONSORBLOCK_CATEGORIES],
       hydrated: current.hydrated,
       dspActiveForCurrentTrack: current.dspActiveForCurrentTrack,
+      nativeAudioActive: current.nativeAudioActive,
       activeStreamInfo: current.activeStreamInfo,
       activeSponsorSegments: current.activeSponsorSegments,
     });

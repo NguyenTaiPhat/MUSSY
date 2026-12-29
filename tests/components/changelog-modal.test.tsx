@@ -22,7 +22,7 @@ describe("In-App Changelog Modal & UpdateBanner Release Notes", () => {
     });
   });
 
-  it("opens ChangelogModal from Settings, lists v1.0.30 latest changes, and filters by category", () => {
+  it("opens ChangelogModal from Settings, lists v1.0.32 latest changes, and filters by category", () => {
     render(
       <MemoryRouter>
         <SettingsSystemAccountSection />
@@ -44,6 +44,7 @@ describe("In-App Changelog Modal & UpdateBanner Release Notes", () => {
     const fixTab = within(dialog).getByRole("tab", { name: "Sửa lỗi" });
     fireEvent.click(fixTab);
     expect(fixTab).toHaveAttribute("aria-selected", "true");
+    expect(within(dialog).getAllByText("v1.0.32").length).toBeGreaterThanOrEqual(1);
     expect(within(dialog).getByText("v1.0.27")).toBeInTheDocument();
     expect(within(dialog).queryByText("v1.0.26")).not.toBeInTheDocument();
 
@@ -55,14 +56,14 @@ describe("In-App Changelog Modal & UpdateBanner Release Notes", () => {
   it("renders parsed release notes inside UpdateBanner when an update is available", () => {
     useDesktopStore.setState({
       updateStatus: "available",
-      availableVersion: "1.0.32",
+      availableVersion: "1.0.33",
       updateNotes:
         "### Có gì mới\n- feat: Pure-Rust WASAPI audio engine\n- fix: Smooth tray wake resync\n\nTải file `.exe` (NSIS) hoặc `.msi` bên dưới.",
     });
 
     render(<UpdateBanner />);
 
-    expect(screen.getByText(/Có bản cập nhật mới v1\.0\.32/i)).toBeInTheDocument();
+    expect(screen.getByText(/Có bản cập nhật mới v1\.0\.33/i)).toBeInTheDocument();
     expect(screen.getByText(/Pure-Rust WASAPI audio engine/i)).toBeInTheDocument();
     expect(screen.getByText(/Smooth tray wake resync/i)).toBeInTheDocument();
     expect(screen.queryByText(/Tải file/i)).not.toBeInTheDocument();

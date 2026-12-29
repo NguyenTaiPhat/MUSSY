@@ -247,7 +247,7 @@ export function resolveNextTrackInfo(
   const { queue, queueIndex, shuffle, shuffledOrder, repeatMode } = state;
   if (queue.length === 0) return null;
 
-  if (repeatMode === "one" && reason === "ended") {
+  if (repeatMode === "one" && (reason === "ended" || reason === "crossfade")) {
     const current = queue[queueIndex];
     return current ? { index: queueIndex, track: current } : null;
   }
@@ -736,7 +736,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return;
     }
 
-    if (reason === "ended" && state.sleepAfterTrack) {
+    if ((reason === "ended" || reason === "crossfade") && state.sleepAfterTrack) {
       set({
         sleepAfterTrack: false,
         status: "paused",
@@ -744,13 +744,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return;
     }
 
-    if (state.repeatMode === "one" && reason === "ended") {
+    if (
+      state.repeatMode === "one" &&
+      (reason === "ended" || reason === "crossfade")
+    ) {
       set((prev) => ({
         status: "playing",
         errorMessage: null,
         seekRequestSeq: prev.seekRequestSeq + 1,
         seekTargetSec: 0,
       }));
+      usePlaybackProgressStore
+        .getState()
+        .resetProgress(state.currentTrack.durationSec, state.currentTrack.id);
       return;
     }
 

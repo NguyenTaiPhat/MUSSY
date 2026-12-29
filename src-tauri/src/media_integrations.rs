@@ -78,10 +78,14 @@ impl MediaIntegrationState {
 }
 
 fn dispatch_media_action(app: &AppHandle, action: &str, value: Option<f64>) {
+    if !crate::should_accept_media_action(app, action) {
+        return;
+    }
     let native = app.state::<crate::native_audio::NativeAudioState>();
     if native.handle_remote_action(app, action, value) {
         return;
     }
+    crate::wake_webview_for_remote_if_suspended(app);
     emit_remote(app, action, value);
 }
 
@@ -108,7 +112,13 @@ fn init_smtc(app: &AppHandle) -> Option<MediaControls> {
     let emit_app = app.clone();
     controls
         .attach(move |event: MediaControlEvent| match event {
-            MediaControlEvent::Play | MediaControlEvent::Pause | MediaControlEvent::Toggle => {
+            MediaControlEvent::Play => {
+                dispatch_media_action(&emit_app, "play", None);
+            }
+            MediaControlEvent::Pause => {
+                dispatch_media_action(&emit_app, "pause", None);
+            }
+            MediaControlEvent::Toggle => {
                 dispatch_media_action(&emit_app, "toggle_play", None);
             }
             MediaControlEvent::Next => {
@@ -118,7 +128,7 @@ fn init_smtc(app: &AppHandle) -> Option<MediaControls> {
                 dispatch_media_action(&emit_app, "prev", None);
             }
             MediaControlEvent::Stop => {
-                dispatch_media_action(&emit_app, "toggle_play", None);
+                dispatch_media_action(&emit_app, "stop", None);
             }
             MediaControlEvent::SetPosition(MediaPosition(pos)) => {
                 dispatch_media_action(&emit_app, "seek", Some(pos.as_secs_f64()));

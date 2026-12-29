@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
 import {
@@ -33,8 +33,13 @@ export function ProgressScrubber({
   const [hoverInfo, setHoverInfo] = useState<{ pct: number; sec: number } | null>(
     null,
   );
-  const draftRef = useRef<number | null>(null);
+  const draftRef = useRef<{ trackId: string; value: number } | null>(null);
   const trackBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    draftRef.current = null;
+    setDraft(null);
+  }, [currentTrack?.id]);
 
   // Draft is strictly bound to active track; automatically invalidates on track switch
   const draftSec =
@@ -74,9 +79,15 @@ export function ProgressScrubber({
     if (pending === null) return;
     draftRef.current = null;
     setDraft(null);
-    if (canSeek) {
-      requestSeek(pending);
+    if (canSeek && currentTrack && pending.trackId === currentTrack.id) {
+      requestSeek(pending.value);
     }
+  };
+
+  const cancelDraft = () => {
+    if (draftRef.current === null) return;
+    draftRef.current = null;
+    setDraft(null);
   };
 
   const updateHoverFromClientX = (clientX: number) => {
@@ -165,13 +176,14 @@ export function ProgressScrubber({
             disabled={!canSeek}
             value={canSeek ? clampedValue : 0}
             onChange={(e) => {
+              if (!currentTrack) return;
               const next = Number(e.target.value);
-              draftRef.current = next;
-              setDraft(
-                currentTrack ? { trackId: currentTrack.id, value: next } : null,
-              );
+              const entry = { trackId: currentTrack.id, value: next };
+              draftRef.current = entry;
+              setDraft(entry);
             }}
             onPointerUp={commitDraft}
+            onPointerCancel={cancelDraft}
             onMouseUp={commitDraft}
             onTouchEnd={commitDraft}
             onKeyUp={commitDraft}
@@ -237,13 +249,14 @@ export function ProgressScrubber({
             disabled={!canSeek}
             value={canSeek ? clampedValue : 0}
             onChange={(e) => {
+              if (!currentTrack) return;
               const next = Number(e.target.value);
-              draftRef.current = next;
-              setDraft(
-                currentTrack ? { trackId: currentTrack.id, value: next } : null,
-              );
+              const entry = { trackId: currentTrack.id, value: next };
+              draftRef.current = entry;
+              setDraft(entry);
             }}
             onPointerUp={commitDraft}
+            onPointerCancel={cancelDraft}
             onMouseUp={commitDraft}
             onTouchEnd={commitDraft}
             onKeyUp={commitDraft}
@@ -279,13 +292,14 @@ export function ProgressScrubber({
           disabled={!canSeek}
           value={canSeek ? clampedValue : 0}
           onChange={(e) => {
+            if (!currentTrack) return;
             const next = Number(e.target.value);
-            draftRef.current = next;
-            setDraft(
-              currentTrack ? { trackId: currentTrack.id, value: next } : null,
-            );
+            const entry = { trackId: currentTrack.id, value: next };
+            draftRef.current = entry;
+            setDraft(entry);
           }}
           onPointerUp={commitDraft}
+          onPointerCancel={cancelDraft}
           onMouseUp={commitDraft}
           onTouchEnd={commitDraft}
           onKeyUp={commitDraft}

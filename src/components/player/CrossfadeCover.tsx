@@ -5,7 +5,6 @@ import { useBakedAmbientBackdrop } from "@/lib/theme/ambient-bake";
 import {
   getAmbientCoverUrl,
   getArtworkFallbackUrl,
-  handleArtworkImgError,
   useResolvedArtwork,
 } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
@@ -85,6 +84,32 @@ interface CoverPair {
   seq: number;
 }
 
+function BakedAmbientCoverLayer({
+  url,
+  saturate,
+  brightness,
+  fallbackClassName,
+}: {
+  url: string;
+  saturate: number;
+  brightness: number;
+  fallbackClassName?: string;
+}) {
+  const baked = useBakedAmbientBackdrop(url, { saturate, brightness });
+  const usingBaked = baked.isBaked && Boolean(baked.url);
+  const resolvedUrl = usingBaked && baked.url ? baked.url : url;
+  return (
+    <div
+      className={
+        usingBaked
+          ? "absolute inset-0 scale-110 bg-cover bg-center"
+          : fallbackClassName
+      }
+      style={{ backgroundImage: `url("${resolvedUrl}")` }}
+    />
+  );
+}
+
 /**
  * Crossfades blurred ambient background images smoothly between tracks
  * instead of abruptly swapping `backgroundImage` in a single frame.
@@ -95,7 +120,6 @@ export function AmbientCoverCrossfade({
   className,
   opacityClassName,
   drift = "none",
-  pauseWhenExpanded = false,
   fallback,
 }: {
   coverUrl: string | null;
@@ -107,13 +131,8 @@ export function AmbientCoverCrossfade({
 }) {
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
   const ambientUrl = getAmbientCoverUrl(coverUrl);
-  const baked = useBakedAmbientBackdrop(
-    backgroundMode === "solid" ? null : ambientUrl,
-    {
-      saturate: drift === "aurora" ? 2.1 : 1.85,
-      brightness: drift === "aurora" ? 1.14 : 1.08,
-    },
-  );
+  const saturate = drift === "aurora" ? 2.1 : 1.85;
+  const brightness = drift === "aurora" ? 1.14 : 1.08;
   const [pair, setPair] = useState<CoverPair>({
     current: ambientUrl,
     previous: null,
@@ -143,17 +162,16 @@ export function AmbientCoverCrossfade({
   }
 
   // Render pre-blurred 64x64 atmospheric canvas texture (zero live 60fps blur passes)
-  const renderCoverLayers = (url: string) => {
-    const resolvedUrl =
-      url === ambientUrl && baked.isBaked && baked.url ? baked.url : url;
-    const usingBaked = url === ambientUrl && baked.isBaked && Boolean(baked.url);
-    return (
-      <div
-        className={usingBaked ? "absolute inset-0 bg-cover bg-center scale-110" : className}
-        style={{ backgroundImage: `url("${resolvedUrl}")` }}
-      />
-    );
-  };
+  // Both outgoing (pair.previous) and incoming (pair.current) read from the baked texture cache
+  // so track switches never flash back to unbaked live CSS blur filters.
+  const renderCoverLayers = (url: string) => (
+    <BakedAmbientCoverLayer
+      url={url}
+      saturate={saturate}
+      brightness={brightness}
+      fallbackClassName={className}
+    />
+  );
 
   if (drift === "none" && !opacityClassName) {
     return (

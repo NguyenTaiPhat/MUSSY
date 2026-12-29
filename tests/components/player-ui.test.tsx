@@ -1,9 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/layout/AppShell";
 import { PlayerDock } from "@/components/layout/PlayerDock";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { clearTrackLyricsCache } from "@/lib/lyrics/use-track-lyrics";
+import { useAudioDspStore } from "@/stores/audio-dsp-store";
+import { useLanguageStore } from "@/stores/language-store";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
@@ -11,13 +14,13 @@ import {
 import { useUIStore } from "@/stores/ui-store";
 import type { LyricsPayload, PlayerTrack } from "@/types/player";
 
-const mockUsePathname = vi.fn(() => "/");
-
-vi.mock("next/navigation", () => ({
-  usePathname: () => mockUsePathname(),
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
+function renderWithRouter(ui: React.ReactElement, initialPath = "/") {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <ToastProvider>{ui}</ToastProvider>
+    </MemoryRouter>,
+  );
+}
 
 const TRACK_1: PlayerTrack = {
   id: "44444444-4444-4444-8444-444444444401",
@@ -65,6 +68,8 @@ const TRACK_2: PlayerTrack = {
 
 function resetAllStores() {
   clearTrackLyricsCache();
+  useLanguageStore.setState({ language: "en", hydrated: true });
+  useAudioDspStore.getState().resetAll();
   useUIStore.setState({
     sidebarCollapsed: false,
     rightPanelOpen: false,
@@ -97,7 +102,6 @@ function resetAllStores() {
 describe("Phase 3 Player UI", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    mockUsePathname.mockReturnValue("/");
     resetAllStores();
   });
 
@@ -113,11 +117,7 @@ describe("Phase 3 Player UI", () => {
       durationSec: 120,
     });
 
-    render(
-      <ToastProvider>
-        <PlayerDock />
-      </ToastProvider>,
-    );
+    renderWithRouter(<PlayerDock />);
 
     expect(screen.getAllByText("Tape Horizon [Sample]").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Kuro Tape Ensemble").length).toBeGreaterThan(0);
@@ -167,11 +167,7 @@ describe("Phase 3 Player UI", () => {
     usePlayerStore.getState().playTrack(TRACK_2);
     usePlayerStore.getState().setStatus("playing");
 
-    render(
-      <ToastProvider>
-        <PlayerDock />
-      </ToastProvider>,
-    );
+    renderWithRouter(<PlayerDock />);
 
     expect(
       screen.queryByRole("dialog", { name: "Expanded player" }),
@@ -240,11 +236,7 @@ describe("Phase 3 Player UI", () => {
     usePlayerStore.getState().playTrack(ytTrack);
     usePlayerStore.getState().setExpandedOpen(true);
 
-    render(
-      <ToastProvider>
-        <PlayerDock />
-      </ToastProvider>,
-    );
+    renderWithRouter(<PlayerDock />);
 
     expect(screen.queryByTestId("expanded-video-slot")).not.toBeInTheDocument();
     const dialog = screen.getByRole("dialog", { name: "Expanded player" });
@@ -288,13 +280,13 @@ describe("Phase 3 Player UI", () => {
     });
     useUIStore.getState().openRightPanelTab("queue");
 
-    render(
-      <ToastProvider>
+    renderWithRouter(
+      <>
         <AppShell>
           <div>Main Slot</div>
         </AppShell>
         <PlayerDock />
-      </ToastProvider>,
+      </>,
     );
 
     // Queue tab shows both tracks and supports remove + clear
@@ -309,7 +301,9 @@ describe("Phase 3 Player UI", () => {
         expect.stringContaining(`/api/tracks/${TRACK_1.id}/lyrics`),
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
-      expect(screen.getByText("Second active lyric line")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Second active lyric line/i }),
+      ).toBeInTheDocument();
     });
 
     const secondLineBtn = screen.getByRole("button", {
@@ -331,9 +325,11 @@ describe("Phase 3 Player UI", () => {
     });
 
     fireEvent.click(screen.getByRole("tab", { name: "Artist" }));
-    expect(
-      screen.getByText("Synthesized ambient harmonic studies."),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByText("Synthesized ambient harmonic studies."),
+      ).toBeInTheDocument();
+    });
 
     // Clear queue returns to canonical empty state string
     fireEvent.click(screen.getByRole("tab", { name: "Queue" }));
@@ -344,11 +340,7 @@ describe("Phase 3 Player UI", () => {
   });
 
   it("ProgressScrubber immediately resets to 00:00 on track change and never retains previous track minutes", () => {
-    render(
-      <ToastProvider>
-        <PlayerDock />
-      </ToastProvider>,
-    );
+    renderWithRouter(<PlayerDock />);
 
     // Play track 1 and advance time to 75 seconds (01:15 / 02:00)
     act(() => {
@@ -390,11 +382,7 @@ describe("Phase 3 Player UI", () => {
       durationSec: 120,
     });
 
-    render(
-      <ToastProvider>
-        <PlayerDock />
-      </ToastProvider>,
-    );
+    renderWithRouter(<PlayerDock />);
 
     const waveform = screen.getByTestId("mobile-waveform");
     expect(waveform).toHaveAttribute("data-playing", "true");
@@ -429,13 +417,13 @@ describe("Phase 3 Player UI", () => {
       durationSec: 120,
     });
 
-    render(
-      <ToastProvider>
+    renderWithRouter(
+      <>
         <AppShell>
           <div>Main</div>
         </AppShell>
         <PlayerDock />
-      </ToastProvider>,
+      </>,
     );
 
     // Far from end of track: handoff preview must stay hidden
@@ -458,9 +446,79 @@ describe("Phase 3 Player UI", () => {
     expect(bridge).toHaveTextContent(TRACK_2.title);
     expect(bridge).toHaveTextContent("3s");
 
+    // Sleep-after-track hides the upcoming handoff preview
+    act(() => {
+      usePlayerStore.getState().setSleepTimer("end-of-track");
+    });
+    expect(screen.queryByTestId("track-handoff-bridge")).not.toBeInTheDocument();
+    act(() => {
+      usePlayerStore.getState().setSleepTimer(null);
+    });
+
     // Clicking the bridge completes the handoff immediately
-    fireEvent.click(bridge);
+    fireEvent.click(screen.getByTestId("track-handoff-bridge"));
     expect(usePlayerStore.getState().currentTrack?.id).toBe(TRACK_2.id);
     expect(screen.queryByTestId("track-handoff-bridge")).not.toBeInTheDocument();
+  });
+
+  it("does not seek the new track when ProgressScrubber drag is released after a track switch", () => {
+    usePlayerStore.getState().playTrack(TRACK_1, [TRACK_1, TRACK_2], 0);
+    usePlayerStore.getState().setStatus("playing");
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: TRACK_1.id,
+      currentTimeSec: 10,
+      durationSec: TRACK_1.durationSec,
+    });
+
+    renderWithRouter(<PlayerDock />);
+
+    const seekSlider = screen.getByRole("slider", { name: "Seek position" });
+    fireEvent.change(seekSlider, { target: { value: "90" } });
+
+    // Track auto-advances before pointer is released
+    act(() => {
+      usePlayerStore.getState().nextTrack("crossfade");
+    });
+    fireEvent.pointerUp(seekSlider);
+
+    expect(usePlayerStore.getState().currentTrack?.id).toBe(TRACK_2.id);
+    expect(usePlayerStore.getState().seekTargetSec).toBeNull();
+  });
+
+  it("closes only Sound Studio or Sleep Timer on Escape without dismissing ExpandedPlayer, and adjusts crossfade stepper", () => {
+    usePlayerStore.getState().setCrossfadeSeconds(5);
+    usePlayerStore.getState().playTrack(TRACK_1, [TRACK_1, TRACK_2], 0);
+    usePlayerStore.getState().setStatus("playing");
+    usePlayerStore.getState().setExpandedOpen(true);
+
+    renderWithRouter(<PlayerDock />);
+
+    const expanded = screen.getByRole("dialog", { name: "Expanded player" });
+
+    // Crossfade - / + stepper
+    fireEvent.click(within(expanded).getByRole("button", { name: "Decrease crossfade" }));
+    expect(usePlayerStore.getState().crossfadeSeconds).toBe(4);
+    fireEvent.click(within(expanded).getByRole("button", { name: "Increase crossfade" }));
+    expect(usePlayerStore.getState().crossfadeSeconds).toBe(5);
+
+    // Open Sound Studio inside ExpandedPlayer -> first Escape closes Sound Studio only
+    fireEvent.click(within(expanded).getByRole("button", { name: "Audio settings" }));
+    expect(screen.getByRole("dialog", { name: "Sound Studio" })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Sound Studio" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Expanded player" })).toBeInTheDocument();
+
+    // Open Sleep Timer inside ExpandedPlayer -> first Escape closes Sleep Timer only
+    fireEvent.click(within(expanded).getByRole("button", { name: "Sleep timer" }));
+    expect(screen.getByRole("menu", { name: "Sleep timer options" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Sleep timer options" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Expanded player" })).toBeInTheDocument();
+
+    // Second Escape now closes ExpandedPlayer
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Expanded player" })).not.toBeInTheDocument();
   });
 });

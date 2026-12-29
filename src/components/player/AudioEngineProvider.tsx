@@ -105,6 +105,7 @@ export function AudioEngineProvider() {
   const sponsorBlockCategories = useAudioDspStore(
     (s) => s.sponsorBlockCategories,
   );
+  const nativeAudioActive = useAudioDspStore((s) => s.nativeAudioActive);
   const ytmStatus = useYtMusicStore((s) => s.status);
 
   const ytmTrackerRef = useRef<YtmPlaybackSessionTracker | null>(null);
@@ -195,56 +196,61 @@ export function AudioEngineProvider() {
     const engine = getAudioEngine();
     engine.start();
 
-    const unbindMediaSession = bindMediaSessionHandlers({
-      onPlay: () => {
-        const store = usePlayerStore.getState();
-        if (
-          store.status === "paused" ||
-          store.status === "idle" ||
-          store.status === "error"
-        ) {
-          store.togglePlayPause();
-        }
-      },
-      onPause: () => {
-        const store = usePlayerStore.getState();
-        if (
-          store.status === "playing" ||
-          store.status === "loading" ||
-          store.status === "buffering" ||
-          store.status === "retrying"
-        ) {
-          store.togglePlayPause();
-        }
-      },
-      onPrevious: () => {
-        const currentTimeSec =
-          usePlaybackProgressStore.getState().currentTimeSec;
-        usePlayerStore.getState().previousTrack(currentTimeSec);
-      },
-      onNext: () => {
-        usePlayerStore.getState().nextTrack("manual");
-      },
-      onSeekTo: (seekTimeSec) => {
-        usePlayerStore.getState().requestSeek(seekTimeSec);
-      },
-      onSeekBackward: (offsetSec) => {
-        const currentTimeSec =
-          usePlaybackProgressStore.getState().currentTimeSec;
-        usePlayerStore
-          .getState()
-          .requestSeek(Math.max(0, currentTimeSec - offsetSec));
-      },
-      onSeekForward: (offsetSec) => {
-        const { currentTimeSec, durationSec } =
-          usePlaybackProgressStore.getState();
-        const target =
-          durationSec > 0
-            ? Math.min(durationSec, currentTimeSec + offsetSec)
-            : currentTimeSec + offsetSec;
-        usePlayerStore.getState().requestSeek(target);
-      },
-    });
+    // On Tauri Windows desktop, Rust SMTC (souvlaki) + global media shortcuts own hardware
+    // media keys. Binding WebView2 navigator.mediaSession as well causes double track skips
+    // and double play/pause toggles.
+    const unbindMediaSession = isTauriRuntime()
+      ? () => {}
+      : bindMediaSessionHandlers({
+          onPlay: () => {
+            const store = usePlayerStore.getState();
+            if (
+              store.status === "paused" ||
+              store.status === "idle" ||
+              store.status === "error"
+            ) {
+              store.togglePlayPause();
+            }
+          },
+          onPause: () => {
+            const store = usePlayerStore.getState();
+            if (
+              store.status === "playing" ||
+              store.status === "loading" ||
+              store.status === "buffering" ||
+              store.status === "retrying"
+            ) {
+              store.togglePlayPause();
+            }
+          },
+          onPrevious: () => {
+            const currentTimeSec =
+              usePlaybackProgressStore.getState().currentTimeSec;
+            usePlayerStore.getState().previousTrack(currentTimeSec);
+          },
+          onNext: () => {
+            usePlayerStore.getState().nextTrack("manual");
+          },
+          onSeekTo: (seekTimeSec) => {
+            usePlayerStore.getState().requestSeek(seekTimeSec);
+          },
+          onSeekBackward: (offsetSec) => {
+            const currentTimeSec =
+              usePlaybackProgressStore.getState().currentTimeSec;
+            usePlayerStore
+              .getState()
+              .requestSeek(Math.max(0, currentTimeSec - offsetSec));
+          },
+          onSeekForward: (offsetSec) => {
+            const { currentTimeSec, durationSec } =
+              usePlaybackProgressStore.getState();
+            const target =
+              durationSec > 0
+                ? Math.min(durationSec, currentTimeSec + offsetSec)
+                : currentTimeSec + offsetSec;
+            usePlayerStore.getState().requestSeek(target);
+          },
+        });
 
     const scheduleServerSync = () => {
       if (useAuthStore.getState().status !== "authenticated") {
@@ -322,10 +328,8 @@ export function AudioEngineProvider() {
       }
     });
 
-    const sleepAndMediaInterval = setInterval(() => {
+    const enforceSleepTimerIfExpired = () => {
       const store = usePlayerStore.getState();
-      const progress = usePlaybackProgressStore.getState();
-
       if (
         store.sleepTimerEndsAt !== null &&
         Date.now() >= store.sleepTimerEndsAt
@@ -341,13 +345,21 @@ export function AudioEngineProvider() {
         }
         toast({ title: "Sleep timer paused playback", tone: "neutral" });
       }
+    };
 
-      if (store.status === "playing") {
-        syncMediaSessionState({
-          status: store.status,
-          durationSec: progress.durationSec,
-          positionSec: progress.currentTimeSec,
-        });
+    const sleepAndMediaInterval = setInterval(() => {
+      enforceSleepTimerIfExpired();
+
+      if (!isTauriRuntime()) {
+        const store = usePlayerStore.getState();
+        const progress = usePlaybackProgressStore.getState();
+        if (store.status === "playing") {
+          syncMediaSessionState({
+            status: store.status,
+            durationSec: progress.durationSec,
+            positionSec: progress.currentTimeSec,
+          });
+        }
       }
     }, SLEEP_CHECK_INTERVAL_MS);
 
@@ -363,6 +375,17 @@ export function AudioEngineProvider() {
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") {
         flushPlaybackSnapshot();
+      } else if (document.visibilityState === "visible") {
+        if (isTauriRuntime()) {
+          void engine
+            .reconcileNativeState()
+            .catch(() => {})
+            .finally(() => {
+              enforceSleepTimerIfExpired();
+            });
+        } else {
+          enforceSleepTimerIfExpired();
+        }
       }
     };
     window.addEventListener("pagehide", flushPlaybackSnapshot);
@@ -372,14 +395,21 @@ export function AudioEngineProvider() {
 
     let isDisposed = false;
     let unlistenSaveSession: (() => void) | undefined;
-    if (
-      typeof window !== "undefined" &&
-      ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)
-    ) {
+    if (isTauriRuntime()) {
       void import("@tauri-apps/api/event")
         .then(({ listen }) =>
           listen("mussy:save-playback-session", () => {
+            // Persist current state synchronously first in case shutdown occurs immediately,
+            // then reconcile native Rust audio state and re-flush freshest track/position.
             flushPlaybackSnapshot();
+            void engine
+              .reconcileNativeState()
+              .then(() => {
+                if (!isDisposed) {
+                  flushPlaybackSnapshot();
+                }
+              })
+              .catch(() => {});
           }),
         )
         .then((unlisten) => {
@@ -412,12 +442,13 @@ export function AudioEngineProvider() {
     };
   }, [toast]);
 
-  // Sync MediaSession metadata whenever active track changes
+  // Sync MediaSession metadata whenever active track changes (web only; Rust SMTC owns desktop)
   useEffect(() => {
+    if (isTauriRuntime()) return;
     syncMediaSessionMetadata(currentTrack);
   }, [currentTrack]);
 
-  // Load SponsorBlock skip segments for YouTube tracks when enabled
+  // Load SponsorBlock skip segments for YouTube tracks when enabled (skip duplicate fetch when Rust native audio owns track)
   useEffect(() => {
     if (process.env.NODE_ENV === "test") return;
     const videoId =
@@ -430,10 +461,15 @@ export function AudioEngineProvider() {
       return;
     }
 
+    if (nativeAudioActive) {
+      return;
+    }
+
     let cancelled = false;
     void fetchSponsorBlockSegments(videoId, sponsorBlockCategories).then(
       (segments) => {
         if (cancelled) return;
+        if (useAudioDspStore.getState().nativeAudioActive) return;
         if (usePlayerStore.getState().currentTrack?.id !== currentTrack?.id) {
           return;
         }
@@ -451,6 +487,7 @@ export function AudioEngineProvider() {
     currentTrack?.externalVideoId,
     sponsorBlockEnabled,
     sponsorBlockCategories,
+    nativeAudioActive,
   ]);
 
   // Record track in local recently played when playback activates
@@ -568,17 +605,29 @@ export function AudioEngineProvider() {
     const videoId = currentTrack.externalVideoId;
     const trackId = currentTrack.id;
 
-    void fetchYtmRadio(videoId, 12).then((tracks) => {
-      if (cancelled || tracks.length === 0) return;
-      const latest = usePlayerStore.getState();
-      if (
-        latest.currentTrack?.id === trackId &&
-        latest.autoplayEnabled &&
-        latest.repeatMode === "off"
-      ) {
-        latest.appendAutoplayTracks(tracks, false);
-      }
-    });
+    void fetchYtmRadio(videoId, 12)
+      .then((tracks) => {
+        if (cancelled) return;
+        if (tracks.length === 0) {
+          if (radioSeededRef.current === seedKey) {
+            radioSeededRef.current = null;
+          }
+          return;
+        }
+        const latest = usePlayerStore.getState();
+        if (
+          latest.currentTrack?.id === trackId &&
+          latest.autoplayEnabled &&
+          latest.repeatMode === "off"
+        ) {
+          latest.appendAutoplayTracks(tracks, false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && radioSeededRef.current === seedKey) {
+          radioSeededRef.current = null;
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -593,8 +642,9 @@ export function AudioEngineProvider() {
     status,
   ]);
 
-  // Sync MediaSession playbackState when status changes
+  // Sync MediaSession playbackState when status changes (web only; Rust SMTC owns desktop)
   useEffect(() => {
+    if (isTauriRuntime()) return;
     const progress = usePlaybackProgressStore.getState();
     syncMediaSessionState({
       status,
@@ -696,7 +746,8 @@ export function AudioEngineProvider() {
         const willPause =
           store.status === "playing" ||
           store.status === "loading" ||
-          store.status === "buffering";
+          store.status === "buffering" ||
+          store.status === "retrying";
         store.togglePlayPause();
         showHud(
           willPause ? "pause" : "play",

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { CircleCheck } from "@/components/ui/CircleCheck";
 import {
   CollapsiblePanel,
@@ -19,6 +20,7 @@ export function SettingsAudioSection() {
   const { language } = useTranslation();
   const isVi = language === "vi";
 
+  const hydrate = useAudioDspStore((s) => s.hydrate);
   const audioQuality = useAudioDspStore((s) => s.audioQuality);
   const setAudioQuality = useAudioDspStore((s) => s.setAudioQuality);
   const directAudioEnabled = useAudioDspStore((s) => s.directAudioEnabled);
@@ -50,6 +52,14 @@ export function SettingsAudioSection() {
 
   const crossfadeSeconds = usePlayerStore((s) => s.crossfadeSeconds);
   const setCrossfadeSeconds = usePlayerStore((s) => s.setCrossfadeSeconds);
+
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
+  const dspDisabledByPref = !directAudioEnabled || preferVideoPlayback;
+  const crossfadePresets = ["0", "3", "5", "8", "12"];
+  const isCustomCrossfade = !crossfadePresets.includes(String(crossfadeSeconds));
 
   return (
     <div className="space-y-6">
@@ -92,22 +102,29 @@ export function SettingsAudioSection() {
           label={isVi ? "Chuyển bài chồng âm (Crossfade)" : "Crossfade duration"}
           description={
             isVi
-              ? "Đan âm mượt khi chuyển sang bài kế tiếp (0s để tắt)."
-              : "Smooth volume blend when transitioning to the next track (0s disables)."
+              ? `Đan âm mượt khi chuyển sang bài kế tiếp (0s để tắt)${isCustomCrossfade ? ` · Đang đặt ${crossfadeSeconds}s` : ""}.`
+              : `Smooth volume blend when transitioning to the next track (0s disables)${isCustomCrossfade ? ` · Currently ${crossfadeSeconds}s` : ""}.`
           }
         >
-          <SegmentedControl
-            ariaLabel={isVi ? "Thời gian chồng âm" : "Crossfade duration"}
-            value={String(crossfadeSeconds)}
-            onChange={(val) => setCrossfadeSeconds(Number(val))}
-            options={[
-              { id: "0", label: "0s" },
-              { id: "3", label: "3s" },
-              { id: "5", label: "5s" },
-              { id: "8", label: "8s" },
-              { id: "12", label: "12s" },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {isCustomCrossfade ? (
+              <span className="font-mono-time rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-2 py-1 text-[11.5px] font-semibold text-[var(--accent)]">
+                {crossfadeSeconds}s
+              </span>
+            ) : null}
+            <SegmentedControl
+              ariaLabel={isVi ? "Thời gian chồng âm" : "Crossfade duration"}
+              value={String(crossfadeSeconds)}
+              onChange={(val) => setCrossfadeSeconds(Number(val))}
+              options={[
+                { id: "0", label: "0s" },
+                { id: "3", label: "3s" },
+                { id: "5", label: "5s" },
+                { id: "8", label: "8s" },
+                { id: "12", label: "12s" },
+              ]}
+            />
+          </div>
         </SettingsControlRow>
 
         <SettingsToggleRow
@@ -128,13 +145,13 @@ export function SettingsAudioSection() {
         <SettingsToggleRow
           label={
             isVi
-              ? "Phát Video / MV thay vì chỉ âm thanh"
-              : "Prefer Video / MV playback"
+              ? "Chế độ tương thích YouTube IFrame"
+              : "YouTube IFrame compatibility mode"
           }
           description={
             isVi
-              ? "Hiển thị MV qua trình phát YouTube nhúng khi có video."
-              : "Uses embedded YouTube video player instead of audio-only stream."
+              ? "Dùng trình phát YouTube nhúng thay vì luồng âm thanh trực tiếp (tạm tắt toàn bộ hiệu ứng DSP)."
+              : "Uses embedded YouTube player instead of direct audio stream (disables all DSP effects)."
           }
           checked={preferVideoPlayback}
           onChange={setPreferVideoPlayback}
@@ -149,6 +166,28 @@ export function SettingsAudioSection() {
             : "Quick toggles; fine-tune presets and curves in Sound Studio on the player dock."
         }
       >
+        {dspDisabledByPref ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 bg-amber-500/10 px-4 py-2.5 text-[12px] text-amber-300"
+          >
+            <span>
+              {isVi
+                ? "Hiệu ứng DSP đang tạm ngưng vì Luồng Audio trực tiếp đang tắt hoặc Chế độ YouTube IFrame đang bật."
+                : "DSP effects are currently bypassed because Direct Audio is off or YouTube IFrame mode is enabled."}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setDirectAudioEnabled(true);
+                setPreferVideoPlayback(false);
+              }}
+              className="rounded-md bg-amber-500/20 px-2.5 py-1 text-[11.5px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/30"
+            >
+              {isVi ? "Bật lại DSP" : "Re-enable DSP"}
+            </button>
+          </div>
+        ) : null}
         <SettingsToggleRow
           label={isVi ? "Bộ chỉnh âm 10 dải tần (EQ)" : "10-Band Equalizer (EQ)"}
           checked={eqEnabled}

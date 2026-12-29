@@ -1,4 +1,4 @@
-export const CURRENT_APP_VERSION = "1.0.31";
+export const CURRENT_APP_VERSION = "1.0.32";
 export const CURRENT_APP_TAG = `v${CURRENT_APP_VERSION}`;
 export const CHANGELOG_SEEN_STORAGE_KEY = "mussy:last-seen-changelog:v1";
 
