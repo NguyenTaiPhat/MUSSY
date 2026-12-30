@@ -3,9 +3,13 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/layout/AppShell";
 import { PlayerDock } from "@/components/layout/PlayerDock";
+import { AmbientCoverCrossfade } from "@/components/player/CrossfadeCover";
+import { AmbientTrackBackdrop } from "@/components/theme/AmbientTrackBackdrop";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { clearTrackLyricsCache } from "@/lib/lyrics/use-track-lyrics";
+import { clearBakedAmbientCacheForTests } from "@/lib/theme/ambient-bake";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
+import { useDesktopStore } from "@/stores/desktop-store";
 import { useLanguageStore } from "@/stores/language-store";
 import {
   usePlaybackProgressStore,
@@ -68,7 +72,15 @@ const TRACK_2: PlayerTrack = {
 
 function resetAllStores() {
   clearTrackLyricsCache();
+  clearBakedAmbientCacheForTests();
   useLanguageStore.setState({ language: "en", hydrated: true });
+  useDesktopStore.setState({
+    backgroundMode: "dynamic",
+    backgroundIntensity: "balanced",
+    ambientMotionEnabled: true,
+    reduceMotion: false,
+    reduceBlur: false,
+  });
   useAudioDspStore.getState().resetAll();
   useUIStore.setState({
     sidebarCollapsed: false,
@@ -520,5 +532,77 @@ describe("Phase 3 Player UI", () => {
     // Second Escape now closes ExpandedPlayer
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Expanded player" })).not.toBeInTheDocument();
+  });
+
+  it("animates AmbientTrackBackdrop and AmbientCoverCrossfade in dynamic mode (including while paused) and disables drift in static or reduceMotion", () => {
+    usePlayerStore.getState().playTrack(TRACK_1, [TRACK_1, TRACK_2], 0);
+    usePlayerStore.getState().setStatus("paused");
+
+    const { container } = renderWithRouter(
+      <>
+        <AmbientTrackBackdrop />
+        <div data-testid="aurora-host">
+          <AmbientCoverCrossfade
+            coverUrl={TRACK_1.coverUrl}
+            drift="aurora"
+            opacityClassName="opacity-80"
+          />
+        </div>
+        <div data-testid="subtle-host">
+          <AmbientCoverCrossfade
+            coverUrl={TRACK_1.coverUrl}
+            drift="subtle"
+            pauseWhenExpanded
+            opacityClassName="opacity-70"
+          />
+        </div>
+      </>,
+    );
+
+    const backdrop = screen.getByTestId("ambient-track-backdrop");
+    const auroraHost = screen.getByTestId("aurora-host");
+    const subtleHost = screen.getByTestId("subtle-host");
+
+    // Dynamic mode stays gently animated even when paused
+    expect(backdrop.querySelector(".ambient-subtle-a")).toBeInTheDocument();
+    expect(backdrop.querySelector(".ambient-subtle-b.ambient-aurora-blend")).toBeInTheDocument();
+    expect(backdrop.querySelector(".ambient-drift-paused")).not.toBeInTheDocument();
+
+    expect(auroraHost.querySelector(".ambient-aurora-a")).toBeInTheDocument();
+    expect(auroraHost.querySelector(".ambient-aurora-b.ambient-aurora-blend")).toBeInTheDocument();
+    expect(auroraHost.querySelector(".ambient-drift-paused")).not.toBeInTheDocument();
+
+    expect(subtleHost.querySelector(".ambient-subtle-a")).toBeInTheDocument();
+    expect(subtleHost.querySelector(".ambient-subtle-b.ambient-aurora-blend")).toBeInTheDocument();
+    expect(subtleHost.querySelector(".ambient-drift-paused")).not.toBeInTheDocument();
+
+    // Opening ExpandedPlayer pauses backdrop and pauseWhenExpanded layers, keeping aurora active
+    act(() => {
+      usePlayerStore.getState().setExpandedOpen(true);
+    });
+    expect(backdrop.querySelectorAll(".ambient-drift-paused")).toHaveLength(2);
+    expect(subtleHost.querySelectorAll(".ambient-drift-paused")).toHaveLength(2);
+    expect(auroraHost.querySelector(".ambient-drift-paused")).not.toBeInTheDocument();
+
+    // Static background mode removes drift layers and falls back to static rendering
+    act(() => {
+      usePlayerStore.getState().setExpandedOpen(false);
+      useDesktopStore.setState({ backgroundMode: "static", ambientMotionEnabled: false });
+    });
+    expect(backdrop.querySelector(".ambient-subtle-a")).not.toBeInTheDocument();
+    expect(backdrop.querySelector(".ambient-subtle-b")).not.toBeInTheDocument();
+    expect(auroraHost.querySelector(".ambient-aurora-a")).not.toBeInTheDocument();
+    expect(auroraHost.querySelector(".ambient-aurora-b")).not.toBeInTheDocument();
+
+    // Re-enabling dynamic with reduceMotion=true also disables drift layers
+    act(() => {
+      useDesktopStore.setState({
+        backgroundMode: "dynamic",
+        ambientMotionEnabled: true,
+        reduceMotion: true,
+      });
+    });
+    expect(container.querySelector(".ambient-subtle-a")).not.toBeInTheDocument();
+    expect(container.querySelector(".ambient-aurora-a")).not.toBeInTheDocument();
   });
 });

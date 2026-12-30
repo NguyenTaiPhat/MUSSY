@@ -31,7 +31,6 @@ import {
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { TrackRow } from "@/components/catalog/TrackRow";
-import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import {
   loadYouTubeIframeApi,
   type YTPlayerInstance,
@@ -1698,77 +1697,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         ) : null,
       )}
 
-      {/* 4. Videos 16:9 Horizontal Shelf */}
-      {videos.length > 0 ? (
-        <section aria-label="Music videos" className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
-              Video
-            </h2>
-            <span className="font-mono-time text-[12.5px] text-[var(--text-muted)]">
-              {videos.length}
-            </span>
-          </div>
-          <div className="no-scrollbar flex gap-4 overflow-x-auto pb-2">
-            {videos.map((video, idx) => (
-              <button
-                key={video.id}
-                type="button"
-                onClick={() => playTrack(video, videos, idx)}
-                onContextMenu={(e) =>
-                  openTrackContextMenu(e, {
-                    track: video,
-                    queue: videos,
-                    index: idx,
-                  })
-                }
-                className="mussy-focus-ring group flex w-[240px] shrink-0 cursor-pointer flex-col gap-2 text-left sm:w-[270px]"
-              >
-                <div className="relative aspect-video w-full overflow-hidden rounded-[14px] bg-[var(--bg-raised)] shadow-md">
-                  {video.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={
-                        upgradeArtworkUrl(video.coverUrl, { mode: "thumb" }) ??
-                        video.coverUrl
-                      }
-                      alt={video.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onLoad={handleArtworkImgLoad}
-                      onError={handleArtworkImgError}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center">
-                      <Clapperboard size={28} className="text-[var(--text-muted)]" />
-                    </div>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-2.5 bottom-2.5 flex h-9 w-9 translate-y-2 items-center justify-center rounded-full bg-black/70 text-white opacity-0 backdrop-blur-md transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100"
-                  >
-                    <Play size={15} fill="currentColor" strokeWidth={0} className="ml-0.5" />
-                  </span>
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <p className="line-clamp-2 text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
-                    {formatCollabText(video.title)}
-                  </p>
-                  {video.albumTitle ? (
-                    <p className="truncate text-[12px] text-[var(--text-muted)]">
-                      {video.albumTitle}
-                    </p>
-                  ) : null}
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* 5. Related Artists Circular Shelf */}
+      {/* 4. Related Artists Circular Shelf */}
       {relatedArtists.length > 0 ? (
         <section aria-label="Related artists" className="space-y-3.5">
           <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
@@ -1817,7 +1746,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         </section>
       ) : null}
 
-      {/* 6. About / Bio Section (Borderless + Source Link) */}
+      {/* 5. About / Bio Section (Borderless + Source Link) */}
       {artist.bio ? (
         <section aria-label="About artist" className="space-y-2.5 pt-2">
           <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">

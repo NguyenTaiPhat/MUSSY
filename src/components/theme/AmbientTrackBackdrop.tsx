@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAmbientMotion } from "@/components/player/CrossfadeCover";
 import { useBakedAmbientBackdrop } from "@/lib/theme/ambient-bake";
 import { getAmbientCoverUrl } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
@@ -27,6 +28,75 @@ const LIGHT_INTENSITY_OPACITY: Record<BackgroundIntensity, number> = {
   vivid: 0.74,
 };
 
+function BakedAmbientImg({
+  src,
+  saturate,
+  brightness,
+  fallbackFilterStyle,
+  isLight,
+  driftEnabled,
+  pausedClass,
+}: {
+  src: string;
+  saturate: number;
+  brightness: number;
+  fallbackFilterStyle: string;
+  isLight: boolean;
+  driftEnabled: boolean;
+  pausedClass?: string;
+}) {
+  const baked = useBakedAmbientBackdrop(src, { saturate, brightness });
+  const useBaked = baked.isBaked && Boolean(baked.url);
+  const resolvedSrc = useBaked && baked.url ? baked.url : src;
+  const imgStyle = useBaked ? undefined : { filter: fallbackFilterStyle };
+
+  if (!driftEnabled) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={resolvedSrc}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full scale-110 object-cover"
+        style={imgStyle}
+      />
+    );
+  }
+
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={resolvedSrc}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className={cn(
+          "absolute -inset-[16%] h-[132%] w-[132%] max-w-none object-cover ambient-subtle-a",
+          pausedClass,
+        )}
+        style={imgStyle}
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={resolvedSrc}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className={cn(
+          "ambient-aurora-blend absolute -inset-[16%] h-[132%] w-[132%] max-w-none object-cover ambient-subtle-b",
+          pausedClass,
+        )}
+        style={{
+          ...imgStyle,
+          opacity: isLight ? 0.52 : 0.65,
+        }}
+      />
+    </>
+  );
+}
+
 /**
  * Full-app ambient background that tints the window from the playing track's cover art.
  * Honors `backgroundMode` ("dynamic" | "static" | "solid"), `backgroundIntensity`, and
@@ -39,6 +109,7 @@ export function AmbientTrackBackdrop() {
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
   const backgroundIntensity = useDesktopStore((s) => s.backgroundIntensity);
   const reduceBlur = useDesktopStore((s) => s.reduceBlur);
+  const motion = useAmbientMotion(true);
   const isLight = theme === "light";
   const saturateAmount =
     backgroundIntensity === "subtle"
@@ -51,10 +122,6 @@ export function AmbientTrackBackdrop() {
           ? 1.85
           : 2.05;
   const brightnessAmount = isLight ? 1.12 : 1.06;
-  const bakedCurrent = useBakedAmbientBackdrop(
-    backgroundMode === "solid" ? null : coverUrl,
-    { saturate: saturateAmount, brightness: brightnessAmount },
-  );
 
   const [pair, setPair] = useState<CoverState>({
     current: coverUrl,
@@ -84,26 +151,12 @@ export function AmbientTrackBackdrop() {
     return null;
   }
 
-  const fallbackFilterStyle = isLight
-    ? `blur(${reduceBlur ? 16 : 24}px) saturate(${saturateAmount}) brightness(${brightnessAmount})`
-    : `blur(${reduceBlur ? 16 : 24}px) saturate(${saturateAmount}) brightness(${brightnessAmount})`;
+  const fallbackFilterStyle = `blur(${reduceBlur ? 16 : 24}px) saturate(${saturateAmount}) brightness(${brightnessAmount})`;
   const layerOpacity = isLight
     ? LIGHT_INTENSITY_OPACITY[backgroundIntensity]
     : DARK_INTENSITY_OPACITY[backgroundIntensity];
-
-  const renderAmbientImage = (src: string, isCurrent: boolean) => {
-    const useBaked = isCurrent && bakedCurrent.isBaked && bakedCurrent.url;
-    return (
-      <img
-        src={useBaked ? bakedCurrent.url! : src}
-        alt=""
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 h-full w-full scale-110 object-cover"
-        style={useBaked ? undefined : { filter: fallbackFilterStyle }}
-      />
-    );
-  };
+  const driftEnabled = motion.enabled && backgroundMode === "dynamic";
+  const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
 
   return (
     <div
@@ -122,7 +175,15 @@ export function AmbientTrackBackdrop() {
             key={`prev-${pair.seq}-${pair.previous}`}
             className="absolute inset-0"
           >
-            {renderAmbientImage(pair.previous, false)}
+            <BakedAmbientImg
+              src={pair.previous}
+              saturate={saturateAmount}
+              brightness={brightnessAmount}
+              fallbackFilterStyle={fallbackFilterStyle}
+              isLight={isLight}
+              driftEnabled={driftEnabled}
+              pausedClass={pausedClass}
+            />
           </div>
         ) : null}
 
@@ -135,7 +196,15 @@ export function AmbientTrackBackdrop() {
               pair.seq > 0 && !reduceBlur && "animate-ambient-crossfade",
             )}
           >
-            {renderAmbientImage(pair.current, true)}
+            <BakedAmbientImg
+              src={pair.current}
+              saturate={saturateAmount}
+              brightness={brightnessAmount}
+              fallbackFilterStyle={fallbackFilterStyle}
+              isLight={isLight}
+              driftEnabled={driftEnabled}
+              pausedClass={pausedClass}
+            />
           </div>
         ) : null}
       </div>

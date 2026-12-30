@@ -15,8 +15,9 @@ export type AmbientDriftMode = "none" | "aurora" | "subtle";
 
 /**
  * Tracks whether ambient background drift should be mounted and actively running.
- * Automatically pauses when playback is paused, window is hidden/minimized to tray,
- * obscured by ExpandedPlayer (when requested), or disabled in Settings.
+ * Stays gently alive while paused so dynamic backdrops feel responsive; automatically
+ * pauses when the window is hidden/minimized to tray, obscured by ExpandedPlayer
+ * (when requested), or disabled in Settings.
  */
 export function useAmbientMotion(pauseWhenExpanded = false) {
   const ambientMotionEnabled = useDesktopStore((s) => s.ambientMotionEnabled);
@@ -25,12 +26,6 @@ export function useAmbientMotion(pauseWhenExpanded = false) {
   const enabled =
     backgroundMode === "dynamic" && ambientMotionEnabled && !reduceMotion;
   const expandedOpen = usePlayerStore((s) => s.expandedOpen);
-  const isPlaying = usePlayerStore(
-    (s) =>
-      s.status === "playing" ||
-      s.status === "loading" ||
-      s.status === "buffering",
-  );
   const [isVisible, setIsVisible] = useState<boolean>(() =>
     typeof document === "undefined"
       ? true
@@ -50,11 +45,7 @@ export function useAmbientMotion(pauseWhenExpanded = false) {
 
   return {
     enabled,
-    running:
-      enabled &&
-      isPlaying &&
-      isVisible &&
-      (!pauseWhenExpanded || !expandedOpen),
+    running: enabled && isVisible && (!pauseWhenExpanded || !expandedOpen),
   };
 }
 
@@ -84,20 +75,94 @@ interface CoverPair {
   seq: number;
 }
 
+const AURORA_FEATHER_MASK =
+  "radial-gradient(closest-side, #000 56%, transparent 100%)";
+
 function BakedAmbientCoverLayer({
   url,
   saturate,
   brightness,
+  drift,
+  motionEnabled,
+  pausedClass,
   fallbackClassName,
 }: {
   url: string;
   saturate: number;
   brightness: number;
+  drift: AmbientDriftMode;
+  motionEnabled: boolean;
+  pausedClass?: string;
   fallbackClassName?: string;
 }) {
   const baked = useBakedAmbientBackdrop(url, { saturate, brightness });
   const usingBaked = baked.isBaked && Boolean(baked.url);
   const resolvedUrl = usingBaked && baked.url ? baked.url : url;
+  const bgStyle = { backgroundImage: `url("${resolvedUrl}")` };
+
+  if (drift === "aurora" && motionEnabled) {
+    const maskStyle = usingBaked
+      ? {
+          WebkitMaskImage: AURORA_FEATHER_MASK,
+          maskImage: AURORA_FEATHER_MASK,
+        }
+      : undefined;
+
+    return (
+      <>
+        {usingBaked ? (
+          <div
+            className="absolute inset-0 scale-110 bg-cover bg-center opacity-55"
+            style={bgStyle}
+          />
+        ) : null}
+        <div
+          className={cn(
+            "absolute top-1/2 left-1/2 -mt-[46vmax] -ml-[46vmax] h-[92vmax] w-[92vmax] max-w-none rounded-full bg-cover bg-center ambient-aurora-a",
+            !usingBaked &&
+              "blur-[44px] saturate-[215%] brightness-[1.16] md:blur-[54px]",
+            pausedClass,
+          )}
+          style={{ ...bgStyle, ...maskStyle }}
+        />
+        <div
+          className={cn(
+            "ambient-aurora-blend absolute top-1/2 left-1/2 -mt-[46vmax] -ml-[46vmax] h-[92vmax] w-[92vmax] max-w-none rounded-full bg-cover bg-center ambient-aurora-b",
+            !usingBaked &&
+              "blur-[48px] saturate-[225%] brightness-[1.2] md:blur-[58px]",
+            pausedClass,
+          )}
+          style={{ ...bgStyle, ...maskStyle, opacity: 0.78 }}
+        />
+      </>
+    );
+  }
+
+  if (drift === "subtle" && motionEnabled) {
+    const subtleBase = usingBaked
+      ? "absolute -inset-[14%] bg-cover bg-center"
+      : (fallbackClassName ??
+        "absolute -inset-[14%] bg-cover bg-center blur-[36px] saturate-[185%] brightness-[1.1]");
+
+    return (
+      <>
+        <div
+          className={cn(subtleBase, "ambient-subtle-a", pausedClass)}
+          style={bgStyle}
+        />
+        <div
+          className={cn(
+            "ambient-aurora-blend",
+            subtleBase,
+            "ambient-subtle-b",
+            pausedClass,
+          )}
+          style={{ ...bgStyle, opacity: 0.62 }}
+        />
+      </>
+    );
+  }
+
   return (
     <div
       className={
@@ -105,7 +170,7 @@ function BakedAmbientCoverLayer({
           ? "absolute inset-0 scale-110 bg-cover bg-center"
           : fallbackClassName
       }
-      style={{ backgroundImage: `url("${resolvedUrl}")` }}
+      style={bgStyle}
     />
   );
 }
@@ -120,6 +185,7 @@ export function AmbientCoverCrossfade({
   className,
   opacityClassName,
   drift = "none",
+  pauseWhenExpanded = false,
   fallback,
 }: {
   coverUrl: string | null;
@@ -130,6 +196,8 @@ export function AmbientCoverCrossfade({
   fallback?: ReactNode;
 }) {
   const backgroundMode = useDesktopStore((s) => s.backgroundMode);
+  const motion = useAmbientMotion(pauseWhenExpanded);
+  const pausedClass = !motion.running ? "ambient-drift-paused" : undefined;
   const ambientUrl = getAmbientCoverUrl(coverUrl);
   const saturate = drift === "aurora" ? 2.1 : 1.85;
   const brightness = drift === "aurora" ? 1.14 : 1.08;
@@ -161,7 +229,7 @@ export function AmbientCoverCrossfade({
     return fallback ?? null;
   }
 
-  // Render pre-blurred 64x64 atmospheric canvas texture (zero live 60fps blur passes)
+  // Render pre-blurred 96x96 atmospheric canvas texture (zero live 60fps blur passes)
   // Both outgoing (pair.previous) and incoming (pair.current) read from the baked texture cache
   // so track switches never flash back to unbaked live CSS blur filters.
   const renderCoverLayers = (url: string) => (
@@ -169,6 +237,9 @@ export function AmbientCoverCrossfade({
       url={url}
       saturate={saturate}
       brightness={brightness}
+      drift={drift}
+      motionEnabled={motion.enabled}
+      pausedClass={pausedClass}
       fallbackClassName={className}
     />
   );

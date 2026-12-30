@@ -369,4 +369,48 @@ describe("ArtistView sorting, filtering, play counts & playback queue", () => {
       screen.getByText("Chưa có dữ liệu lượt xem cho nghệ sĩ này."),
     ).toBeInTheDocument();
   });
+
+  it("does not render a standalone Music videos / Video shelf even when profile.videos is populated", async () => {
+    const profile: ArtistProfile = {
+      ...buildArtistProfile(),
+      videos: [
+        makeTrack({
+          id: "mv-1",
+          title: "Chạy Ngay Đi (Official Music Video)",
+          externalVideoId: "32sYGCOYJUM",
+        }),
+        makeTrack({
+          id: "mv-2",
+          title: "Hãy Trao Cho Anh (Official MV)",
+          externalVideoId: "knW7-x7Y7RE",
+        }),
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: profile, error: null }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    renderArtist();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Sơn Tùng M-TP" })).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByRole("region", { name: "Music videos" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /^Video$/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Chạy Ngay Đi (Official Music Video)"),
+    ).not.toBeInTheDocument();
+    // Optional silent hero banner backdrop toggle still works using video IDs
+    expect(
+      screen.getByRole("button", { name: "Chuyển bìa sang video nền" }),
+    ).toBeInTheDocument();
+  });
 });

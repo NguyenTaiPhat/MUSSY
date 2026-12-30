@@ -18,51 +18,152 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Generate release notes from git commits
-        id: changelog
-        shell: pwsh
-        run: |
-          $prevTag = ""
-          try {
-            $prevTag = (git describe --tags --abbrev=0 "HEAD~1" 2>$null).Trim()
-          } catch {
-            $prevTag = ""
-          }
-
-          if ($prevTag) {
-            $rawCommits = git log "$prevTag..HEAD" --no-merges --pretty=format:"%s"
-          } else {
-            $rawCommits = git log -n 10 --no-merges --pretty=format:"%s"
-          }
-
-          $bullets = @()
-          foreach ($line in $rawCommits) {
-            $msg = $line.Trim()
-            if (-not $msg) { continue }
-            if ($msg -match '^(feat|fix|polish|chore|docs)\(landing\):') { continue }
-            $bullets += "- $msg"
-          }
-
-          if ($bullets.Count -eq 0) {
-            $bullets = @("- Cập nhật cải tiến hiệu năng và độ ổn định cho Mussy Windows.")
-          }
-
-          $body = @(
-            "### Có gì mới"
-            ($bullets -join "`n")
-            ""
-            "Tải file .exe (NSIS) hoặc .msi bên dưới, hoặc cập nhật tự động ngay trong ứng dụng."
-          ) -join "`n"
-
-          "body<<EOF_CHANGELOG" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          $body | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "EOF_CHANGELOG" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      - name: Generate release notes from curated changelog or git commits
+        id: changelog
+        shell: pwsh
+        run: |
+          $tagName = if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME) {
+            $env:GITHUB_REF_NAME.Trim()
+          } else {
+            ""
+          }
+
+          $env:RELEASE_TAG = $tagName
+          $tmpScript = Join-Path ([System.IO.Path]::GetTempPath()) "mussy-gen-notes.cjs"
+          $script = @'
+          const fs = require("fs");
+          const { execSync } = require("child_process");
+
+          function extractCuratedBullets(tag) {
+            if (!tag) return null;
+            let src;
+            try {
+              src = fs.readFileSync("src/data/changelog.ts", "utf8").replace(/\r\n/g, "\n");
+            } catch {
+              return null;
+            }
+            const tagMarker = `tag: "${tag}"`;
+            const startIdx = src.indexOf(tagMarker);
+            if (startIdx < 0) return null;
+
+            const nextEntryIdx = src.indexOf('\n  {\n    version:', startIdx + tagMarker.length);
+            const block = src.slice(startIdx, nextEntryIdx > 0 ? nextEntryIdx : undefined);
+
+            const extractViStrings = (sectionName) => {
+              const secRe = new RegExp(`${sectionName}:\\s*\\[([\\s\\S]*?)\\n    \\],`);
+              const m = block.match(secRe);
+              if (!m) return [];
+              const results = [];
+              const viRe = /vi:\s*"((?:\\.|[^"\\])*)"/g;
+              let item;
+              while ((item = viRe.exec(m[1])) !== null) {
+                try {
+                  results.push(JSON.parse(`"${item[1]}"`));
+                } catch {
+                  results.push(item[1]);
+                }
+              }
+              return results;
+            };
+
+            const titleMatch = block.match(/title:\s*\{\s*vi:\s*"((?:\\.|[^"\\])*)"/);
+            let titleVi = null;
+            if (titleMatch) {
+              try {
+                titleVi = JSON.parse(`"${titleMatch[1]}"`);
+              } catch {
+                titleVi = titleMatch[1];
+              }
+            }
+
+            const highlights = extractViStrings("highlights");
+            const changes = extractViStrings("changes");
+            const lines = highlights.length > 0 ? highlights : changes.slice(0, 4);
+            if (lines.length === 0) return null;
+            return { titleVi, lines };
+          }
+
+          let tag = (process.env.RELEASE_TAG || "").trim();
+          if (!tag) {
+            try {
+              const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+              if (pkg.version) tag = `v${pkg.version}`;
+            } catch {}
+          }
+
+          const curated = extractCuratedBullets(tag);
+          let bullets = [];
+          let heading = "### C\u00f3 g\u00ec m\u1edbi";
+
+          if (curated) {
+            if (curated.titleVi) {
+              heading = `### C\u00f3 g\u00ec m\u1edbi \u2014 ${curated.titleVi}`;
+            }
+            bullets = curated.lines.map((line) => `- ${line}`);
+          } else {
+            let prevTag = "";
+            try {
+              prevTag = execSync("git describe --tags --abbrev=0 HEAD~1", {
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "ignore"],
+              }).trim();
+            } catch {}
+
+            const gitCmd = prevTag
+              ? `git log "${prevTag}..HEAD" --no-merges --pretty=format:"%s"`
+              : `git log -n 10 --no-merges --pretty=format:"%s"`;
+            let rawCommits = "";
+            try {
+              rawCommits = execSync(gitCmd, { encoding: "utf8" });
+            } catch {}
+
+            const prefixRe = /^(?:release:\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*|release\([^)]*\):\s*|(?:chore|feat|fix|polish|refactor)(?:\([^)]*\))?:\s*)/i;
+            for (const line of rawCommits.split(/\r?\n/)) {
+              const msg = line.trim();
+              if (!msg) continue;
+              if (/^(feat|fix|polish|chore|docs)\(landing\):/i.test(msg)) continue;
+              const cleaned = msg.replace(prefixRe, "").trim();
+              if (!cleaned) continue;
+              const formatted = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+              bullets.push(`- ${formatted}`);
+            }
+
+            if (bullets.length === 0) {
+              bullets.push("- C\u1eadp nh\u1eadt c\u1ea3i ti\u1ebfn hi\u1ec7u n\u0103ng v\u00e0 \u0111\u1ed9 \u1ed5n \u0111\u1ecbnh cho Mussy Windows.");
+            }
+          }
+
+          const body = [
+            heading,
+            bullets.join("\n"),
+            "",
+            "T\u1ea3i file .exe (NSIS) ho\u1eb7c .msi b\u00ean d\u01b0\u1edbi, ho\u1eb7c c\u1eadp nh\u1eadt t\u1ef1 \u0111\u1ed9ng ngay trong \u1ee9ng d\u1ee5ng.",
+          ].join("\n");
+
+          if (process.env.GITHUB_OUTPUT) {
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `body<<EOF_CHANGELOG\n${body}\nEOF_CHANGELOG\n`,
+              "utf8",
+            );
+          } else {
+            process.stdout.write(body + "\n");
+          }
+          '@
+
+          [System.IO.File]::WriteAllText($tmpScript, $script, [System.Text.UTF8Encoding]::new($false))
+          node $tmpScript
+          $nodeExit = $LASTEXITCODE
+          Remove-Item $tmpScript -Force -ErrorAction SilentlyContinue
+          if ($nodeExit -ne 0) {
+            throw "Failed to generate release notes body (exit $nodeExit)"
+          }
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable

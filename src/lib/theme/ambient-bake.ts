@@ -17,10 +17,9 @@ function rememberBaked(key: string, dataUrl: string): void {
 }
 
 /**
- * Pre-renders a softly blurred 64x64 atmospheric backdrop image ONCE per artwork URL
- * on an offscreen canvas. Replacing live 60fps `filter: blur(42px-58px)` CSS layers
- * with a tiny pre-blurred texture eliminates continuous GPU Gaussian blur recomposition
- * underneath translucent `backdrop-filter` panels.
+ * Pre-renders a softly blurred 96x96 atmospheric backdrop image ONCE per artwork URL
+ * on an offscreen canvas. Preserves distinct color pools for smooth GPU-only aurora drift
+ * while eliminating continuous 60fps Gaussian blur recomposition under translucent panels.
  */
 export function useBakedAmbientBackdrop(
   src: string | null,
@@ -63,8 +62,9 @@ export function useBakedAmbientBackdrop(
     img.onload = () => {
       if (cancelled) return;
       try {
-        // Two-pass downscale + light blur onto a 64x64 offscreen canvas (~16KB GPU texture)
-        const size = 64;
+        // Downscale + soft blur onto a 96x96 offscreen canvas (~36KB GPU texture)
+        // Keeps distinct color pools visible so dual-layer drift flows visibly without live CSS blur.
+        const size = 96;
         const canvas = document.createElement("canvas");
         canvas.width = size;
         canvas.height = size;
@@ -74,11 +74,11 @@ export function useBakedAmbientBackdrop(
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
         if ("filter" in ctx) {
-          ctx.filter = `blur(7px) saturate(${saturate}) brightness(${brightness})`;
+          ctx.filter = `blur(4.5px) saturate(${saturate}) brightness(${brightness})`;
         }
         // Overscan draw prevents darkened blur edges at canvas borders
         ctx.drawImage(img, -10, -10, size + 20, size + 20);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
         if (dataUrl && dataUrl.startsWith("data:image/")) {
           rememberBaked(cacheKey, dataUrl);
           if (!cancelled) {

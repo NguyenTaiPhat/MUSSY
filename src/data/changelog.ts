@@ -40,6 +40,56 @@ export {
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: "1.0.34",
+    tag: "v1.0.34",
+    date: "2026-12-30",
+    title: {
+      vi: "Khôi phục Nền Động Aurora, Sửa Banner Cập Nhật & Gọn Gàng Trang Nghệ Sĩ",
+      en: "Restored Liquid Aurora Ambient Motion, UpdateBanner Fix & Streamlined Artist Page",
+    },
+    summary: {
+      vi: "Khôi phục chuyển động nền động cực quang mượt mà bằng GPU trên toàn bộ ứng dụng, sửa triệt để lỗi banner cập nhật bị đè/xuyên chữ kèm trích xuất ghi chú tiếng Việt tự động, và bỏ mục Video 16:9 trên trang Nghệ sĩ để tập trung trọn vẹn cho âm nhạc.",
+      en: "Restored smooth GPU-composited liquid aurora ambient motion across the app, fixed UpdateBanner overlap and bleed-through with automated curated release notes, and removed the standalone 16:9 Video shelf on Artist pages to keep Mussy focused on music.",
+    },
+    highlights: [
+      {
+        vi: "Khôi phục nền động cực quang (Liquid Aurora) mượt mà 2 lớp ngược chiều bằng GPU trên Màn hình phát lớn, Thanh bên phải và Nền toàn ứng dụng",
+        en: "Restored smooth dual-layer GPU-composited liquid aurora motion across ExpandedPlayer, RightPanel, and full-app AmbientTrackBackdrop",
+      },
+      {
+        vi: "Sửa lỗi Banner Cập nhật (UpdateBanner) bị đè thanh điều hướng & xuyên chữ: đặt nổi trên PlayerDock, nền đặc dễ đọc, hiển thị trọn nội dung và tự động trích xuất ghi chú tiếng Việt khi phát hành",
+        en: "Fixed UpdateBanner overlap & bleed-through: portaled clear of TopBar & PlayerDock with opaque dark/light surface, full wrapped notes, clean git-prefix stripping, and automated release changelog extraction",
+      },
+      {
+        vi: "Bỏ mục Video 16:9 trên trang Nghệ sĩ để giữ trải nghiệm nghe nhạc gọn gàng, tập trung",
+        en: "Removed the standalone 16:9 Video shelf from Artist pages to keep Mussy focused cleanly on music playback",
+      },
+    ],
+    changes: [
+      {
+        category: "fix",
+        text: {
+          vi: "Khôi phục nền động cực quang bằng texture tiền xử lý 96×96 không dùng live CSS blur: 2 lớp trôi ngược chiều cùng mặt nạ tròn mờ viền mượt trên ExpandedPlayer, RightPanel và AmbientTrackBackdrop; duy trì chuyển động nhẹ nhàng cả khi tạm dừng ở chế độ Nền động và tự tạm ngừng khi ẩn xuống Khay hệ thống, chọn Nền tĩnh hoặc bật Giảm chuyển động.",
+          en: "Restored GPU-composited liquid aurora ambient motion across ExpandedPlayer, RightPanel, and full-app AmbientTrackBackdrop using dual counter-drifting pre-baked 96×96 textures and a feathered circular aurora mask; stays smoothly animated while paused in Dynamic mode and pauses automatically in System Tray, Static mode, or Reduce Motion.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa bố cục & độ tương phản của UpdateBanner: render qua Portal vào document.body (bottom-[96px] z-[105]) tách khỏi TopBar và PlayerDock, dùng nền đặc tối/sáng loại bỏ xuyên chữ, bỏ cắt dòng (line-clamp-2), lọc sạch tiền tố git (release/feat/fix/chore) và tự động trích xuất ghi chú tiếng Việt từ changelog trong workflow phát hành.",
+          en: "Fixed UpdateBanner overlap & readability: portaled to document.body at bottom-[96px] z-[105] clear of TopBar and PlayerDock, switched to an opaque dark/light surface to eliminate bleed-through, removed line-clamp-2 truncation, stripped raw git commit prefixes, and wired automated curated Vietnamese changelog extraction in .github/workflows/release.yml.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Loại bỏ hàng thẻ Video 16:9 riêng lẻ trên trang Nghệ sĩ (giữ nguyên tùy chọn video nền không tiếng trên ảnh bìa Nghệ sĩ) để giao diện gọn gàng và tập trung hoàn toàn vào nghe nhạc.",
+          en: "Removed the standalone 16:9 Music Videos shelf on Artist pages (while retaining the optional silent animated hero banner backdrop) so Mussy stays cleanly focused on music playback.",
+        },
+      },
+    ],
+  },
+  {
     version: "1.0.33",
     tag: "v1.0.33",
     date: "2026-12-30",

@@ -1,6 +1,16 @@
-export const CURRENT_APP_VERSION = "1.0.33";
+export const CURRENT_APP_VERSION = "1.0.34";
 export const CURRENT_APP_TAG = `v${CURRENT_APP_VERSION}`;
 export const CHANGELOG_SEEN_STORAGE_KEY = "mussy:last-seen-changelog:v1";
+
+const GIT_COMMIT_PREFIX_RE =
+  /^(?:release:\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*|release\([^)]*\):\s*|(?:chore|feat|fix|polish|refactor)(?:\([^)]*\))?:\s*)/i;
+
+function cleanUpdateNoteLine(rawLine: string): string {
+  const withoutBullet = rawLine.replace(/^([-*•]|\d+\.)\s+/, "").trim();
+  const withoutPrefix = withoutBullet.replace(GIT_COMMIT_PREFIX_RE, "").trim();
+  if (!withoutPrefix) return "";
+  return withoutPrefix.charAt(0).toUpperCase() + withoutPrefix.slice(1);
+}
 
 /**
  * Extracts clean bullet lines from raw GitHub / Tauri updater release notes markdown.
@@ -23,7 +33,7 @@ export function parseUpdateNotesLines(rawNotes: string | null | undefined): stri
       }
       return true;
     })
-    .map((line) => line.replace(/^([-*•]|\d+\.)\s+/, "").trim())
+    .map(cleanUpdateNoteLine)
     .filter(Boolean)
     .slice(0, 6);
 }

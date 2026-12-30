@@ -88,6 +88,7 @@ describe("In-App Changelog Modal & UpdateBanner Release Notes", () => {
     const fixTab = within(dialog).getByRole("tab", { name: /Sửa lỗi/i });
     fireEvent.click(fixTab);
     expect(fixTab).toHaveAttribute("aria-selected", "true");
+    expect(within(dialog).getAllByText("v1.0.34").length).toBeGreaterThanOrEqual(1);
     expect(within(dialog).getAllByText("v1.0.33").length).toBeGreaterThanOrEqual(1);
     expect(within(dialog).getAllByText("v1.0.32").length).toBeGreaterThanOrEqual(1);
     expect(within(dialog).getAllByText("v1.0.27").length).toBeGreaterThanOrEqual(1);
@@ -98,28 +99,58 @@ describe("In-App Changelog Modal & UpdateBanner Release Notes", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("renders parsed release notes inside UpdateBanner when an update is available", () => {
+  it("portals UpdateBanner to document.body at bottom-[96px] z-[105] with opaque surface, strips raw git prefixes, and avoids line-clamp-2 truncation", () => {
     useDesktopStore.setState({
       updateStatus: "available",
-      availableVersion: "1.0.34",
+      availableVersion: "1.0.35",
       updateNotes:
-        "### Có gì mới\n- feat: Pure-Rust WASAPI audio engine\n- fix: Smooth tray wake resync\n\nTải file `.exe` (NSIS) hoặc `.msi` bên dưới.",
+        "### Có gì mới\n- release: v1.0.35 artist page sorting & filtering, redesigned ChangelogModal, and full-bleed Desktop Widgets\n- feat(audio): pure-Rust WASAPI audio engine\n- fix: smooth tray wake resync\n\nTải file `.exe` (NSIS) hoặc `.msi` bên dưới.",
     });
 
-    render(<UpdateBanner />);
+    const { container } = render(
+      <div className="relative z-10" data-testid="banner-trapped-parent">
+        <UpdateBanner />
+      </div>,
+    );
 
-    expect(screen.getByText(/Có bản cập nhật mới v1\.0\.34/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pure-Rust WASAPI audio engine/i)).toBeInTheDocument();
-    expect(screen.getByText(/Smooth tray wake resync/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Tải file/i)).not.toBeInTheDocument();
+    const trappedParent = container.querySelector('[data-testid="banner-trapped-parent"]')!;
+    expect(within(trappedParent as HTMLElement).queryByTestId("update-banner")).not.toBeInTheDocument();
+
+    const banner = screen.getByTestId("update-banner");
+    expect(banner.parentElement).toBe(document.body);
+    expect(banner).toHaveClass("bottom-[96px]", "z-[105]", "bg-[rgb(var(--card-rgb)/0.98)]");
+    expect(banner).not.toHaveClass("top-12");
+    expect(banner).not.toHaveClass("mussy-dock-glass");
+
+    expect(within(banner).getByText("Có bản cập nhật mới")).toBeInTheDocument();
+    expect(within(banner).getByText("v1.0.35")).toBeInTheDocument();
+
+    const notesList = within(banner).getByTestId("update-banner-notes");
+    expect(notesList.querySelector(".line-clamp-2")).toBeNull();
+    expect(
+      within(notesList).getByText(
+        "Artist page sorting & filtering, redesigned ChangelogModal, and full-bleed Desktop Widgets",
+      ),
+    ).toBeInTheDocument();
+    expect(within(notesList).getByText("Pure-Rust WASAPI audio engine")).toBeInTheDocument();
+    expect(within(notesList).getByText("Smooth tray wake resync")).toBeInTheDocument();
+    expect(within(banner).queryByText(/release:\s*v1\.0\.35/i)).not.toBeInTheDocument();
+    expect(within(banner).queryByText(/Tải file/i)).not.toBeInTheDocument();
   });
 
-  it("keeps APP_CHANGELOG latest entry synced with CURRENT_APP_TAG and strips boilerplate", () => {
+  it("keeps APP_CHANGELOG latest entry synced with CURRENT_APP_TAG and strips boilerplate & git prefixes", () => {
     expect(APP_CHANGELOG[0]?.tag).toBe(CURRENT_APP_TAG);
     expect(
       parseUpdateNotesLines(
-        "### Có gì mới\n- Item A\n- `Item B`\nCập nhật Mussy cho Windows. Tải file `.exe` bên dưới.",
+        "### Có gì mới\n- Item A\n- `Item B`\n- release: v1.0.33 artist page sorting\n- chore(release): bump version\n- refactor(ui): simplify header\n- polish(widget): tighten hover hitbox\nCập nhật Mussy cho Windows. Tải file `.exe` bên dưới.",
       ),
-    ).toEqual(["Item A", "Item B"]);
+    ).toEqual([
+      "Item A",
+      "Item B",
+      "Artist page sorting",
+      "Bump version",
+      "Simplify header",
+      "Tighten hover hitbox",
+    ]);
   });
 });
