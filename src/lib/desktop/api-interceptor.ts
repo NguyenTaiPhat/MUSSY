@@ -531,6 +531,19 @@ async function handleArtistDetail(
     playlistId: string | null;
   }> = [];
 
+  const releaseMetaByAlbumKey = new Map<
+    string,
+    { year: string | null; date: string | null }
+  >();
+  const normalizeAlbumKey = (value: string) =>
+    value
+      .replace(/[đĐ]/g, "d")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
   try {
     const isNumericId = /^\d+$/.test(decoded);
     const lookupUrl = isNumericId
@@ -566,7 +579,20 @@ async function handleArtistDetail(
             ? item.artworkUrl100.replace("100x100bb", "800x800bb")
             : null;
           if (!avatarUrl && cover) avatarUrl = cover;
-          const year = item.releaseDate ? item.releaseDate.slice(0, 4) : null;
+          const isoDate =
+            typeof item.releaseDate === "string" &&
+            /^\d{4}-\d{2}-\d{2}/.test(item.releaseDate)
+              ? item.releaseDate.slice(0, 10)
+              : null;
+          const year = isoDate
+            ? isoDate.slice(0, 4)
+            : item.releaseDate
+              ? item.releaseDate.slice(0, 4)
+              : null;
+          const albumKey = normalizeAlbumKey(item.collectionName);
+          if (albumKey && (year || isoDate) && !releaseMetaByAlbumKey.has(albumKey)) {
+            releaseMetaByAlbumKey.set(albumKey, { year, date: isoDate });
+          }
           const type: "album" | "ep" | "single" =
             (item.trackCount ?? 0) <= 3
               ? "single"
@@ -627,6 +653,24 @@ async function handleArtistDetail(
     if (!avatarUrl && tracks[0]?.coverUrl) {
       avatarUrl = tracks[0].coverUrl;
     }
+  }
+
+  // Enrich fallback tracks with real ISO releaseDate/releaseYear from matching iTunes releases (never invent play counts)
+  if (releaseMetaByAlbumKey.size > 0 && tracks.length > 0) {
+    tracks = tracks.map((t) => {
+      if (t.releaseDate && t.releaseYear) return t;
+      const byAlbum = t.albumTitle
+        ? releaseMetaByAlbumKey.get(normalizeAlbumKey(t.albumTitle))
+        : undefined;
+      const byTitle = releaseMetaByAlbumKey.get(normalizeAlbumKey(t.title));
+      const matched = byAlbum ?? byTitle;
+      if (!matched) return t;
+      return {
+        ...t,
+        releaseDate: t.releaseDate ?? matched.date,
+        releaseYear: t.releaseYear ?? matched.year,
+      };
+    });
   }
 
   return jsonResponse({

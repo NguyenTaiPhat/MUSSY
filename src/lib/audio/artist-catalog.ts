@@ -1,5 +1,6 @@
 import { decodeHtmlEntities } from "@/lib/audio/external-adapters";
 import { withServerTtlCache } from "@/lib/cache/server-ttl-cache";
+import { parsePlayCountText } from "@/lib/catalog/artist-track-filters";
 import { sanitizeMediaUrl, type PlayerTrack } from "@/types/player";
 
 export interface ArtistSummary {
@@ -371,6 +372,144 @@ function extractDurationFromRenderer(item: Record<string, unknown>): number {
   return 0;
 }
 
+const PLAY_COUNT_SEGMENT_RE =
+  /(?:\b(?:plays?|views?|streams?)\b|lượt\s*(?:phát|xem|nghe))/i;
+const RELEASE_YEAR_RE = /\b((?:19|20)\d{2})\b/;
+
+function extractPlayCountAndYearFromRuns(runs: Array<{ text?: string }> | undefined): {
+  playCount: number | null;
+  playCountText: string | null;
+  releaseYear: string | null;
+  cleanParts: string[];
+} {
+  if (!Array.isArray(runs) || runs.length === 0) {
+    return {
+      playCount: null,
+      playCountText: null,
+      releaseYear: null,
+      cleanParts: [],
+    };
+  }
+
+  let playCount: number | null = null;
+  let playCountText: string | null = null;
+  let releaseYear: string | null = null;
+  const cleanParts: string[] = [];
+
+  for (const run of runs) {
+    const raw = (run?.text ?? "").trim();
+    if (!raw || raw === "•" || raw === "·" || raw === "—" || raw === "-") {
+      continue;
+    }
+
+    if (PLAY_COUNT_SEGMENT_RE.test(raw)) {
+      const parsed = parsePlayCountText(raw);
+      if (parsed !== null && playCount === null) {
+        playCount = parsed;
+        playCountText = decodeHtmlEntities(raw);
+      }
+      continue;
+    }
+
+    if (/^(?:19|20)\d{2}$/.test(raw)) {
+      if (!releaseYear) releaseYear = raw;
+      continue;
+    }
+
+    if (!releaseYear) {
+      const yrMatch = RELEASE_YEAR_RE.exec(raw);
+      if (yrMatch?.[1] && raw.length <= 12) {
+        releaseYear = yrMatch[1];
+      }
+    }
+
+    cleanParts.push(raw);
+  }
+
+  return { playCount, playCountText, releaseYear, cleanParts };
+}
+
+function extractTrackMetaFromFlexColumns(flex: unknown[]): {
+  albumTitle: string | null;
+  playCount: number | null;
+  playCountText: string | null;
+  releaseYear: string | null;
+} {
+  let playCount: number | null = null;
+  let playCountText: string | null = null;
+  let releaseYear: string | null = null;
+  let albumTitle: string | null = null;
+
+  for (let idx = 1; idx < flex.length; idx += 1) {
+    const col = (
+      flex[idx] as Record<string, unknown> | undefined
+    )?.musicResponsiveListItemFlexColumnRenderer as
+      | Record<string, unknown>
+      | undefined;
+    const runs = (col?.text as { runs?: Array<{ text?: string }> } | undefined)
+      ?.runs;
+    const extracted = extractPlayCountAndYearFromRuns(runs);
+    if (playCount === null && extracted.playCount !== null) {
+      playCount = extracted.playCount;
+      playCountText = extracted.playCountText;
+    }
+    if (releaseYear === null && extracted.releaseYear !== null) {
+      releaseYear = extracted.releaseYear;
+    }
+    if (albumTitle === null && extracted.cleanParts.length > 0) {
+      const candidate = extracted.cleanParts.join(" · ").trim();
+      if (candidate && !/^\d{1,2}:\d{2}$/.test(candidate)) {
+        albumTitle = decodeHtmlEntities(candidate);
+      }
+    }
+  }
+
+  return { albumTitle, playCount, playCountText, releaseYear };
+}
+
+function mergeTrackMetadata(
+  existing: PlayerTrack,
+  incoming: {
+    durationSec?: number;
+    coverUrl?: string | null;
+    albumTitle?: string | null;
+    releaseYear?: string | null;
+    releaseDate?: string | null;
+    playCount?: number | null;
+    playCountText?: string | null;
+  },
+): void {
+  if (
+    existing.durationSec <= 0 &&
+    typeof incoming.durationSec === "number" &&
+    incoming.durationSec > 0
+  ) {
+    existing.durationSec = incoming.durationSec;
+  }
+  if (incoming.coverUrl && existing.coverUrl?.includes("=w120-")) {
+    existing.coverUrl = incoming.coverUrl;
+  }
+  if (!existing.albumTitle && incoming.albumTitle) {
+    existing.albumTitle = incoming.albumTitle;
+  }
+  if (!existing.releaseYear && incoming.releaseYear) {
+    existing.releaseYear = incoming.releaseYear;
+  }
+  if (!existing.releaseDate && incoming.releaseDate) {
+    existing.releaseDate = incoming.releaseDate;
+  }
+  if (
+    (existing.playCount === null || existing.playCount === undefined) &&
+    typeof incoming.playCount === "number" &&
+    Number.isFinite(incoming.playCount)
+  ) {
+    existing.playCount = incoming.playCount;
+  }
+  if (!existing.playCountText && incoming.playCountText) {
+    existing.playCountText = incoming.playCountText;
+  }
+}
+
 function normalizeTitleKey(title: string): string {
   return title
     .toLowerCase()
@@ -645,13 +784,7 @@ async function fetchArtistProfileUncached(
       ? titleRuns.map((r) => r.text ?? "").join("").trim()
       : "";
 
-    const secondCol = (
-      flex[1] as Record<string, unknown> | undefined
-    )?.musicResponsiveListItemFlexColumnRenderer as Record<string, unknown> | undefined;
-    const subtitleRuns = (secondCol?.text as { runs?: Array<{ text?: string }> })?.runs;
-    const trackSubtitle = Array.isArray(subtitleRuns)
-      ? subtitleRuns.map((r) => r.text ?? "").join("").trim()
-      : "";
+    const extractedMeta = extractTrackMetaFromFlexColumns(flex);
 
     let videoId =
       typeof item?.playlistItemData === "object" && item?.playlistItemData
@@ -701,13 +834,14 @@ async function fetchArtistProfileUncached(
     if (seenVideoIds.has(videoId)) {
       const existingIdx = trackIndexByVideoId.get(videoId);
       if (existingIdx !== undefined) {
-        const existing = tracks[existingIdx]!;
-        if (existing.durationSec <= 0 && parsedDuration > 0) {
-          existing.durationSec = parsedDuration;
-        }
-        if (thumbUrl && existing.coverUrl?.includes("=w120-")) {
-          existing.coverUrl = thumbUrl;
-        }
+        mergeTrackMetadata(tracks[existingIdx]!, {
+          durationSec: parsedDuration,
+          coverUrl: thumbUrl,
+          albumTitle: extractedMeta.albumTitle,
+          releaseYear: extractedMeta.releaseYear,
+          playCount: extractedMeta.playCount,
+          playCountText: extractedMeta.playCountText,
+        });
       }
       return;
     }
@@ -727,7 +861,11 @@ async function fetchArtistProfileUncached(
       artistName: decodeHtmlEntities(defaultArtist),
       artistBio: null,
       albumId: null,
-      albumTitle: decodeHtmlEntities(trackSubtitle) || null,
+      albumTitle: extractedMeta.albumTitle,
+      releaseYear: extractedMeta.releaseYear,
+      releaseDate: null,
+      playCount: extractedMeta.playCount,
+      playCountText: extractedMeta.playCountText,
       durationSec: parsedDuration,
       coverUrl: thumbUrl,
       audioSourceType: "youtube_embed",
@@ -1012,6 +1150,12 @@ async function fetchArtistProfileUncached(
                   }
 
                   const vid = watchEp?.videoId || playEp?.videoId;
+                  const twoRowMeta = extractPlayCountAndYearFromRuns(subtitleRuns);
+                  const cleanTwoRowSub =
+                    twoRowMeta.cleanParts.length > 0
+                      ? decodeHtmlEntities(twoRowMeta.cleanParts.join(" · "))
+                      : null;
+
                   // Collect dedicated 16:9 Music Videos shelf
                   if (
                     isVideosShelf &&
@@ -1032,7 +1176,11 @@ async function fetchArtistProfileUncached(
                       artistName: decodeHtmlEntities(artistName),
                       artistBio: null,
                       albumId: null,
-                      albumTitle: decodeHtmlEntities(itemSubtitle) || null,
+                      albumTitle: cleanTwoRowSub,
+                      releaseYear: twoRowMeta.releaseYear,
+                      releaseDate: null,
+                      playCount: twoRowMeta.playCount,
+                      playCountText: twoRowMeta.playCountText,
                       durationSec: 0,
                       coverUrl: videoThumb,
                       audioSourceType: "youtube_embed",
@@ -1049,38 +1197,52 @@ async function fetchArtistProfileUncached(
                     });
                   }
 
-                  if (vid && SAFE_VIDEO_ID_RE.test(vid) && !seenVideoIds.has(vid) && itemTitle) {
-                    seenVideoIds.add(vid);
-                    trackIndexByVideoId.set(vid, tracks.length);
-                    const fallbackThumb =
-                      rawTwoThumb ?? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
-                    const thumbUrl = sanitizeMediaUrl(
-                      upscaleArtistAvatar(fallbackThumb) ?? fallbackThumb,
-                    );
+                  if (vid && SAFE_VIDEO_ID_RE.test(vid) && itemTitle) {
+                    const existingIdx = trackIndexByVideoId.get(vid);
+                    if (existingIdx !== undefined) {
+                      mergeTrackMetadata(tracks[existingIdx]!, {
+                        albumTitle: cleanTwoRowSub,
+                        releaseYear: twoRowMeta.releaseYear,
+                        playCount: twoRowMeta.playCount,
+                        playCountText: twoRowMeta.playCountText,
+                      });
+                    } else if (!seenVideoIds.has(vid)) {
+                      seenVideoIds.add(vid);
+                      trackIndexByVideoId.set(vid, tracks.length);
+                      const fallbackThumb =
+                        rawTwoThumb ?? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+                      const thumbUrl = sanitizeMediaUrl(
+                        upscaleArtistAvatar(fallbackThumb) ?? fallbackThumb,
+                      );
 
-                    tracks.push({
-                      id: `ext:youtube_embed:${vid}`,
-                      slug: `youtube-${vid}`,
-                      title: decodeHtmlEntities(itemTitle),
-                      artistId: null,
-                      artistName: decodeHtmlEntities(artistName),
-                      artistBio: null,
-                      albumId: null,
-                      albumTitle: null,
-                      durationSec: 0,
-                      coverUrl: thumbUrl,
-                      audioSourceType: "youtube_embed",
-                      sourceProvider: "youtube_embed",
-                      licenseType: "youtube_official",
-                      licenseAttribution: "Official YouTube Embedded Player",
-                      audioPath: null,
-                      externalStreamUrl: null,
-                      externalVideoId: vid,
-                      externalId: vid,
-                      isDownloadable: false,
-                      mood: null,
-                      bpm: null,
-                    });
+                      tracks.push({
+                        id: `ext:youtube_embed:${vid}`,
+                        slug: `youtube-${vid}`,
+                        title: decodeHtmlEntities(itemTitle),
+                        artistId: null,
+                        artistName: decodeHtmlEntities(artistName),
+                        artistBio: null,
+                        albumId: null,
+                        albumTitle: cleanTwoRowSub,
+                        releaseYear: twoRowMeta.releaseYear,
+                        releaseDate: null,
+                        playCount: twoRowMeta.playCount,
+                        playCountText: twoRowMeta.playCountText,
+                        durationSec: 0,
+                        coverUrl: thumbUrl,
+                        audioSourceType: "youtube_embed",
+                        sourceProvider: "youtube_embed",
+                        licenseType: "youtube_official",
+                        licenseAttribution: "Official YouTube Embedded Player",
+                        audioPath: null,
+                        externalStreamUrl: null,
+                        externalVideoId: vid,
+                        externalId: vid,
+                        isDownloadable: false,
+                        mood: null,
+                        bpm: null,
+                      });
+                    }
                   }
                 }
               }
@@ -1183,6 +1345,31 @@ async function fetchArtistProfileUncached(
         const matched = durationByTitle.get(normalizeTitleKey(t.title));
         if (matched && matched > 0) {
           t.durationSec = matched;
+        }
+      }
+    }
+  }
+
+  // Enrich missing releaseYear from matching Artist Albums/Singles cards (without inventing play counts)
+  if (tracks.length > 0 && (albums.length > 0 || singles.length > 0)) {
+    const yearByTitleKey = new Map<string, string>();
+    for (const rel of [...albums, ...singles]) {
+      if (!rel.year) continue;
+      const key = normalizeTitleKey(rel.title);
+      if (key && !yearByTitleKey.has(key)) {
+        yearByTitleKey.set(key, rel.year);
+      }
+    }
+    if (yearByTitleKey.size > 0) {
+      for (const t of tracks) {
+        if (t.releaseYear) continue;
+        const byAlbum = t.albumTitle
+          ? yearByTitleKey.get(normalizeTitleKey(t.albumTitle))
+          : undefined;
+        const byTitle = yearByTitleKey.get(normalizeTitleKey(t.title));
+        const matchedYear = byAlbum ?? byTitle;
+        if (matchedYear) {
+          t.releaseYear = matchedYear;
         }
       }
     }
@@ -1322,6 +1509,7 @@ async function fetchArtistReleaseTracksUncached(
       seen.add(videoId);
 
       const durationSec = extractDurationFromRenderer(item);
+      const releaseItemMeta = extractTrackMetaFromFlexColumns(flexCols);
       const thumbs = (
         (item.thumbnail as Record<string, unknown> | undefined)
           ?.musicThumbnailRenderer as Record<string, unknown> | undefined
@@ -1340,7 +1528,13 @@ async function fetchArtistReleaseTracksUncached(
         artistName: decodeHtmlEntities(defaultArtist),
         artistBio: null,
         albumId: targetBrowseId,
-        albumTitle: defaultAlbum ? decodeHtmlEntities(defaultAlbum) : null,
+        albumTitle: defaultAlbum
+          ? decodeHtmlEntities(defaultAlbum)
+          : releaseItemMeta.albumTitle,
+        releaseYear: releaseItemMeta.releaseYear,
+        releaseDate: null,
+        playCount: releaseItemMeta.playCount,
+        playCountText: releaseItemMeta.playCountText,
         durationSec,
         coverUrl,
         audioSourceType: "youtube_embed",

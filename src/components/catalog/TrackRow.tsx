@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import {
   Disc3,
+  Headphones,
   Heart,
   ListPlus,
   Mic2,
@@ -16,6 +17,10 @@ import {
   openTrackContextMenu,
   useTrackContextMenuStore,
 } from "@/components/player/TrackContextMenu";
+import {
+  formatPlayCount,
+  getTrackPlayCount,
+} from "@/lib/catalog/artist-track-filters";
 import { buildAlbumHref } from "@/lib/utils/album-route";
 import {
   formatCollabText,
@@ -35,14 +40,17 @@ export interface TrackRowProps {
   queue: PlayerTrack[];
   index: number;
   showSourceBadge?: boolean;
+  showPlayCount?: boolean;
 }
 
 export function TrackRow({
   track,
   queue,
   index,
+  showPlayCount = false,
 }: TrackRowProps) {
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
+  const lang = language === "en" ? "en" : "vi";
   const currentTrackId = usePlayerStore((s) => s.currentTrack?.id ?? null);
   const status = usePlayerStore((s) => s.status);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -74,6 +82,15 @@ export function TrackRow({
     albumTitle: track.albumTitle,
     trackTitle: track.title,
   });
+
+  const numericPlayCount = showPlayCount ? getTrackPlayCount(track) : null;
+  const compactPlayCount = showPlayCount
+    ? formatPlayCount(numericPlayCount, track.playCountText, lang)
+    : null;
+  const fullPlayCountTooltip =
+    compactPlayCount && numericPlayCount !== null
+      ? `${numericPlayCount.toLocaleString(lang === "vi" ? "vi-VN" : "en-US")} ${lang === "vi" ? "lượt phát" : "plays"}`
+      : track.playCountText ?? compactPlayCount ?? undefined;
 
   const handlePlayClick = () => {
     if (isActive) {
@@ -201,6 +218,17 @@ export function TrackRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        {compactPlayCount ? (
+          <span
+            data-testid="track-play-count"
+            title={fullPlayCountTooltip}
+            className="font-mono-time hidden items-center justify-end gap-1 text-right text-[11.5px] text-[var(--text-muted)] tabular-nums sm:inline-flex"
+          >
+            <Headphones size={12} strokeWidth={1.75} className="shrink-0 opacity-70" />
+            <span>{compactPlayCount}</span>
+          </span>
+        ) : null}
+
         <span className="font-mono-time w-12 text-right text-[12px] text-[var(--text-muted)]">
           {track.durationSec > 0 ? formatDuration(track.durationSec) : "--:--"}
         </span>

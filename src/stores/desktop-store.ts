@@ -1,11 +1,15 @@
 import { create } from "zustand";
 import {
   DEFAULT_HOTKEYS,
+  WIDGET_STYLE_STORAGE_KEY,
+  emitWidgetStyleChanged,
   isTauriRuntime,
+  normalizeDesktopWidgetStyle,
   registerDesktopHotkeys,
   safeInvoke,
   toggleMiniLyricsWindow,
   toggleWidgetWindow,
+  type DesktopWidgetStyle,
   type HotkeyBindings,
 } from "@/lib/desktop/tauri-bridge";
 import { setArtworkLowResCap } from "@/lib/utils/artwork";
@@ -40,6 +44,7 @@ export interface DesktopSettingsState {
   lowResArtwork: boolean;
   discordRpcEnabled: boolean;
   widgetAlwaysOnTop: boolean;
+  widgetStyle: DesktopWidgetStyle;
   miniLyricsAlwaysOnTop: boolean;
   miniLyricsClickThrough: boolean;
   miniLyricsFontSize: number;
@@ -72,6 +77,7 @@ export interface DesktopSettingsState {
   setKaraokeLyricsEnabled: (value: boolean) => void;
   setDiscordRpcEnabled: (value: boolean) => void;
   setWidgetAlwaysOnTop: (value: boolean) => void;
+  setWidgetStyle: (style: DesktopWidgetStyle, broadcast?: boolean) => void;
   setMiniLyricsSettings: (
     patch: Partial<
       Pick<
@@ -113,6 +119,19 @@ function inferPerformanceProfile(cfg: {
     return "low_end";
   }
   return "custom";
+}
+
+function readInitialWidgetStyle(): DesktopWidgetStyle {
+  try {
+    if (typeof localStorage === "undefined") return "poster";
+    const stored = localStorage.getItem(WIDGET_STYLE_STORAGE_KEY);
+    if (stored) {
+      return normalizeDesktopWidgetStyle(stored);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return "poster";
 }
 
 function saveLocalSettings(state: Partial<DesktopSettingsState>) {
@@ -166,6 +185,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
   lowResArtwork: false,
   discordRpcEnabled: true,
   widgetAlwaysOnTop: true,
+  widgetStyle: readInitialWidgetStyle(),
   miniLyricsAlwaysOnTop: true,
   miniLyricsClickThrough: false,
   miniLyricsFontSize: 20,
@@ -245,6 +265,7 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
           lowResArtwork,
           discordRpcEnabled: parsed.discordRpcEnabled ?? true,
           widgetAlwaysOnTop: parsed.widgetAlwaysOnTop ?? true,
+          widgetStyle: readInitialWidgetStyle(),
           miniLyricsAlwaysOnTop: parsed.miniLyricsAlwaysOnTop ?? true,
           miniLyricsClickThrough: parsed.miniLyricsClickThrough ?? false,
           miniLyricsFontSize: parsed.miniLyricsFontSize ?? 20,
@@ -469,6 +490,19 @@ export const useDesktopStore = create<DesktopSettingsState>((set, get) => ({
       label: "widget",
       value,
     });
+  },
+
+  setWidgetStyle: (rawStyle, broadcast = true) => {
+    const normalized = normalizeDesktopWidgetStyle(rawStyle);
+    set({ widgetStyle: normalized });
+    try {
+      localStorage.setItem(WIDGET_STYLE_STORAGE_KEY, normalized);
+    } catch {
+      // ignore storage errors
+    }
+    if (broadcast) {
+      void emitWidgetStyleChanged(normalized);
+    }
   },
 
   setMiniLyricsSettings: (patch) => {

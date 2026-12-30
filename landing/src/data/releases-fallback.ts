@@ -30,6 +30,67 @@ function buildDefaultAssets(version: string) {
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
   {
+    version: "1.0.33",
+    tag: "v1.0.33",
+    publishedAt: "2026-12-30T04:40:00Z",
+    title: {
+      vi: "Lọc & Sắp xếp bài hát Nghệ sĩ, Làm mới Nhật ký cập nhật & Desktop Widget Tràn viền",
+      en: "Artist Track Sorting & Filtering, Redesigned Changelog Modal & Full-Bleed Desktop Widget",
+    },
+    summary: {
+      vi: "Nâng cấp trang Nghệ sĩ với 8 kiểu sắp xếp (lượt xem, ngày phát hành, thời lượng, A–Z) & bộ lọc nâng cao, thiết kế lại hoàn toàn modal Nhật ký cập nhật 2 cột nổi trên mọi lớp và thay thế Desktop Widget sang 4 kiểu ảnh bìa tràn viền hiện đại.",
+      en: "Upgraded Artist pages with 8 sort modes (views, release date, duration, A–Z) & advanced filters, redesigned the in-app Changelog modal as a high-contrast 2-pane overlay above PlayerDock, and overhauled the Desktop Widget into 4 cohesive full-bleed artwork presets.",
+    },
+    highlights: [
+      {
+        vi: "Trang Nghệ sĩ hỗ trợ sắp xếp theo Lượt xem/Ngày phát hành/Thời lượng/A–Z, lọc Năm/Thời lượng/Đã thích và hiển thị lượt phát gọn gàng",
+        en: "Artist page adds Views/Release Date/Duration/A–Z sorting, Year/Duration/Liked filters, and compact play-count badges",
+      },
+      {
+        vi: "Modal Nhật ký cập nhật mới có nền đặc độ tương phản cao nổi trên PlayerDock kèm thanh nhảy phiên bản bên trái",
+        en: "Redesigned Changelog modal portaled above PlayerDock with opaque dark/light surface & sticky Version Jump Rail",
+      },
+      {
+        vi: "4 kiểu Desktop Widget ảnh bìa tràn viền mới (Tràn viền mặc định, Ngang tràn viền, Lời nhạc tràn viền, Thanh gọn) + bộ chọn trực quan trong Cài đặt",
+        en: "4 cohesive full-bleed artwork Desktop Widget presets (Poster default, Cinema, Lyrics, Pill) with live Settings visual picker",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung bộ trích xuất lượt xem/lượt phát YouTube Music đa ngôn ngữ (Việt/Anh) và giữ trọn metadata (lượt phát, ngày/năm phát hành) khi gộp danh sách bài hát Nghệ sĩ; hỗ trợ 8 kiểu sắp xếp, bộ lọc Năm/Thời lượng/Đã thích, thẻ lọc đang bật và nút Phát/Ngẫu nhiên chạy đúng thứ tự đã lọc.",
+          en: "Added multilingual EN/VI YouTube Music view/play-count extraction and metadata merge preservation (playCount, releaseDate, releaseYear) on Artist pages, plus 8 sort modes, Year/Duration/Liked filter popover, active filter chips, compact play counts on track rows, and filtered Play/Shuffle queuing.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Làm lại hoàn toàn Desktop Widget: loại bỏ kiểu Băng Cassette & hộp cũ, thay bằng 4 kiểu ảnh bìa tràn viền đồng nhất (Tràn viền 268×300 làm mặc định mới ở cả Rust & UI, Ngang tràn viền, Lời nhạc tràn viền, Thanh gọn), tự chuyển đổi cấu hình cũ và bổ sung bộ chọn 4 thẻ trực quan đồng bộ trực tiếp trong Cài đặt.",
+          en: "Overhauled the Desktop Widget: retired retro Cassette and boxy layouts in favor of 4 full-bleed cover presets (Poster 268×300 new default in Rust & UI, Cinema, Lyrics, Pill), added automatic legacy style migration, a 4-card visual picker in Settings, and live bi-directional style sync.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thiết kế lại modal Nhật ký cập nhật (ChangelogModal): render qua Portal vào document.body (z-120) nằm trên thanh phát PlayerDock, dùng nền đặc độ tương phản cao (không còn xuyên chữ khi bật độ mờ thấp) và bố cục 2 cột với thanh nhảy nhanh theo phiên bản kèm bộ đếm từng danh mục.",
+          en: "Redesigned ChangelogModal: portaled into document.body (z-120) above PlayerDock, switched to opaque high-contrast dark/light surfaces to eliminate glass bleed-through, and introduced a 2-pane editorial layout with a sticky Version Jump Rail and category count tabs.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Cố định an toàn cắt chuỗi UTF-8 trong bộ phân tích lượt phát tiếng Việt/Unicode trên Rust và tinh chỉnh vùng nhấn thanh điều khiển của Widget Thanh gọn (Pill) khi rê chuột.",
+          en: "Hardened UTF-8 boundary slicing in Rust's multilingual play-count parser and refined hover-bar hitboxes and self-echo deduplication in the Pill Desktop Widget.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.33`,
+    assets: buildDefaultAssets("1.0.33"),
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
     version: "1.0.32",
     tag: "v1.0.32",
     publishedAt: "2026-12-29T19:55:00Z",
@@ -88,7 +149,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.32`,
     assets: buildDefaultAssets("1.0.32"),
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.31",

@@ -14,6 +14,7 @@ import { useUIStore } from "@/stores/ui-store";
 import { useYtMusicStore } from "@/stores/ytmusic-store";
 
 const mockRegisterDesktopHotkeys = vi.fn().mockResolvedValue(undefined);
+const mockEmitWidgetStyleChanged = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@/lib/desktop/tauri-bridge", async () => {
   const actual = await vi.importActual<typeof import("@/lib/desktop/tauri-bridge")>(
@@ -22,6 +23,7 @@ vi.mock("@/lib/desktop/tauri-bridge", async () => {
   return {
     ...actual,
     registerDesktopHotkeys: (...args: unknown[]) => mockRegisterDesktopHotkeys(...args),
+    emitWidgetStyleChanged: (...args: unknown[]) => mockEmitWidgetStyleChanged(...args),
     setWindowAlwaysOnTop: vi.fn().mockResolvedValue(undefined),
     safeInvoke: vi.fn().mockResolvedValue(null),
   };
@@ -68,6 +70,7 @@ function resetStores() {
     lowResArtwork: false,
     discordRpcEnabled: true,
     widgetAlwaysOnTop: true,
+    widgetStyle: "poster",
     miniLyricsAlwaysOnTop: true,
     miniLyricsClickThrough: false,
     widgetOpen: false,
@@ -225,6 +228,41 @@ describe("DesktopSettingsPage redesigned layout & features", () => {
         expect.objectContaining({ playPause: "Ctrl+Shift+P" }),
       );
     });
+  });
+
+  it("lets users pick any of the 4 full-bleed widget styles in Settings and persists + broadcasts it", async () => {
+    renderSettingsShell("/settings");
+
+    const widgetTabs = screen.getAllByRole("tab", { name: "Widgets & Hotkeys" });
+    fireEvent.click(widgetTabs[0]!);
+
+    const styleGroup = screen.getByRole("radiogroup", { name: "Widget style" });
+    const posterRadio = within(styleGroup).getByRole("radio", {
+      name: /Full-bleed Poster/i,
+    });
+    const cinemaRadio = within(styleGroup).getByRole("radio", {
+      name: /Wide Cinema/i,
+    });
+    const lyricsRadio = within(styleGroup).getByRole("radio", {
+      name: /Lyrics Poster/i,
+    });
+    const pillRadio = within(styleGroup).getByRole("radio", {
+      name: /Compact Pill/i,
+    });
+
+    expect(posterRadio).toHaveAttribute("aria-checked", "true");
+    expect(cinemaRadio).toHaveAttribute("aria-checked", "false");
+    expect(lyricsRadio).toBeInTheDocument();
+    expect(pillRadio).toBeInTheDocument();
+
+    fireEvent.click(cinemaRadio);
+
+    await waitFor(() => {
+      expect(cinemaRadio).toHaveAttribute("aria-checked", "true");
+      expect(posterRadio).toHaveAttribute("aria-checked", "false");
+    });
+    expect(window.localStorage.getItem("mussy:widget-style:v1")).toBe("cinema");
+    expect(mockEmitWidgetStyleChanged).toHaveBeenCalledWith("cinema");
   });
 
   it("updates frame style, opacity slider, glass blur slider, motion style, and resets to defaults", async () => {

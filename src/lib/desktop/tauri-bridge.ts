@@ -90,6 +90,9 @@ export interface YtmTrackItem {
   durationSec: number;
   coverUrl: string | null;
   releaseYear?: string | null;
+  releaseDate?: string | null;
+  playCount?: number | null;
+  playCountText?: string | null;
 }
 
 export interface YtmSearchPage {
@@ -121,6 +124,14 @@ export function ytmItemToPlayerTrack(item: YtmTrackItem): PlayerTrack {
     albumId: null,
     albumTitle: item.albumTitle,
     releaseYear: item.releaseYear ?? null,
+    releaseDate: item.releaseDate ?? null,
+    playCount:
+      typeof item.playCount === "number" &&
+      Number.isFinite(item.playCount) &&
+      item.playCount >= 0
+        ? item.playCount
+        : null,
+    playCountText: item.playCountText ?? null,
     durationSec: item.durationSec > 0 ? item.durationSec : 210,
     coverUrl:
       upgradeArtworkUrl(item.coverUrl) ||
@@ -169,6 +180,42 @@ export async function emitRemoteCommand(
   if (!isTauriRuntime()) return;
   try {
     await emit("mussy:remote-command", payload);
+  } catch {
+    // ignore
+  }
+}
+
+export type DesktopWidgetStyle = "poster" | "cinema" | "lyrics" | "pill";
+
+export const WIDGET_STYLE_STORAGE_KEY = "mussy:widget-style:v1";
+
+export function normalizeDesktopWidgetStyle(
+  raw: string | null | undefined,
+): DesktopWidgetStyle {
+  switch (raw) {
+    case "poster":
+      return "poster";
+    case "cinema":
+    case "card":
+    case "cassette":
+      return "cinema";
+    case "lyrics":
+    case "vinyl":
+      return "lyrics";
+    case "pill":
+    case "compact":
+      return "pill";
+    default:
+      return "poster";
+  }
+}
+
+export async function emitWidgetStyleChanged(
+  style: DesktopWidgetStyle,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await emit("mussy:widget-style-changed", style);
   } catch {
     // ignore
   }

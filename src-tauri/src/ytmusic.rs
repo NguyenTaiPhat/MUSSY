@@ -52,6 +52,12 @@ pub struct YtmTrackItem {
     pub cover_url: Option<String>,
     #[serde(default)]
     pub release_year: Option<String>,
+    #[serde(default)]
+    pub play_count: Option<u64>,
+    #[serde(default)]
+    pub play_count_text: Option<String>,
+    #[serde(default)]
+    pub release_date: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -497,6 +503,194 @@ fn best_thumbnail(val: &Value) -> Option<String> {
         .map(|s| upscale_thumbnail_url(s, false))
 }
 
+/// Parses English & Vietnamese YouTube Music play/view count labels into an integer count.
+/// Supports formats like:
+/// - EN: `"1.2M plays"`, `"12M views"`, `"450K plays"`, `"1.5B views"`, `"1,234 plays"`, `"123,456 views"`, `"1 play"`
+/// - VI: `"1,2 Tr lượt phát"`, `"450 N lượt xem"`, `"1,5 T lượt xem"`, `"12.345 lượt phát"`, `"980 lượt xem"`
+fn parse_play_count_text(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = trimmed.replace('\u{00a0}', " ");
+    let lower = normalized.to_lowercase();
+
+    let suffix_match = [
+        "lượt phát",
+        "lượt xem",
+        "plays",
+        "play",
+        "views",
+        "view",
+    ]
+    .iter()
+    .find(|kw| lower.ends_with(*kw))?;
+
+    let prefix = lower
+        .strip_suffix(suffix_match)?
+        .trim();
+    if prefix.is_empty() {
+        return None;
+    }
+
+    // Separate numeric token from optional magnitude unit ("K", "M", "B", "N", "Tr", "T", "nghìn", "triệu", "tỷ")
+    let mut num_end = 0usize;
+    for (idx, ch) in prefix.char_indices() {
+        if ch.is_ascii_digit() || ch == '.' || ch == ',' {
+            num_end = idx + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if num_end == 0 {
+        return None;
+    }
+    let num_part = prefix[..num_end].trim();
+    let unit_part = prefix[num_end..].trim().to_lowercase();
+
+    let multiplier: f64 = match unit_part.as_str() {
+        "" => 1.0,
+        "k" | "n" | "nghìn" | "nghin" | "ngàn" | "ngan" => 1_000.0,
+        "m" | "tr" | "triệu" | "trieu" => 1_000_000.0,
+        "b" | "t" | "tỷ" | "ty" | "tỉ" | "ti" => 1_000_000_000.0,
+        _ => return None,
+    };
+
+    let value: f64 = if multiplier > 1.0 {
+        // Magnitude-scaled values use '.' or ',' as a decimal separator (e.g. "1.2M", "1,2 Tr")
+        let normalized_num = if num_part.contains(',') && num_part.contains('.') {
+            let last_comma = num_part.rfind(',').unwrap_or(0);
+            let last_dot = num_part.rfind('.').unwrap_or(0);
+            if last_comma > last_dot {
+                num_part.replace('.', "").replace(',', ".")
+            } else {
+                num_part.replace(',', "")
+            }
+        } else if num_part.contains(',') {
+            num_part.replace(',', ".")
+        } else {
+            num_part.to_string()
+        };
+        normalized_num.parse::<f64>().ok()?
+    } else {
+        // Exact integer counts: "," or "." are thousands separators (e.g. "12,345", "12.345", "1.234.567")
+        let digits: String = num_part.chars().filter(|c| c.is_ascii_digit()).collect();
+        if digits.is_empty() {
+            return None;
+        }
+        digits.parse::<u64>().ok()? as f64
+    };
+
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    let scaled = (value * multiplier).round();
+    if scaled <= 0.0 || scaled > u64::MAX as f64 {
+        return None;
+    }
+    Some(scaled as u64)
+}
+
+fn is_valid_iso_date(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let year: u32 = match s[0..4].parse() {
+        Ok(v) if (1900..=2099).contains(&v) => v,
+        _ => return false,
+    };
+    let month: u32 = match s[5..7].parse() {
+        Ok(v) if (1..=12).contains(&v) => v,
+        _ => return false,
+    };
+    let day: u32 = match s[8..10].parse() {
+        Ok(v) if (1..=31).contains(&v) => v,
+        _ => return false,
+    };
+    let _ = (year, month, day);
+    true
+}
+
+fn extract_iso_date_token(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if is_valid_iso_date(trimmed) {
+        return Some(trimmed.to_string());
+    }
+    for tok in trimmed.split(|c: char| c.is_whitespace() || c == '•' || c == '·' || c == '|') {
+        let cleaned = tok.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+        if is_valid_iso_date(cleaned) {
+            return Some(cleaned.to_string());
+        }
+    }
+    None
+}
+
+fn is_generic_artist_name(name: &str) -> bool {
+    let t = name.trim();
+    t.is_empty() || t.eq_ignore_ascii_case("YouTube Music")
+}
+
+/// Merges metadata from an incoming duplicate `YtmTrackItem` (same `video_id`) into an existing entry,
+/// preserving non-None / real values instead of clobbering with `None` or `0`.
+fn merge_track_metadata(existing: &mut YtmTrackItem, incoming: &YtmTrackItem) {
+    if is_generic_artist_name(&existing.artist_name) && !is_generic_artist_name(&incoming.artist_name) {
+        existing.artist_name = incoming.artist_name.clone();
+    } else if incoming.artist_name.len() > existing.artist_name.len()
+        && incoming
+            .artist_name
+            .to_lowercase()
+            .contains(&existing.artist_name.to_lowercase())
+    {
+        // Keep richer collaboration credits (e.g. "Artist A ft. Artist B" over "Artist A")
+        existing.artist_name = incoming.artist_name.clone();
+    }
+    if existing.album_title.is_none() && incoming.album_title.is_some() {
+        existing.album_title = incoming.album_title.clone();
+    }
+    if existing.duration_sec == 0 && incoming.duration_sec > 0 {
+        existing.duration_sec = incoming.duration_sec;
+    }
+    if existing.cover_url.is_none() && incoming.cover_url.is_some() {
+        existing.cover_url = incoming.cover_url.clone();
+    }
+    if existing.release_year.is_none() && incoming.release_year.is_some() {
+        existing.release_year = incoming.release_year.clone();
+    }
+    if existing.release_date.is_none() && incoming.release_date.is_some() {
+        existing.release_date = incoming.release_date.clone();
+    }
+    match (existing.play_count, incoming.play_count) {
+        (None, Some(c)) => {
+            existing.play_count = Some(c);
+            if existing.play_count_text.is_none() {
+                existing.play_count_text = incoming.play_count_text.clone();
+            }
+        }
+        (Some(cur), Some(inc)) if inc > cur => {
+            existing.play_count = Some(inc);
+            if incoming.play_count_text.is_some() {
+                existing.play_count_text = incoming.play_count_text.clone();
+            }
+        }
+        _ => {
+            if existing.play_count_text.is_none() && incoming.play_count_text.is_some() {
+                existing.play_count_text = incoming.play_count_text.clone();
+            }
+        }
+    }
+}
+
+fn upsert_track(out: &mut Vec<YtmTrackItem>, track: YtmTrackItem, limit: usize) {
+    if let Some(existing) = out.iter_mut().find(|t| t.video_id == track.video_id) {
+        merge_track_metadata(existing, &track);
+        return;
+    }
+    if out.len() < limit {
+        out.push(track);
+    }
+}
+
 fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
     let video_id = item
         .pointer("/playlistItemData/videoId")
@@ -524,6 +718,9 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
     let mut album_title: Option<String> = None;
     let mut duration_sec: u32 = 0;
     let mut release_year: Option<String> = None;
+    let mut release_date: Option<String> = None;
+    let mut play_count: Option<u64> = None;
+    let mut play_count_text: Option<String> = None;
 
     fn is_meta_noise(s: &str) -> bool {
         let lower = s.trim().to_lowercase();
@@ -540,7 +737,9 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
             || lower == "&"
             || lower == ","
             || lower.ends_with("plays")
+            || lower.ends_with("play")
             || lower.ends_with("views")
+            || lower.ends_with("view")
             || lower.ends_with("lượt phát")
             || lower.ends_with("lượt xem")
             || lower.ends_with("người nghe")
@@ -580,11 +779,24 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
             for seg in segments {
                 if seg.contains(':') && parse_duration_text(&seg) > 0 {
                     duration_sec = parse_duration_text(&seg);
+                } else if let Some(parsed_count) = parse_play_count_text(&seg) {
+                    if play_count.is_none() {
+                        play_count = Some(parsed_count);
+                        play_count_text = Some(seg.trim().to_string());
+                    }
                 } else if is_standalone_year(&seg) {
                     if release_year.is_none() {
                         release_year = Some(seg.trim().to_string());
                     }
                 } else if !is_meta_noise(&seg) {
+                    if release_date.is_none() {
+                        if let Some(d) = extract_iso_date_token(&seg) {
+                            if release_year.is_none() {
+                                release_year = Some(d[0..4].to_string());
+                            }
+                            release_date = Some(d);
+                        }
+                    }
                     if release_year.is_none() {
                         if let Some(y) = extract_year_token(&seg) {
                             release_year = Some(y);
@@ -602,7 +814,8 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
         }
     }
 
-    // Artist pages often place album link or release year in flexColumns[2] or flexColumns[3]
+    // Artist pages often place play counts, album link, or release year in flexColumns[2..].
+    // Capture play_count/play_count_text BEFORE filtering out meta noise so album_title stays clean.
     for col in flex_cols.iter().skip(2) {
         if let Some(runs) = col
             .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
@@ -613,11 +826,39 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
                 .map(runs_text)
                 .unwrap_or_default();
             let trimmed = full_text.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if play_count.is_none() {
+                if let Some(parsed_count) = parse_play_count_text(trimmed) {
+                    play_count = Some(parsed_count);
+                    play_count_text = Some(trimmed.to_string());
+                    continue;
+                }
+                for seg in trimmed.split(['•', '·']) {
+                    let s = seg.trim();
+                    if let Some(parsed_count) = parse_play_count_text(s) {
+                        play_count = Some(parsed_count);
+                        play_count_text = Some(s.to_string());
+                        break;
+                    }
+                }
+            }
+            if release_date.is_none() {
+                if let Some(d) = extract_iso_date_token(trimmed) {
+                    if release_year.is_none() {
+                        release_year = Some(d[0..4].to_string());
+                    }
+                    release_date = Some(d);
+                }
+            }
             if release_year.is_none() {
                 if is_standalone_year(trimmed) {
                     release_year = Some(trimmed.to_string());
-                } else if let Some(y) = extract_year_token(trimmed) {
-                    release_year = Some(y);
+                } else if !is_meta_noise(trimmed) {
+                    if let Some(y) = extract_year_token(trimmed) {
+                        release_year = Some(y);
+                    }
                 }
             }
             if album_title.is_none() && !is_standalone_year(trimmed) {
@@ -627,7 +868,7 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
                         .map(|bid| bid.starts_with("MPREb_"))
                         .unwrap_or(false)
                 });
-                if has_album_link && !trimmed.is_empty() && !is_meta_noise(trimmed) {
+                if has_album_link && !is_meta_noise(trimmed) {
                     album_title = Some(trimmed.to_string());
                 }
             }
@@ -658,6 +899,9 @@ fn parse_responsive_item(item: &Value) -> Option<YtmTrackItem> {
         duration_sec,
         cover_url,
         release_year,
+        play_count,
+        play_count_text,
+        release_date,
     })
 }
 
@@ -678,12 +922,58 @@ fn parse_two_row_item(item: &Value) -> Option<YtmTrackItem> {
     }
 
     let subtitle = item.get("subtitle").map(runs_text).unwrap_or_default();
-    let release_year = extract_year_token(&subtitle);
-    let artist_name = subtitle
-        .split('•')
+    let mut release_year: Option<String> = None;
+    let mut release_date = extract_iso_date_token(&subtitle);
+    if let Some(ref d) = release_date {
+        release_year = Some(d[0..4].to_string());
+    }
+    let mut play_count: Option<u64> = None;
+    let mut play_count_text: Option<String> = None;
+    let mut artist_candidates: Vec<String> = Vec::new();
+
+    for raw_seg in subtitle.split(['•', '·']) {
+        let seg = raw_seg.trim();
+        if seg.is_empty() {
+            continue;
+        }
+        if let Some(parsed_count) = parse_play_count_text(seg) {
+            if play_count.is_none() {
+                play_count = Some(parsed_count);
+                play_count_text = Some(seg.to_string());
+            }
+            continue;
+        }
+        if is_standalone_year(seg) {
+            if release_year.is_none() {
+                release_year = Some(seg.to_string());
+            }
+            continue;
+        }
+        let lower = seg.to_lowercase();
+        let is_kind = matches!(
+            lower.as_str(),
+            "song" | "bài hát" | "video" | "single" | "đĩa đơn" | "ep" | "album"
+        );
+        if !is_kind {
+            if release_year.is_none() {
+                if let Some(y) = extract_year_token(seg) {
+                    release_year = Some(y);
+                }
+            }
+            artist_candidates.push(seg.to_string());
+        }
+    }
+    if release_year.is_none() {
+        release_year = extract_year_token(&subtitle);
+    }
+    if release_date.is_none() {
+        if let Some(sub2) = item.get("secondTitle").map(runs_text) {
+            release_date = extract_iso_date_token(&sub2);
+        }
+    }
+    let artist_name = artist_candidates
+        .into_iter()
         .next()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty() && !is_standalone_year(s))
         .unwrap_or_else(|| "YouTube Music".to_string());
 
     let cover_url = item
@@ -705,44 +995,34 @@ fn parse_two_row_item(item: &Value) -> Option<YtmTrackItem> {
         duration_sec: 0,
         cover_url,
         release_year,
+        play_count,
+        play_count_text,
+        release_date,
     })
 }
 
 fn collect_tracks_recursive(val: &Value, out: &mut Vec<YtmTrackItem>, limit: usize) {
-    if out.len() >= limit {
-        return;
-    }
     match val {
         Value::Object(map) => {
             if let Some(renderer) = map.get("musicResponsiveListItemRenderer") {
                 if let Some(track) = parse_responsive_item(renderer) {
-                    if !out.iter().any(|t| t.video_id == track.video_id) {
-                        out.push(track);
-                    }
+                    upsert_track(out, track, limit);
                     return;
                 }
             }
             if let Some(renderer) = map.get("musicTwoRowItemRenderer") {
                 if let Some(track) = parse_two_row_item(renderer) {
-                    if !out.iter().any(|t| t.video_id == track.video_id) {
-                        out.push(track);
-                    }
+                    upsert_track(out, track, limit);
                     return;
                 }
             }
             for v in map.values() {
                 collect_tracks_recursive(v, out, limit);
-                if out.len() >= limit {
-                    break;
-                }
             }
         }
         Value::Array(arr) => {
             for item in arr {
                 collect_tracks_recursive(item, out, limit);
-                if out.len() >= limit {
-                    break;
-                }
             }
         }
         _ => {}
@@ -1714,9 +1994,7 @@ fn collect_tracks_for_exact_artist(
                                 track.artist_name = name.to_string();
                             }
                         }
-                        if !out.iter().any(|t| t.video_id == track.video_id) {
-                            out.push(track);
-                        }
+                        upsert_track(out, track, limit);
                     }
                 }
                 return;
@@ -1738,9 +2016,7 @@ fn collect_tracks_for_exact_artist(
                                     track.artist_name = name.to_string();
                                 }
                             }
-                            if !out.iter().any(|t| t.video_id == track.video_id) {
-                                out.push(track);
-                            }
+                            upsert_track(out, track, limit);
                         }
                     }
                 }
@@ -1929,9 +2205,6 @@ fn extract_music_video_type(val: &Value) -> Option<&str> {
 }
 
 fn collect_videos_from_shelf(val: &Value, artist_name: &str, out: &mut Vec<YtmTrackItem>, limit: usize) {
-    if out.len() >= limit {
-        return;
-    }
     match val {
         Value::Object(map) => {
             if let Some(r) = map.get("musicTwoRowItemRenderer") {
@@ -1941,9 +2214,7 @@ fn collect_videos_from_shelf(val: &Value, artist_name: &str, out: &mut Vec<YtmTr
                         if item.artist_name == "YouTube Music" && !artist_name.is_empty() {
                             item.artist_name = artist_name.to_string();
                         }
-                        if !out.iter().any(|v| v.video_id == item.video_id) {
-                            out.push(item);
-                        }
+                        upsert_track(out, item, limit);
                     }
                 }
                 return;
@@ -1955,26 +2226,18 @@ fn collect_videos_from_shelf(val: &Value, artist_name: &str, out: &mut Vec<YtmTr
                         if item.artist_name == "YouTube Music" && !artist_name.is_empty() {
                             item.artist_name = artist_name.to_string();
                         }
-                        if !out.iter().any(|v| v.video_id == item.video_id) {
-                            out.push(item);
-                        }
+                        upsert_track(out, item, limit);
                     }
                 }
                 return;
             }
             for v in map.values() {
                 collect_videos_from_shelf(v, artist_name, out, limit);
-                if out.len() >= limit {
-                    break;
-                }
             }
         }
         Value::Array(arr) => {
             for item in arr {
                 collect_videos_from_shelf(item, artist_name, out, limit);
-                if out.len() >= limit {
-                    break;
-                }
             }
         }
         _ => {}
@@ -2323,13 +2586,36 @@ pub async fn ytm_get_artist(
         }
     }
 
-    // For indie/channel artists whose uploads live on the Video shelf or to surface missing MV releases
+    // For indie/channel artists whose uploads live on the Video shelf, or merge matching video metadata
+    // (such as view counts / release years) into existing tracks by video_id or normalized title.
     if tracks.is_empty() && !videos.is_empty() {
         tracks = videos.clone();
-    } else if !videos.is_empty() && tracks.len() < 15 {
+    } else if !videos.is_empty() {
         for v in &videos {
-            if !tracks.iter().any(|t| t.video_id == v.video_id) {
+            if let Some(existing) = tracks.iter_mut().find(|t| t.video_id == v.video_id) {
+                merge_track_metadata(existing, v);
+            } else if tracks.len() < 15 {
                 tracks.push(v.clone());
+            } else {
+                // Backfill missing play_count/release_year on tracks whose clean title matches an MV
+                let v_key = normalize_match_key(&clean_lyrics_title(&v.title));
+                if !v_key.is_empty() {
+                    if let Some(existing) = tracks
+                        .iter_mut()
+                        .find(|t| normalize_match_key(&clean_lyrics_title(&t.title)) == v_key)
+                    {
+                        if existing.play_count.is_none() && v.play_count.is_some() {
+                            existing.play_count = v.play_count;
+                            existing.play_count_text = v.play_count_text.clone();
+                        }
+                        if existing.release_year.is_none() && v.release_year.is_some() {
+                            existing.release_year = v.release_year.clone();
+                        }
+                        if existing.release_date.is_none() && v.release_date.is_some() {
+                            existing.release_date = v.release_date.clone();
+                        }
+                    }
+                }
             }
         }
     }
@@ -3395,6 +3681,9 @@ pub async fn import_link_remote(url: String) -> Result<Option<YtmTrackItem>, Str
         duration_sec: 210,
         cover_url,
         release_year: None,
+        play_count: None,
+        play_count_text: None,
+        release_date: None,
     }))
 }
 
@@ -3464,6 +3753,9 @@ pub async fn ytm_get_radio(
             .map(|t| parse_duration_text(&t))
             .unwrap_or(0);
 
+        let mut play_count: Option<u64> = None;
+        let mut play_count_text: Option<String> = None;
+        let mut release_date: Option<String> = None;
         if let Some(runs) = item
             .pointer("/longBylineText/runs")
             .or_else(|| item.pointer("/shortBylineText/runs"))
@@ -3491,13 +3783,31 @@ pub async fn ytm_get_radio(
                         continue;
                     }
                 }
+                if let Some(parsed_count) = parse_play_count_text(text) {
+                    if play_count.is_none() {
+                        play_count = Some(parsed_count);
+                        play_count_text = Some(text.to_string());
+                    }
+                    continue;
+                }
+                if release_date.is_none() {
+                    if let Some(d) = extract_iso_date_token(text) {
+                        if release_year.is_none() {
+                            release_year = Some(d[0..4].to_string());
+                        }
+                        release_date = Some(d);
+                        continue;
+                    }
+                }
                 if release_year.is_none() && is_standalone_year(text) {
                     release_year = Some(text.to_string());
                     continue;
                 }
                 if !text.chars().all(|c| c.is_ascii_digit())
-                    && !text.ends_with("lượt xem")
-                    && !text.ends_with("views")
+                    && !text.to_lowercase().ends_with("lượt xem")
+                    && !text.to_lowercase().ends_with("lượt phát")
+                    && !text.to_lowercase().ends_with("views")
+                    && !text.to_lowercase().ends_with("plays")
                 {
                     if artist_parts.is_empty() || page_type == "MUSIC_PAGE_TYPE_ARTIST" {
                         artist_parts.push(text.to_string());
@@ -3525,6 +3835,9 @@ pub async fn ytm_get_radio(
             duration_sec: if duration_sec > 0 { duration_sec } else { 210 },
             cover_url,
             release_year,
+            play_count,
+            play_count_text,
+            release_date,
         });
 
         if tracks.len() >= max_items {
@@ -3674,6 +3987,9 @@ mod tests {
             duration_sec: 240,
             cover_url: None,
             release_year: None,
+            play_count: None,
+            play_count_text: None,
+            release_date: None,
         };
 
         assert!(track_matches_artist(
@@ -3858,5 +4174,119 @@ mod tests {
         let plain_lrc = "[00:10.00]Anh yêu em\n[00:14.00]Rất nhiều";
         assert!(has_lrc_timestamps(plain_lrc));
         assert!(!has_word_timing_timestamps(plain_lrc));
+    }
+
+    #[test]
+    fn parses_en_and_vi_play_count_text_variants() {
+        assert_eq!(parse_play_count_text("1.2M plays"), Some(1_200_000));
+        assert_eq!(parse_play_count_text("450K views"), Some(450_000));
+        assert_eq!(parse_play_count_text("1.5B views"), Some(1_500_000_000));
+        assert_eq!(parse_play_count_text("12,345 plays"), Some(12_345));
+        assert_eq!(parse_play_count_text("980 views"), Some(980));
+        assert_eq!(parse_play_count_text("1,2 Tr lượt phát"), Some(1_200_000));
+        assert_eq!(parse_play_count_text("450 N lượt xem"), Some(450_000));
+        assert_eq!(parse_play_count_text("2,5 T lượt xem"), Some(2_500_000_000));
+        assert_eq!(parse_play_count_text("12.345 lượt phát"), Some(12_345));
+        assert_eq!(parse_play_count_text("3.456.789 lượt xem"), Some(3_456_789));
+        assert_eq!(parse_play_count_text("1,2\u{00a0}Tr lượt phát"), Some(1_200_000));
+        assert_eq!(parse_play_count_text("1,2 Tr LƯỢT PHÁT"), Some(1_200_000));
+        assert_eq!(parse_play_count_text("250K VİEWS"), None);
+        assert_eq!(parse_play_count_text("250K VIEWS"), Some(250_000));
+        assert_eq!(parse_play_count_text("2024"), None);
+        assert_eq!(parse_play_count_text("4:21"), None);
+        assert_eq!(parse_play_count_text("Album Title"), None);
+    }
+
+    #[test]
+    fn responsive_and_two_row_items_extract_play_count_without_polluting_artist_or_album() {
+        // Artist Top Songs shelf places play count in flexColumns[2] and album in flexColumns[3]
+        let responsive = json!({
+            "playlistItemData": { "videoId": "vid_top_1" },
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Chúng Ta Của Hiện Tại" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Sơn Tùng M-TP" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "120 Tr lượt phát" }] } } },
+                {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                            "runs": [{
+                                "text": "Chúng Ta Của Hiện Tại (Single)",
+                                "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_single_1" } }
+                            }]
+                        }
+                    }
+                }
+            ],
+            "fixedColumns": [
+                { "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "5:01" }] } } }
+            ]
+        });
+        let parsed = parse_responsive_item(&responsive).expect("responsive track");
+        assert_eq!(parsed.artist_name, "Sơn Tùng M-TP");
+        assert_eq!(parsed.album_title.as_deref(), Some("Chúng Ta Của Hiện Tại (Single)"));
+        assert_eq!(parsed.play_count, Some(120_000_000));
+        assert_eq!(parsed.play_count_text.as_deref(), Some("120 Tr lượt phát"));
+        assert_eq!(parsed.duration_sec, 301);
+
+        // Two-row video shelf item with views in subtitle
+        let two_row = json!({
+            "navigationEndpoint": { "watchEndpoint": { "videoId": "vid_mv_1" } },
+            "title": { "runs": [{ "text": "Lạc Trôi (Official MV)" }] },
+            "subtitle": { "runs": [{ "text": "Sơn Tùng M-TP • 265M views • 2017" }] }
+        });
+        let parsed_mv = parse_two_row_item(&two_row).expect("two-row item");
+        assert_eq!(parsed_mv.artist_name, "Sơn Tùng M-TP");
+        assert_eq!(parsed_mv.play_count, Some(265_000_000));
+        assert_eq!(parsed_mv.play_count_text.as_deref(), Some("265M views"));
+        assert_eq!(parsed_mv.release_year.as_deref(), Some("2017"));
+    }
+
+    #[test]
+    fn artist_track_merge_preserves_play_count_dates_album_and_duration() {
+        let mut tracks = vec![YtmTrackItem {
+            video_id: "vid_merge_1".into(),
+            title: "Song A".into(),
+            artist_name: "Artist A".into(),
+            album_title: None,
+            duration_sec: 0,
+            cover_url: Some("https://img/top.jpg".into()),
+            release_year: None,
+            play_count: Some(15_400_000),
+            play_count_text: Some("15.4M plays".into()),
+            release_date: None,
+        }];
+
+        // Second source ("See all" playlist) has duration, album, year & ISO date, but NO play_count
+        let from_playlist = YtmTrackItem {
+            video_id: "vid_merge_1".into(),
+            title: "Song A".into(),
+            artist_name: "Artist A ft. Guest".into(),
+            album_title: Some("Debut Album".into()),
+            duration_sec: 215,
+            cover_url: None,
+            release_year: Some("2023".into()),
+            play_count: None,
+            play_count_text: None,
+            release_date: Some("2023-08-14".into()),
+        };
+
+        upsert_track(&mut tracks, from_playlist, 120);
+        assert_eq!(tracks.len(), 1);
+        let merged = &tracks[0];
+        assert_eq!(merged.play_count, Some(15_400_000));
+        assert_eq!(merged.play_count_text.as_deref(), Some("15.4M plays"));
+        assert_eq!(merged.album_title.as_deref(), Some("Debut Album"));
+        assert_eq!(merged.duration_sec, 215);
+        assert_eq!(merged.release_year.as_deref(), Some("2023"));
+        assert_eq!(merged.release_date.as_deref(), Some("2023-08-14"));
+        assert_eq!(merged.artist_name, "Artist A ft. Guest");
+        assert_eq!(merged.cover_url.as_deref(), Some("https://img/top.jpg"));
+
+        // Verify camelCase serde serialization matches TS YtmTrackItem contract
+        let serialized = serde_json::to_value(merged).expect("serialize YtmTrackItem");
+        assert_eq!(serialized["playCount"], 15_400_000);
+        assert_eq!(serialized["playCountText"], "15.4M plays");
+        assert_eq!(serialized["releaseYear"], "2023");
+        assert_eq!(serialized["releaseDate"], "2023-08-14");
     }
 }

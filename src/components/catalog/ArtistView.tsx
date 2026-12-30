@@ -5,20 +5,25 @@ import { useRouter } from "@/lib/router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft,
+  ArrowUpDown,
   BookmarkCheck,
   BookmarkPlus,
+  Check,
   ChevronDown,
   ChevronLeft,
   Clapperboard,
   Disc3,
   ExternalLink,
+  Heart,
   Image as ImageIcon,
   Loader2,
   Pause,
   Play,
+  RotateCcw,
   Search,
   Share2,
   Shuffle,
+  SlidersHorizontal,
   User,
   UserCheck,
   UserPlus,
@@ -36,6 +41,17 @@ import { ArtistProfileSkeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { ArtistProfile } from "@/lib/audio/artist-catalog";
+import {
+  DEFAULT_ARTIST_TRACK_FILTER_STATE,
+  countActiveArtistFilters,
+  extractAvailableYears,
+  filterAndSortArtistTracks,
+  getTrackPlayCount,
+  isCollaborationTrack,
+  type ArtistDurationBucket,
+  type ArtistTrackFilterState,
+  type ArtistTrackSortBy,
+} from "@/lib/catalog/artist-track-filters";
 import { isTauriRuntime } from "@/lib/desktop/tauri-bridge";
 import { buildAlbumHref } from "@/lib/utils/album-route";
 import { formatCollabText } from "@/lib/utils/artist-credits";
@@ -53,43 +69,81 @@ import type { PlayerTrack } from "@/types/player";
 const INITIAL_VISIBLE_TRACKS = 30;
 const LOAD_MORE_STEP = 20;
 
-type TrackFilterTab = "all" | "solo" | "collabs";
+const ARTIST_SORT_OPTIONS: ReadonlyArray<{
+  id: ArtistTrackSortBy;
+  vi: string;
+  en: string;
+  shortVi: string;
+  shortEn: string;
+}> = [
+  {
+    id: "popular",
+    vi: "Phổ biến nhất",
+    en: "Most popular",
+    shortVi: "Phổ biến",
+    shortEn: "Popular",
+  },
+  {
+    id: "views_desc",
+    vi: "Lượt xem cao → thấp",
+    en: "Views: High → Low",
+    shortVi: "Lượt xem ↓",
+    shortEn: "Views ↓",
+  },
+  {
+    id: "views_asc",
+    vi: "Lượt xem thấp → cao",
+    en: "Views: Low → High",
+    shortVi: "Lượt xem ↑",
+    shortEn: "Views ↑",
+  },
+  {
+    id: "release_desc",
+    vi: "Ngày phát hành mới nhất",
+    en: "Release date: Newest",
+    shortVi: "Mới nhất",
+    shortEn: "Newest",
+  },
+  {
+    id: "release_asc",
+    vi: "Ngày phát hành cũ nhất",
+    en: "Release date: Oldest",
+    shortVi: "Cũ nhất",
+    shortEn: "Oldest",
+  },
+  {
+    id: "duration_desc",
+    vi: "Thời lượng dài → ngắn",
+    en: "Duration: Longest",
+    shortVi: "Dài nhất",
+    shortEn: "Longest",
+  },
+  {
+    id: "duration_asc",
+    vi: "Thời lượng ngắn → dài",
+    en: "Duration: Shortest",
+    shortVi: "Ngắn nhất",
+    shortEn: "Shortest",
+  },
+  {
+    id: "title_asc",
+    vi: "Tên A → Z",
+    en: "Title A → Z",
+    shortVi: "A → Z",
+    shortEn: "A → Z",
+  },
+];
 
-function normalizeSearchText(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/đ/g, "d")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
-}
-
-function isCollaborationTrack(track: PlayerTrack, artistName: string): boolean {
-  const titleLower = track.title.toLowerCase();
-  if (
-    /\b(ft\.?|feat\.?|featuring)\b/i.test(titleLower) ||
-    titleLower.includes("cùng với") ||
-    /\s+x\s+/i.test(titleLower)
-  ) {
-    return true;
-  }
-
-  const sub = (track.albumTitle ?? "").trim();
-  if (!sub) return false;
-  const normalizedArtist = normalizeSearchText(artistName);
-  const normalizedSub = normalizeSearchText(sub);
-  if (normalizedSub === normalizedArtist) return false;
-
-  if (
-    /\b(ft\.?|feat\.?|featuring)\b/i.test(sub) ||
-    sub.toLowerCase().includes("cùng với") ||
-    /\s+(và|and|with|&|x)\s+/i.test(sub) ||
-    sub.includes(",")
-  ) {
-    return true;
-  }
-  return false;
-}
+const DURATION_BUCKET_OPTIONS: ReadonlyArray<{
+  id: ArtistDurationBucket;
+  vi: string;
+  en: string;
+}> = [
+  { id: "all", vi: "Tất cả", en: "All" },
+  { id: "short", vi: "< 3p", en: "< 3m" },
+  { id: "medium", vi: "3–5p", en: "3–5m" },
+  { id: "long", vi: "> 5p", en: "> 5m" },
+];
 
 export interface ArtistViewProps {
   artistId: string;
@@ -353,9 +407,12 @@ export function ArtistView({ artistId }: ArtistViewProps) {
     "idle" | "loading" | "ready" | "error"
   >("idle");
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_TRACKS);
-  const [trackFilter, setTrackFilter] = useState<TrackFilterTab>("all");
+  const [filterState, setFilterState] = useState<ArtistTrackFilterState>(() => ({
+    ...DEFAULT_ARTIST_TRACK_FILTER_STATE,
+  }));
+  const [sortOpen, setSortOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [trackQuery, setTrackQuery] = useState("");
   const [savedAll, setSavedAll] = useState(false);
   const [tapSeq, setTapSeq] = useState<Record<string, number>>({});
 
@@ -364,6 +421,8 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   };
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const sortPopoverRef = useRef<HTMLDivElement | null>(null);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const currentTrackId = usePlayerStore((s) => s.currentTrack?.id ?? null);
   const status = usePlayerStore((s) => s.status);
@@ -372,14 +431,76 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
 
   const hydrate = useUserLibraryStore((s) => s.hydrate);
+  const likedTracks = useUserLibraryStore((s) => s.likedTracks);
   const addImportedTracks = useUserLibraryStore((s) => s.addImportedTracks);
   const toggleFollowArtist = useUserLibraryStore((s) => s.toggleFollowArtist);
   const isFollowingArtist = useUserLibraryStore((s) => s.isFollowingArtist);
   const { toast } = useToast();
 
+  const updateFilterState = (patch: Partial<ArtistTrackFilterState>) => {
+    setFilterState((prev) => ({ ...prev, ...patch }));
+    setVisibleCount(INITIAL_VISIBLE_TRACKS);
+  };
+
+  const resetAllFilters = () => {
+    setFilterState({ ...DEFAULT_ARTIST_TRACK_FILTER_STATE });
+    setSearchOpen(false);
+    setSortOpen(false);
+    setFilterOpen(false);
+    setVisibleCount(INITIAL_VISIBLE_TRACKS);
+  };
+
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    setFilterState({ ...DEFAULT_ARTIST_TRACK_FILTER_STATE });
+    setSortOpen(false);
+    setFilterOpen(false);
+    setSearchOpen(false);
+    setVisibleCount(INITIAL_VISIBLE_TRACKS);
+  }, [artistId]);
+
+  useEffect(() => {
+    if (!sortOpen && !filterOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (
+        sortOpen &&
+        sortPopoverRef.current &&
+        target &&
+        !sortPopoverRef.current.contains(target)
+      ) {
+        setSortOpen(false);
+      }
+      if (
+        filterOpen &&
+        filterPopoverRef.current &&
+        target &&
+        !filterPopoverRef.current.contains(target)
+      ) {
+        setFilterOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setSortOpen(false);
+        setFilterOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [sortOpen, filterOpen]);
 
   useEffect(() => {
     let active = true;
@@ -405,8 +526,9 @@ export function ArtistView({ artistId }: ArtistViewProps) {
         setFailedHeroUrl(null);
         setLoadedHeroUrl(null);
         setVisibleCount(INITIAL_VISIBLE_TRACKS);
-        setTrackFilter("all");
-        setTrackQuery("");
+        setFilterState({ ...DEFAULT_ARTIST_TRACK_FILTER_STATE });
+        setSortOpen(false);
+        setFilterOpen(false);
         setSearchOpen(false);
         setSavedAll(false);
       } catch {
@@ -433,37 +555,74 @@ export function ArtistView({ artistId }: ArtistViewProps) {
   const artist = profile?.artist ?? null;
   const isFollowing = artist ? isFollowingArtist(artist.id) : false;
 
-  const { soloTracks, collabTracks } = useMemo(() => {
+  const likedIdSet = useMemo(
+    () => new Set(likedTracks.map((item) => item.id)),
+    [likedTracks],
+  );
+
+  const {
+    soloTracks,
+    collabTracks,
+    availableYears,
+    hasUnknownYear,
+    hasPlayCountData,
+    likedInArtistCount,
+  } = useMemo(() => {
     const artistName = artist?.name ?? "";
     const solo: PlayerTrack[] = [];
     const collab: PlayerTrack[] = [];
+    let unknownYear = false;
+    let anyPlayCount = false;
+    let likedCount = 0;
     for (const track of tracks) {
       if (isCollaborationTrack(track, artistName)) {
         collab.push(track);
       } else {
         solo.push(track);
       }
+      if (!track.releaseYear && !track.releaseDate) {
+        unknownYear = true;
+      }
+      if (getTrackPlayCount(track) !== null) {
+        anyPlayCount = true;
+      }
+      if (likedIdSet.has(track.id)) {
+        likedCount += 1;
+      }
     }
-    return { soloTracks: solo, collabTracks: collab };
-  }, [tracks, artist?.name]);
+    return {
+      soloTracks: solo,
+      collabTracks: collab,
+      availableYears: extractAvailableYears(tracks),
+      hasUnknownYear: unknownYear,
+      hasPlayCountData: anyPlayCount,
+      likedInArtistCount: likedCount,
+    };
+  }, [tracks, artist?.name, likedIdSet]);
 
-  const baseTracks = useMemo(() => {
-    if (trackFilter === "solo") return soloTracks;
-    if (trackFilter === "collabs") return collabTracks;
-    return tracks;
-  }, [trackFilter, tracks, soloTracks, collabTracks]);
+  const filteredTracks = useMemo(
+    () =>
+      filterAndSortArtistTracks(
+        tracks,
+        artist?.name ?? "",
+        filterState,
+        likedIdSet,
+      ),
+    [tracks, artist?.name, filterState, likedIdSet],
+  );
 
-  const filteredTracks = useMemo(() => {
-    const needle = normalizeSearchText(trackQuery);
-    if (!needle) return baseTracks;
-    return baseTracks.filter((track) => {
-      const titleMatch = normalizeSearchText(track.title).includes(needle);
-      const albumMatch = track.albumTitle
-        ? normalizeSearchText(track.albumTitle).includes(needle)
-        : false;
-      return titleMatch || albumMatch;
-    });
-  }, [baseTracks, trackQuery]);
+  const activeFilterCount = countActiveArtistFilters(filterState);
+  const filterPopoverBadgeCount =
+    (filterState.year !== "all" ? 1 : 0) +
+    (filterState.durationBucket !== "all" ? 1 : 0) +
+    (filterState.likedOnly ? 1 : 0);
+  const hasAnyActiveCriteria =
+    activeFilterCount > 0 ||
+    filterState.category !== "all" ||
+    filterState.query.trim().length > 0;
+  const activeSortOption =
+    ARTIST_SORT_OPTIONS.find((opt) => opt.id === filterState.sortBy) ??
+    ARTIST_SORT_OPTIONS[0]!;
 
   const visibleTracks = filteredTracks.slice(0, visibleCount);
   const remainingTracks = Math.max(0, filteredTracks.length - visibleTracks.length);
@@ -474,14 +633,17 @@ export function ArtistView({ artistId }: ArtistViewProps) {
     }
   }, [searchOpen]);
 
+  const playbackList = hasAnyActiveCriteria ? filteredTracks : tracks;
+
   const isCurrentArtistPlaying = Boolean(
     currentTrackId &&
-      tracks.some((tr) => tr.id === currentTrackId) &&
+      playbackList.some((tr) => tr.id === currentTrackId) &&
       (status === "playing" || status === "loading" || status === "buffering"),
   );
 
   const handlePlayAll = (shuffleMode = false) => {
-    if (tracks.length === 0) return;
+    const targetQueue = playbackList;
+    if (targetQueue.length === 0) return;
     if (!shuffleMode && isCurrentArtistPlaying) {
       togglePlayPause();
       return;
@@ -490,9 +652,9 @@ export function ArtistView({ artistId }: ArtistViewProps) {
       toggleShuffle();
     }
     const startIdx = shuffleMode
-      ? Math.floor(Math.random() * tracks.length)
+      ? Math.floor(Math.random() * targetQueue.length)
       : 0;
-    playTrack(tracks[startIdx]!, tracks, startIdx);
+    playTrack(targetQueue[startIdx]!, targetQueue, startIdx);
   };
 
   const handleSaveAll = () => {
@@ -772,7 +934,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
               type="button"
               style={{ "--reveal-delay": "155ms" } as CSSProperties}
               aria-label={isCurrentArtistPlaying ? (isVi ? "Tạm dừng" : "Pause") : t.play}
-              disabled={tracks.length === 0}
+              disabled={playbackList.length === 0}
               onClick={() => {
                 pulseButton("play");
                 handlePlayAll(false);
@@ -819,7 +981,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
               type="button"
               style={{ "--reveal-delay": "200ms" } as CSSProperties}
               aria-label={t.shuffle}
-              disabled={tracks.length === 0}
+              disabled={playbackList.length === 0}
               onClick={() => {
                 pulseButton("shuffle");
                 handlePlayAll(true);
@@ -906,15 +1068,13 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                     { id: "collabs" as const, label: isVi ? "Hợp tác" : "Feat.", count: collabTracks.length },
                   ] as const
                 ).map((pill) => {
-                  const active = trackFilter === pill.id;
+                  const active = filterState.category === pill.id;
                   return (
                     <button
                       key={pill.id}
                       type="button"
-                      onClick={() => {
-                        setTrackFilter(pill.id);
-                        setVisibleCount(INITIAL_VISIBLE_TRACKS);
-                      }}
+                      aria-pressed={active}
+                      onClick={() => updateFilterState({ category: pill.id })}
                       className={cn(
                         "mussy-focus-ring inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors",
                         active
@@ -939,7 +1099,273 @@ export function ArtistView({ artistId }: ArtistViewProps) {
           </div>
 
           {tracks.length > 0 ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Sort Dropdown */}
+              <div ref={sortPopoverRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={sortOpen}
+                  aria-label={isVi ? "Sắp xếp bài hát" : "Sort tracks"}
+                  onClick={() => {
+                    setSortOpen((prev) => !prev);
+                    setFilterOpen(false);
+                  }}
+                  className={cn(
+                    "mussy-focus-ring inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors",
+                    filterState.sortBy !== "popular" || sortOpen
+                      ? "border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  <ArrowUpDown size={13.5} strokeWidth={1.85} />
+                  <span>
+                    {filterState.sortBy === "popular"
+                      ? isVi
+                        ? "Sắp xếp"
+                        : "Sort"
+                      : isVi
+                        ? activeSortOption.shortVi
+                        : activeSortOption.shortEn}
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    strokeWidth={2}
+                    className={cn(
+                      "transition-transform duration-150",
+                      sortOpen && "rotate-180",
+                    )}
+                  />
+                </button>
+
+                {sortOpen ? (
+                  <div
+                    role="menu"
+                    aria-label={isVi ? "Tùy chọn sắp xếp" : "Sort options"}
+                    className="animate-popover-enter absolute right-0 top-11 z-40 w-60 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 p-1.5 text-[var(--text-primary)] shadow-[0_20px_50px_-14px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+                  >
+                    <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {isVi ? "Sắp xếp theo" : "Sort by"}
+                    </p>
+                    {ARTIST_SORT_OPTIONS.map((opt) => {
+                      const selected = filterState.sortBy === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          onClick={() => {
+                            updateFilterState({ sortBy: opt.id });
+                            setSortOpen(false);
+                          }}
+                          className={cn(
+                            "mussy-focus-ring flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[12.5px] font-medium transition-colors",
+                            selected
+                              ? "bg-[var(--accent)]/14 text-[var(--accent)]"
+                              : "text-[var(--text-primary)] hover:bg-[var(--bg-raised)]",
+                          )}
+                        >
+                          <span>{isVi ? opt.vi : opt.en}</span>
+                          {selected ? (
+                            <Check size={14} strokeWidth={2.25} className="shrink-0" />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                    {!hasPlayCountData ? (
+                      <p className="mt-1 border-t border-[var(--border-hairline)] px-2.5 pt-2 pb-1 text-[11px] leading-snug text-[var(--text-muted)]">
+                        {isVi
+                          ? "Chưa có dữ liệu lượt xem cho nghệ sĩ này."
+                          : "View count data is unavailable for these tracks."}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Filter Popover */}
+              <div ref={filterPopoverRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={filterOpen}
+                  aria-label={isVi ? "Bộ lọc bài hát" : "Filter tracks"}
+                  onClick={() => {
+                    setFilterOpen((prev) => !prev);
+                    setSortOpen(false);
+                  }}
+                  className={cn(
+                    "mussy-focus-ring inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors",
+                    filterPopoverBadgeCount > 0 || filterOpen
+                      ? "border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)]"
+                      : "border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
+                  )}
+                >
+                  <SlidersHorizontal size={13.5} strokeWidth={1.85} />
+                  <span>{isVi ? "Bộ lọc" : "Filters"}</span>
+                  {filterPopoverBadgeCount > 0 ? (
+                    <span
+                      data-testid="artist-filter-badge"
+                      className="font-mono-time inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[10.5px] font-bold text-white"
+                    >
+                      {filterPopoverBadgeCount}
+                    </span>
+                  ) : null}
+                </button>
+
+                {filterOpen ? (
+                  <div
+                    role="dialog"
+                    aria-label={isVi ? "Bộ lọc bài hát" : "Track filters"}
+                    className="animate-popover-enter absolute right-0 top-11 z-40 w-80 max-w-[calc(100vw-2rem)] space-y-3.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/96 p-4 text-[var(--text-primary)] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.58)] backdrop-blur-2xl"
+                  >
+                    <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2">
+                      <span className="text-[13px] font-semibold">
+                        {isVi ? "Bộ lọc nâng cao" : "Filter tracks"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateFilterState({
+                            year: "all",
+                            durationBucket: "all",
+                            likedOnly: false,
+                          })
+                        }
+                        disabled={filterPopoverBadgeCount === 0}
+                        className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-40"
+                      >
+                        <RotateCcw size={11.5} />
+                        <span>{isVi ? "Đặt lại" : "Reset"}</span>
+                      </button>
+                    </div>
+
+                    {/* Release Year */}
+                    <div className="space-y-1.5">
+                      <p className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                        {isVi ? "Năm phát hành" : "Release year"}
+                      </p>
+                      <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-0.5">
+                        <button
+                          type="button"
+                          aria-pressed={filterState.year === "all"}
+                          onClick={() => updateFilterState({ year: "all" })}
+                          className={cn(
+                            "mussy-focus-ring cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                            filterState.year === "all"
+                              ? "bg-[var(--accent)] text-white"
+                              : "bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                          )}
+                        >
+                          {isVi ? "Tất cả" : "All"}
+                        </button>
+                        {availableYears.map((yr) => {
+                          const active = filterState.year === yr;
+                          return (
+                            <button
+                              key={yr}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => updateFilterState({ year: yr })}
+                              className={cn(
+                                "mussy-focus-ring font-mono-time cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                                active
+                                  ? "bg-[var(--accent)] text-white"
+                                  : "bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                              )}
+                            >
+                              {yr}
+                            </button>
+                          );
+                        })}
+                        {hasUnknownYear ? (
+                          <button
+                            type="button"
+                            aria-pressed={filterState.year === "unknown"}
+                            onClick={() => updateFilterState({ year: "unknown" })}
+                            className={cn(
+                              "mussy-focus-ring cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                              filterState.year === "unknown"
+                                ? "bg-[var(--accent)] text-white"
+                                : "bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                            )}
+                          >
+                            {isVi ? "Chưa rõ năm" : "Unknown year"}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Duration */}
+                    <div className="space-y-1.5">
+                      <p className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                        {isVi ? "Thời lượng" : "Duration"}
+                      </p>
+                      <div className="grid grid-cols-4 gap-1">
+                        {DURATION_BUCKET_OPTIONS.map((opt) => {
+                          const active = filterState.durationBucket === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                updateFilterState({ durationBucket: opt.id })
+                              }
+                              className={cn(
+                                "mussy-focus-ring cursor-pointer rounded-lg py-1.5 text-[11.5px] font-medium transition-colors",
+                                active
+                                  ? "bg-[var(--accent)] text-white"
+                                  : "bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                              )}
+                            >
+                              {isVi ? opt.vi : opt.en}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Liked only */}
+                    <div className="border-t border-[var(--border-hairline)] pt-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={filterState.likedOnly}
+                        onClick={() =>
+                          updateFilterState({ likedOnly: !filterState.likedOnly })
+                        }
+                        className={cn(
+                          "mussy-focus-ring flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors",
+                          filterState.likedOnly
+                            ? "border-[var(--accent)]/50 bg-[var(--accent)]/10 text-[var(--text-primary)]"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-raised)]/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                        )}
+                      >
+                        <span className="flex items-center gap-2 text-[12px] font-medium">
+                          <Heart
+                            size={14}
+                            className={
+                              filterState.likedOnly
+                                ? "text-[var(--accent)]"
+                                : "text-[var(--text-muted)]"
+                            }
+                            fill={filterState.likedOnly ? "currentColor" : "none"}
+                          />
+                          <span>
+                            {isVi ? "Chỉ bài đã thích" : "Liked songs only"}
+                          </span>
+                        </span>
+                        <span className="font-mono-time text-[11.5px] text-[var(--text-muted)]">
+                          {likedInArtistCount}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
               {searchOpen ? (
                 <div className="animate-page-enter relative flex items-center">
                   <Search
@@ -955,11 +1381,8 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                         ? `Tìm bài hát của ${artist.name}`
                         : `Search ${artist.name} tracks`
                     }
-                    value={trackQuery}
-                    onChange={(e) => {
-                      setTrackQuery(e.target.value);
-                      setVisibleCount(INITIAL_VISIBLE_TRACKS);
-                    }}
+                    value={filterState.query}
+                    onChange={(e) => updateFilterState({ query: e.target.value })}
                     placeholder={
                       isVi
                         ? `Tìm bài của ${artist.name}...`
@@ -971,8 +1394,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                     type="button"
                     aria-label={isVi ? "Đóng tìm kiếm" : "Close search"}
                     onClick={() => {
-                      setTrackQuery("");
-                      setVisibleCount(INITIAL_VISIBLE_TRACKS);
+                      updateFilterState({ query: "" });
                       setSearchOpen(false);
                     }}
                     className="mussy-focus-ring absolute right-2 flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
@@ -1001,6 +1423,129 @@ export function ArtistView({ artistId }: ArtistViewProps) {
           ) : null}
         </div>
 
+        {/* Active Filter / Sort Summary Chips */}
+        {tracks.length > 0 && hasAnyActiveCriteria ? (
+          <div
+            data-testid="artist-active-filters"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)]/80 bg-[var(--bg-card)]/60 px-3 py-2 text-[12px]"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                data-testid="artist-filtered-count"
+                className="font-mono-time mr-1 text-[11.5px] font-medium text-[var(--text-secondary)]"
+              >
+                {isVi
+                  ? `Hiển thị ${filteredTracks.length} / ${tracks.length} bài`
+                  : `Showing ${filteredTracks.length} / ${tracks.length} tracks`}
+              </span>
+
+              {filterState.sortBy !== "popular" ? (
+                <button
+                  type="button"
+                  onClick={() => updateFilterState({ sortBy: "popular" })}
+                  className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--accent)]/14 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/22"
+                >
+                  <span>
+                    {isVi ? activeSortOption.vi : activeSortOption.en}
+                  </span>
+                  <X size={11} />
+                </button>
+              ) : null}
+
+              {filterState.category !== "all" ? (
+                <button
+                  type="button"
+                  onClick={() => updateFilterState({ category: "all" })}
+                  className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-raised)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-raised)]/80"
+                >
+                  <span>
+                    {filterState.category === "solo"
+                      ? isVi
+                        ? "Nhạc lẻ"
+                        : "Solo"
+                      : isVi
+                        ? "Hợp tác"
+                        : "Feat."}
+                  </span>
+                  <X size={11} />
+                </button>
+              ) : null}
+
+              {filterState.year !== "all" ? (
+                <button
+                  type="button"
+                  onClick={() => updateFilterState({ year: "all" })}
+                  className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-raised)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-raised)]/80"
+                >
+                  <span>
+                    {filterState.year === "unknown"
+                      ? isVi
+                        ? "Chưa rõ năm"
+                        : "Unknown year"
+                      : isVi
+                        ? `Năm ${filterState.year}`
+                        : `Year ${filterState.year}`}
+                  </span>
+                  <X size={11} />
+                </button>
+              ) : null}
+
+              {filterState.durationBucket !== "all" ? (
+                <button
+                  type="button"
+                  onClick={() => updateFilterState({ durationBucket: "all" })}
+                  className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-raised)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-raised)]/80"
+                >
+                  <span>
+                    {(() => {
+                      const opt = DURATION_BUCKET_OPTIONS.find(
+                        (d) => d.id === filterState.durationBucket,
+                      );
+                      return opt ? (isVi ? opt.vi : opt.en) : filterState.durationBucket;
+                    })()}
+                  </span>
+                  <X size={11} />
+                </button>
+              ) : null}
+
+              {filterState.likedOnly ? (
+                <button
+                  type="button"
+                  onClick={() => updateFilterState({ likedOnly: false })}
+                  className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-raised)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-raised)]/80"
+                >
+                  <Heart size={10.5} className="text-[var(--accent)]" fill="currentColor" />
+                  <span>{isVi ? "Đã thích" : "Liked"}</span>
+                  <X size={11} />
+                </button>
+              ) : null}
+
+              {filterState.query.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateFilterState({ query: "" });
+                    setSearchOpen(false);
+                  }}
+                  className="mussy-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--bg-raised)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-raised)]/80"
+                >
+                  <span>&ldquo;{filterState.query.trim()}&rdquo;</span>
+                  <X size={11} />
+                </button>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="mussy-focus-ring inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw size={11.5} />
+              <span>{isVi ? "Đặt lại" : "Reset"}</span>
+            </button>
+          </div>
+        ) : null}
+
         {tracks.length === 0 ? (
           <StateCard
             icon={Disc3}
@@ -1011,20 +1556,21 @@ export function ArtistView({ artistId }: ArtistViewProps) {
           <StateCard
             icon={Search}
             title={
-              isVi
-                ? `Không tìm thấy bài hát khớp "${trackQuery.trim()}"`
-                : `No tracks matching "${trackQuery.trim()}"`
+              filterState.query.trim()
+                ? isVi
+                  ? `Không tìm thấy bài hát khớp "${filterState.query.trim()}"`
+                  : `No tracks matching "${filterState.query.trim()}"`
+                : isVi
+                  ? "Không có bài hát nào khớp bộ lọc"
+                  : "No tracks match the active filters"
             }
             description={
               isVi
-                ? "Thử từ khóa ngắn hơn hoặc xóa bộ lọc để xem toàn bộ bài hát."
-                : "Try a shorter keyword or clear the filter to view all tracks."
+                ? "Thử thay đổi điều kiện lọc hoặc đặt lại để xem toàn bộ bài hát."
+                : "Adjust your filters or reset them to view all tracks."
             }
-            actionLabel={isVi ? "Xóa tìm kiếm" : "Clear search"}
-            onAction={() => {
-              setTrackQuery("");
-              setVisibleCount(INITIAL_VISIBLE_TRACKS);
-            }}
+            actionLabel={isVi ? "Đặt lại bộ lọc" : "Reset filters"}
+            onAction={resetAllFilters}
           />
         ) : (
           <div className="space-y-3">
@@ -1036,6 +1582,7 @@ export function ArtistView({ artistId }: ArtistViewProps) {
                   queue={filteredTracks}
                   index={idx}
                   showSourceBadge={false}
+                  showPlayCount
                 />
               ))}
             </div>

@@ -57,8 +57,8 @@ pub(crate) fn wake_webview_for_remote_if_suspended(app: &AppHandle) {
     }
 }
 
-const DEFAULT_WIDGET_WIDTH: f64 = 348.0;
-const DEFAULT_WIDGET_HEIGHT: f64 = 204.0;
+const DEFAULT_WIDGET_WIDTH: f64 = 268.0;
+const DEFAULT_WIDGET_HEIGHT: f64 = 300.0;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
