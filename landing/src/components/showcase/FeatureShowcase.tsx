@@ -12,7 +12,13 @@ import { EfficiencyGauge } from "@/components/playground/EfficiencyGauge";
 import { MagneticButton } from "@/components/ui/MagneticButton";
 import { PhoneMockup } from "@/components/ui/PhoneMockup";
 import { AndroidIcon } from "@/components/ui/PlatformIcons";
-import { MOBILE_SCREENS, type AppScreenId, type MobileScreenId } from "@/data/app-screens";
+import {
+  APP_SCREENS,
+  MOBILE_SCREENS,
+  getScreenImage,
+  type AppScreenId,
+  type MobileScreenId,
+} from "@/data/app-screens";
 import { ANDROID_LATEST_RELEASE } from "@/data/releases-fallback";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useTheme } from "@/hooks/useTheme";
@@ -33,10 +39,11 @@ export function FeatureShowcase({
   const [secondaryTab, setSecondaryTab] = useState<"explore" | "settings">("explore");
   const [mobileTab, setMobileTab] = useState<MobileScreenId>("mobile-explore");
 
-  const secondaryImage =
-    secondaryTab === "explore"
-      ? "./screenshots/explore-dark.png"
-      : "./screenshots/settings-dark.png";
+  const playerScreen = APP_SCREENS.find((s) => s.id === "player") ?? APP_SCREENS[1]!;
+  const secondaryScreen =
+    APP_SCREENS.find((s) => s.id === secondaryTab) ?? APP_SCREENS[2]!;
+  const playerImage = getScreenImage(playerScreen, theme);
+  const secondaryImage = getScreenImage(secondaryScreen, theme);
 
   const secondaryAlt =
     secondaryTab === "explore"
@@ -84,7 +91,7 @@ export function FeatureShowcase({
                   className="relative block w-full cursor-zoom-in overflow-hidden rounded-[11px] bg-[#0B0A09] text-left"
                 >
                   <img
-                    src="./screenshots/player-dark.png"
+                    src={playerImage}
                     alt={t.showcase.row1.title}
                     loading="lazy"
                     className="aspect-[1280/820] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.015]"
@@ -192,7 +199,7 @@ export function FeatureShowcase({
                 >
                   <AnimatePresence mode="wait">
                     <motion.img
-                      key={secondaryTab}
+                      key={`${secondaryTab}-${theme}`}
                       src={secondaryImage}
                       alt={secondaryAlt}
                       loading="lazy"
@@ -232,9 +239,9 @@ export function FeatureShowcase({
               <div className="relative flex items-center justify-center">
                 <div className="relative z-20 w-[238px] sm:w-[264px]">
                   <PhoneMockup
-                    src={activeMobile.darkImage}
+                    src={getScreenImage(activeMobile, theme)}
                     alt={activeMobile.title[lang]}
-                    screenKey={activeMobile.id}
+                    screenKey={`${activeMobile.id}-${theme}`}
                     size="lg"
                     loading="lazy"
                     ariaLabel={`${t.showcase.zoomLabel}: ${activeMobile.title[lang]}`}
@@ -245,8 +252,9 @@ export function FeatureShowcase({
 
                 <div className="relative -ml-10 hidden w-[186px] translate-y-6 rotate-[6deg] opacity-85 transition-all duration-300 hover:translate-y-4 hover:opacity-100 sm:block">
                   <PhoneMockup
-                    src={companionMobile.darkImage}
+                    src={getScreenImage(companionMobile, theme)}
                     alt={companionMobile.title[lang]}
+                    screenKey={`${companionMobile.id}-${theme}`}
                     size="md"
                     loading="lazy"
                     ariaLabel={companionMobile.label[lang]}

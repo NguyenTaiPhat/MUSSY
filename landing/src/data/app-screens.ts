@@ -14,9 +14,13 @@ export interface AppScreenItem {
   title: { vi: string; en: string };
   caption: { vi: string; en: string };
   darkImage: string;
-  lightImage?: string;
+  lightImage: string;
   ambientDark: string;
   ambientLight: string;
+}
+
+export function getScreenImage(screen: AppScreenItem, mode: "dark" | "light"): string {
+  return mode === "light" ? screen.lightImage : screen.darkImage;
 }
 
 export const APP_SCREENS: AppScreenItem[] = [
@@ -35,7 +39,7 @@ export const APP_SCREENS: AppScreenItem[] = [
     darkImage: "./screenshots/home-dark.png",
     lightImage: "./screenshots/home-light.png",
     ambientDark: "rgba(220, 58, 42, 0.24)",
-    ambientLight: "rgba(232, 85, 39, 0.14)",
+    ambientLight: "rgba(217, 77, 34, 0.11)",
   },
   {
     id: "player",
@@ -50,8 +54,9 @@ export const APP_SCREENS: AppScreenItem[] = [
       en: "Focused fullscreen listening room with live aurora lighting, crisp artwork, 60fps synced lyrics with ±0.5s offset tuning, Crossfade, and Sound Studio.",
     },
     darkImage: "./screenshots/player-dark.png",
+    lightImage: "./screenshots/player-light.png",
     ambientDark: "rgba(214, 48, 40, 0.28)",
-    ambientLight: "rgba(214, 48, 40, 0.15)",
+    ambientLight: "rgba(214, 72, 68, 0.12)",
   },
   {
     id: "explore",
@@ -66,8 +71,9 @@ export const APP_SCREENS: AppScreenItem[] = [
       en: "Browse curated moods and genres from Chill and Lo-Fi to Indie & Acoustic alongside continuously refreshed trending charts.",
     },
     darkImage: "./screenshots/explore-dark.png",
+    lightImage: "./screenshots/explore-light.png",
     ambientDark: "rgba(245, 114, 52, 0.22)",
-    ambientLight: "rgba(232, 85, 39, 0.13)",
+    ambientLight: "rgba(217, 77, 34, 0.10)",
   },
   {
     id: "settings",
@@ -82,8 +88,9 @@ export const APP_SCREENS: AppScreenItem[] = [
       en: "Visual picker for 4 full-bleed artwork Desktop Widget presets (Poster, Cinema, Lyrics, Pill), global hotkeys, System Tray, and glass controls.",
     },
     darkImage: "./screenshots/settings-dark.png",
+    lightImage: "./screenshots/settings-light.png",
     ambientDark: "rgba(195, 58, 46, 0.22)",
-    ambientLight: "rgba(220, 72, 42, 0.12)",
+    ambientLight: "rgba(217, 77, 34, 0.10)",
   },
 ];
 
@@ -101,8 +108,9 @@ export const MOBILE_SCREENS: AppScreenItem[] = [
       en: "Auto-arranged 2×4 Quick Picks tailored from your onboarding taste profile, smooth horizontal slide transitions, and a floating glass MiniPlayerDock.",
     },
     darkImage: "./screenshots/mobile-home-dark.png",
+    lightImage: "./screenshots/mobile-home-light.png",
     ambientDark: "rgba(238, 104, 56, 0.25)",
-    ambientLight: "rgba(232, 85, 39, 0.14)",
+    ambientLight: "rgba(217, 77, 34, 0.11)",
   },
   {
     id: "mobile-explore",
@@ -117,8 +125,9 @@ export const MOBILE_SCREENS: AppScreenItem[] = [
       en: "12 vibrant music moods with 3 staggered GPU-animated floating album covers paired with live Vietnamese and global charts.",
     },
     darkImage: "./screenshots/mobile-explore-dark.png",
+    lightImage: "./screenshots/mobile-explore-light.png",
     ambientDark: "rgba(245, 114, 52, 0.26)",
-    ambientLight: "rgba(232, 85, 39, 0.15)",
+    ambientLight: "rgba(217, 77, 34, 0.11)",
   },
   {
     id: "mobile-player",
@@ -133,8 +142,9 @@ export const MOBILE_SCREENS: AppScreenItem[] = [
       en: "Artwork-reactive ambient backdrop, high-efficiency OPUS audio, seamless 2-card auto-exchange handoff in the final 5 seconds, and gesture controls.",
     },
     darkImage: "./screenshots/mobile-player-dark.png",
+    lightImage: "./screenshots/mobile-player-light.png",
     ambientDark: "rgba(218, 52, 48, 0.28)",
-    ambientLight: "rgba(214, 48, 40, 0.15)",
+    ambientLight: "rgba(214, 72, 68, 0.12)",
   },
   {
     id: "mobile-lyrics",
@@ -149,8 +159,9 @@ export const MOBILE_SCREENS: AppScreenItem[] = [
       en: "Smoothly follows every sung line automatically, tap any lyric line to jump straight to that timestamp, and fine-tune timing by ±0.5s.",
     },
     darkImage: "./screenshots/mobile-lyrics-dark.png",
+    lightImage: "./screenshots/mobile-lyrics-light.png",
     ambientDark: "rgba(186, 118, 72, 0.24)",
-    ambientLight: "rgba(186, 118, 72, 0.13)",
+    ambientLight: "rgba(186, 118, 72, 0.11)",
   },
   {
     id: "mobile-studio",
@@ -165,8 +176,9 @@ export const MOBILE_SCREENS: AppScreenItem[] = [
       en: "Tactile rotary knobs for Reverb, Stereo Delay, Bass Boost, 5-band Equalizer, and gapless Crossfade built natively on Android Media3.",
     },
     darkImage: "./screenshots/mobile-studio-dark.png",
+    lightImage: "./screenshots/mobile-studio-light.png",
     ambientDark: "rgba(255, 107, 61, 0.24)",
-    ambientLight: "rgba(232, 85, 39, 0.14)",
+    ambientLight: "rgba(217, 77, 34, 0.11)",
   },
 ];
 

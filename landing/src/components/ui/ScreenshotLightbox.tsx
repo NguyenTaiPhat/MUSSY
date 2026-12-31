@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Monitor, Smartphone, X } from "lucide-react";
 import { PhoneMockup } from "@/components/ui/PhoneMockup";
-import { ALL_SCREENS, type AppScreenId } from "@/data/app-screens";
+import { ALL_SCREENS, getScreenImage, type AppScreenId } from "@/data/app-screens";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
@@ -45,9 +45,8 @@ export function ScreenshotLightbox({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [current, currentIdx, onClose, onSelectScreen]);
 
-  const useLight =
-    current?.id === "home" && (forceLightHome ?? theme === "light") && Boolean(current.lightImage);
-  const imageSrc = current ? (useLight ? current.lightImage! : current.darkImage) : "";
+  const useLight = forceLightHome ?? theme === "light";
+  const imageSrc = current ? getScreenImage(current, useLight ? "light" : "dark") : "";
   const isMobile = current?.platform === "mobile";
 
   return (

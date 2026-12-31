@@ -1,10 +1,11 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import { Maximize2, Monitor, Moon, Smartphone, Sun } from "lucide-react";
 import { PhoneMockup } from "@/components/ui/PhoneMockup";
 import {
   APP_SCREENS,
   MOBILE_SCREENS,
+  getScreenImage,
   type AppScreenId,
   type DesktopScreenId,
   type MobileScreenId,
@@ -14,7 +15,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
 
 interface AppShowcaseStageProps {
-  onOpenLightbox: (id: AppScreenId, isLightHome?: boolean) => void;
+  onOpenLightbox: (id: AppScreenId, isLightPreview?: boolean) => void;
 }
 
 export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
@@ -25,9 +26,12 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
   const [platform, setPlatform] = useState<"desktop" | "mobile">("desktop");
   const [activeDesktopId, setActiveDesktopId] = useState<DesktopScreenId>("home");
   const [activeMobileId, setActiveMobileId] = useState<MobileScreenId>("mobile-home");
-  const [homeAppearanceOverride, setHomeAppearanceOverride] = useState<"dark" | "light" | null>(
-    null,
-  );
+  const [appearanceOverride, setAppearanceOverride] = useState<"dark" | "light" | null>(null);
+
+  // Reset per-stage override whenever the user switches the global website theme so previews stay 100% synced
+  useEffect(() => {
+    setAppearanceOverride(null);
+  }, [theme]);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const rawRotateX = useMotionValue(0);
@@ -46,13 +50,10 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
   const nextMobile = MOBILE_SCREENS[(activeMobileIdx + 1) % MOBILE_SCREENS.length]!;
 
   const activeScreen = platform === "desktop" ? activeDesktop : activeMobile;
-  const effectiveHomeTheme = homeAppearanceOverride ?? theme;
-  const isShowingLightHome =
-    platform === "desktop" && activeDesktop.id === "home" && effectiveHomeTheme === "light";
-  const desktopImageSrc =
-    isShowingLightHome && activeDesktop.lightImage
-      ? activeDesktop.lightImage
-      : activeDesktop.darkImage;
+  const effectiveTheme = appearanceOverride ?? theme;
+  const isShowingLight = effectiveTheme === "light";
+
+  const desktopImageSrc = getScreenImage(activeDesktop, effectiveTheme);
   const ambientColor =
     theme === "dark" ? activeScreen.ambientDark : activeScreen.ambientLight;
 
@@ -89,7 +90,7 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
       style={{ perspective: "1400px" }}
       className="relative mx-auto mt-14 w-full max-w-5xl"
     >
-      {/* Quiet Architectural Gallery Control Bar (borderless underline tabs, zero stacked pill clutter) */}
+      {/* Quiet Architectural Gallery Control Bar */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-[var(--border-hairline)] pb-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
           {/* Platform Toggle */}
@@ -169,26 +170,20 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
           </div>
         </div>
 
-        {/* Quiet Utility Triggers */}
+        {/* Utility Triggers: Dark/Light Preview Switch (works on ALL screens!) + Zoom */}
         <div className="flex items-center gap-4">
-          {platform === "desktop" && activeDesktopId === "home" && (
-            <button
-              type="button"
-              onClick={() =>
-                setHomeAppearanceOverride(effectiveHomeTheme === "dark" ? "light" : "dark")
-              }
-              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-            >
-              {isShowingLightHome ? <Moon size={13} /> : <Sun size={13} />}
-              <span>
-                {isShowingLightHome ? t.showcase.previewDark : t.showcase.previewLight}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setAppearanceOverride(isShowingLight ? "dark" : "light")}
+            className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          >
+            {isShowingLight ? <Moon size={13} /> : <Sun size={13} />}
+            <span>{isShowingLight ? t.showcase.previewDark : t.showcase.previewLight}</span>
+          </button>
 
           <button
             type="button"
-            onClick={() => onOpenLightbox(activeScreen.id, isShowingLightHome)}
+            onClick={() => onOpenLightbox(activeScreen.id, isShowingLight)}
             className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
           >
             <Maximize2 size={12.5} />
@@ -197,9 +192,8 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
         </div>
       </div>
 
-      {/* Harmonized Architectural Studio Plinth (warm alabaster in Light Mode, deep obsidian in Dark Mode) */}
+      {/* Harmonized Architectural Studio Plinth */}
       <div className="studio-plinth relative overflow-hidden rounded-[24px] px-4 py-7 sm:px-8 sm:py-10 lg:px-11 lg:py-12">
-        {/* Soft calibrated studio spotlight — harmonized with active theme & artwork */}
         <div
           aria-hidden="true"
           style={{
@@ -208,7 +202,6 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
           className="pointer-events-none absolute inset-0 transition-all duration-700"
         />
 
-        {/* Subtle architectural top sheen */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent"
@@ -222,7 +215,7 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0.2, y: -8 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 lg:pr-16 lg:pb-7"
+              className="relative z-10 lg:pr-16 lg:pb-10"
             >
               {/* Architectural Desktop Display Frame */}
               <motion.div
@@ -239,13 +232,13 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
               >
                 <button
                   type="button"
-                  onClick={() => onOpenLightbox(activeDesktop.id, isShowingLightHome)}
+                  onClick={() => onOpenLightbox(activeDesktop.id, isShowingLight)}
                   aria-label={`${t.showcase.zoomLabel}: ${activeDesktop.title[lang]}`}
                   className="relative block aspect-[1280/820] w-full cursor-zoom-in overflow-hidden rounded-[13px] bg-[#0B0A09] text-left"
                 >
                   <AnimatePresence mode="wait">
                     <motion.img
-                      key={`${activeDesktop.id}-${isShowingLightHome ? "light" : "dark"}`}
+                      key={`${activeDesktop.id}-${effectiveTheme}`}
                       src={desktopImageSrc}
                       alt={activeDesktop.title[lang]}
                       initial={{ opacity: 0.3, scale: 1.012 }}
@@ -263,16 +256,16 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
                 </button>
               </motion.div>
 
-              {/* Floating Titanium Companion Android Phone (harmonized family portrait, clear of desktop track title) */}
+              {/* Floating Titanium Companion Android Phone — fully inside plinth with zero bottom clip & 100% synced Light/Dark */}
               <motion.div
                 whileHover={prefersReduced ? undefined : { y: -7, scale: 1.02 }}
                 transition={{ type: "spring", stiffness: 320, damping: 24 }}
-                className="absolute -right-1 -bottom-2 z-30 hidden w-[166px] lg:block"
+                className="absolute right-0 bottom-0 z-30 hidden w-[166px] lg:block"
               >
                 <PhoneMockup
-                  src={companionMobileScreen.darkImage}
+                  src={getScreenImage(companionMobileScreen, effectiveTheme)}
                   alt={companionMobileScreen.title[lang]}
-                  screenKey={companionMobileScreen.id}
+                  screenKey={`${companionMobileScreen.id}-${effectiveTheme}`}
                   size="sm"
                   badgeText="Android v1.0.0"
                   ariaLabel={t.showcase.mobilePeekBadge}
@@ -300,8 +293,9 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
                   className="hidden w-[184px] shrink-0 translate-y-3 -rotate-[5deg] opacity-82 transition-opacity duration-300 hover:opacity-100 md:block lg:w-[208px]"
                 >
                   <PhoneMockup
-                    src={prevMobile.darkImage}
+                    src={getScreenImage(prevMobile, effectiveTheme)}
                     alt={prevMobile.title[lang]}
+                    screenKey={`${prevMobile.id}-${effectiveTheme}`}
                     size="md"
                     ariaLabel={prevMobile.label[lang]}
                     onClick={() => setActiveMobileId(prevMobile.id as MobileScreenId)}
@@ -312,12 +306,12 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
                 {/* Center Hero Titanium Phone */}
                 <div className="relative z-20 w-[238px] shrink-0 sm:w-[268px]">
                   <PhoneMockup
-                    src={activeMobile.darkImage}
+                    src={getScreenImage(activeMobile, effectiveTheme)}
                     alt={activeMobile.title[lang]}
-                    screenKey={activeMobile.id}
+                    screenKey={`${activeMobile.id}-${effectiveTheme}`}
                     size="lg"
                     ariaLabel={`${t.showcase.zoomLabel}: ${activeMobile.title[lang]}`}
-                    onClick={() => onOpenLightbox(activeMobile.id)}
+                    onClick={() => onOpenLightbox(activeMobile.id, isShowingLight)}
                     className="cursor-zoom-in"
                   />
                 </div>
@@ -329,8 +323,9 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
                   className="hidden w-[184px] shrink-0 translate-y-3 rotate-[5deg] opacity-82 transition-opacity duration-300 hover:opacity-100 md:block lg:w-[208px]"
                 >
                   <PhoneMockup
-                    src={nextMobile.darkImage}
+                    src={getScreenImage(nextMobile, effectiveTheme)}
                     alt={nextMobile.title[lang]}
+                    screenKey={`${nextMobile.id}-${effectiveTheme}`}
                     size="md"
                     ariaLabel={nextMobile.label[lang]}
                     onClick={() => setActiveMobileId(nextMobile.id as MobileScreenId)}
