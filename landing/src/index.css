@@ -2,63 +2,71 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-void: #09090b;
-  --bg-canvas: #0f0f12;
-  --bg-surface: #16161a;
-  --bg-raised: #1f1f24;
-  --bg-glass: rgba(15, 15, 18, 0.78);
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text-primary: #f3f3f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #767680;
-  --cta-bg: #f3f3f5;
-  --cta-ink: #0f0f12;
+  --bg-void: #080707;
+  --bg-canvas: #0d0c0b;
+  --bg-surface: #141311;
+  --bg-raised: #1c1a18;
+  --bg-plinth: #121110;
+  --bg-plinth-end: #0a0908;
+  --bg-glass: rgba(13, 12, 11, 0.82);
+  --border-hairline: rgba(244, 238, 228, 0.09);
+  --border-strong: rgba(244, 238, 228, 0.18);
+  --text-primary: #f5f2ec;
+  --text-secondary: #a8a299;
+  --text-muted: #78726a;
+  --cta-bg: #f5f2ec;
+  --cta-ink: #0d0c0b;
   --accent: #ff6b3d;
-  --accent-soft: rgba(255, 107, 61, 0.14);
-  --accent-ink: #12110f;
-  --status-ready: #4cc38a;
-  --status-ready-soft: rgba(76, 195, 138, 0.14);
-  --status-soon: #f5a623;
-  --status-soon-soft: rgba(245, 166, 35, 0.14);
-  --status-unavailable: #85858f;
-  --status-unavailable-soft: rgba(133, 133, 143, 0.14);
-  --spotlight-rgb: 255, 255, 255;
-  --shadow-stage: 0 36px 90px -24px rgba(0, 0, 0, 0.78), 0 12px 32px -12px rgba(0, 0, 0, 0.52);
+  --accent-soft: rgba(255, 107, 61, 0.13);
+  --accent-ink: #12100e;
+  --status-ready: #49c487;
+  --status-ready-soft: rgba(73, 196, 135, 0.13);
+  --status-soon: #e8a43a;
+  --status-soon-soft: rgba(232, 164, 58, 0.14);
+  --status-unavailable: #857f77;
+  --status-unavailable-soft: rgba(133, 127, 119, 0.14);
+  --spotlight-rgb: 245, 240, 232;
+  --device-shadow: 0 38px 80px -22px rgba(0, 0, 0, 0.82), 0 14px 32px -12px rgba(0, 0, 0, 0.56);
+  --phone-shadow: 0 36px 68px -18px rgba(0, 0, 0, 0.86), 0 12px 26px -10px rgba(0, 0, 0, 0.62);
+  --shadow-stage: 0 36px 84px -26px rgba(0, 0, 0, 0.78), 0 12px 30px -12px rgba(0, 0, 0, 0.48);
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --bg-void: #f2f2f5;
-  --bg-canvas: #fafafb;
-  --bg-surface: #ffffff;
-  --bg-raised: #f3f3f6;
-  --bg-glass: rgba(250, 250, 251, 0.84);
-  --border-hairline: rgba(17, 17, 20, 0.09);
-  --border-strong: rgba(17, 17, 20, 0.18);
-  --text-primary: #141417;
-  --text-secondary: #52525b;
-  --text-muted: #6e6e78;
-  --cta-bg: #141417;
-  --cta-ink: #fafafb;
-  --accent: #e85527;
-  --accent-soft: rgba(232, 85, 39, 0.12);
+  --bg-void: #ece7df;
+  --bg-canvas: #f7f4ef;
+  --bg-surface: #fdfbf8;
+  --bg-raised: #efeae2;
+  --bg-plinth: #efeae1;
+  --bg-plinth-end: #e5dfd4;
+  --bg-glass: rgba(247, 244, 239, 0.84);
+  --border-hairline: rgba(24, 20, 16, 0.09);
+  --border-strong: rgba(24, 20, 16, 0.18);
+  --text-primary: #181512;
+  --text-secondary: #544e46;
+  --text-muted: #706960;
+  --cta-bg: #181512;
+  --cta-ink: #f7f4ef;
+  --accent: #d94d22;
+  --accent-soft: rgba(217, 77, 34, 0.11);
   --accent-ink: #ffffff;
-  --status-ready: #15803d;
-  --status-ready-soft: rgba(21, 128, 61, 0.12);
-  --status-soon: #b45309;
-  --status-soon-soft: rgba(180, 83, 9, 0.12);
-  --status-unavailable: #6e6e78;
-  --status-unavailable-soft: rgba(110, 110, 120, 0.12);
-  --spotlight-rgb: 20, 20, 23;
-  --shadow-stage: 0 32px 72px -24px rgba(17, 17, 20, 0.16), 0 10px 28px -12px rgba(17, 17, 20, 0.08);
+  --status-ready: #147a3f;
+  --status-ready-soft: rgba(20, 122, 63, 0.11);
+  --status-soon: #a65209;
+  --status-soon-soft: rgba(166, 82, 9, 0.11);
+  --status-unavailable: #6d665d;
+  --status-unavailable-soft: rgba(109, 102, 93, 0.11);
+  --spotlight-rgb: 24, 21, 18;
+  --device-shadow: 0 34px 72px -20px rgba(28, 22, 16, 0.24), 0 12px 28px -10px rgba(28, 22, 16, 0.14);
+  --phone-shadow: 0 32px 60px -16px rgba(24, 18, 12, 0.34), 0 10px 24px -8px rgba(24, 18, 12, 0.18);
+  --shadow-stage: 0 30px 66px -22px rgba(24, 20, 16, 0.18), 0 10px 26px -10px rgba(24, 20, 16, 0.09);
   color-scheme: light;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
@@ -72,8 +80,8 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     overflow-x: clip;
-    transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
-      color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   ::selection {
@@ -87,24 +95,24 @@
   }
 
   a {
-    text-underline-offset: 3px;
+    text-underline-offset: 4px;
   }
 }
 
-/* Custom subtle studio scrollbar */
+/* Custom studio scrollbar harmonized with warm obsidian / alabaster */
 ::-webkit-scrollbar {
   width: 9px;
   height: 9px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-void);
+  background: var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: 9999px;
-  border: 2px solid var(--bg-void);
+  border: 2px solid var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -121,13 +129,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Spotlight surface sheen driven by CSS vars (zero React re-renders) */
+/* Warm architectural plinth for device photography (light alabaster in Light, acoustic obsidian in Dark) */
+.studio-plinth {
+  background: linear-gradient(165deg, var(--bg-plinth) 0%, var(--bg-plinth-end) 100%);
+  border: 1px solid var(--border-hairline);
+}
+
+/* Subtle architectural surface hover sheen (border-only elevation, zero ghost-card conflict) */
 .spotlight-card {
   position: relative;
   overflow: hidden;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
-  transition: border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+  transition: border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -143,9 +157,9 @@
   opacity: 0;
   transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
   background: radial-gradient(
-    420px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-    rgba(var(--spotlight-rgb), 0.055),
-    transparent 62%
+    460px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(var(--spotlight-rgb), 0.045),
+    transparent 64%
   );
   z-index: 1;
 }
@@ -154,62 +168,30 @@
   opacity: 1;
 }
 
-/* Custom tactile range slider */
-input[type="range"].studio-range {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 4px;
-  border-radius: 9999px;
-  background: var(--border-strong);
-  cursor: pointer;
+/* Hardware anodized titanium phone chassis */
+.phone-chassis {
+  background: linear-gradient(
+    145deg,
+    #34312d 0%,
+    #191715 26%,
+    #0e0d0c 60%,
+    #292622 100%
+  );
+  box-shadow: var(--phone-shadow),
+    inset 0 0 0 1px rgba(255, 250, 242, 0.22),
+    inset 0 1px 0 0 rgba(255, 250, 242, 0.32);
 }
 
-input[type="range"].studio-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 9999px;
-  background: var(--accent);
-  border: 2px solid var(--bg-surface);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-input[type="range"].studio-range::-webkit-slider-thumb:hover {
-  transform: scale(1.18);
-}
-
-input[type="range"].studio-range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 9999px;
-  background: var(--accent);
-  border: 2px solid var(--bg-surface);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-
-/* Slow vinyl rotation */
-@keyframes vinyl-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-vinyl {
-  animation: vinyl-spin 11s linear infinite;
+/* Hardware desktop studio display bezel */
+.desktop-chassis {
+  background: linear-gradient(180deg, #272421 0%, #11100f 14%, #0c0b0a 100%);
+  box-shadow: var(--device-shadow),
+    inset 0 0 0 1px rgba(255, 250, 242, 0.14),
+    inset 0 1px 0 0 rgba(255, 250, 242, 0.28);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-
-  .animate-vinyl {
-    animation: none;
   }
 }

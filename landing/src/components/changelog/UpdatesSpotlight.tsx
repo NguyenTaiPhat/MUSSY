@@ -1,5 +1,4 @@
-import { motion } from "framer-motion";
-import { Check, Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { useLanguage } from "@/hooks/useLanguage";
 import { cn } from "@/lib/cn";
@@ -18,59 +17,56 @@ export function UpdatesSpotlight({ latest, onDownloadAsset }: UpdatesSpotlightPr
   return (
     <section
       id="updates"
-      className="border-t border-[var(--border-hairline)] px-5 py-24 sm:px-6 sm:py-32"
+      className="border-t border-[var(--border-hairline)] px-5 py-28 sm:px-6 sm:py-36"
     >
       <div className="mx-auto max-w-6xl">
-        <motion.div
-          initial={{ opacity: 0.92, y: 12 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: "some" }}
-          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-          className="max-w-2xl"
-        >
-          <h2 className="text-balance text-3xl font-extrabold tracking-[-0.03em] text-[var(--text-primary)] sm:text-[2.75rem] sm:leading-[1.1]">
+        <div className="max-w-2xl">
+          <h2 className="text-balance text-3xl font-bold tracking-[-0.03em] text-[var(--text-primary)] sm:text-[2.85rem] sm:leading-[1.08]">
             {t.updates.headingLead}{" "}
             <span className="font-editorial font-normal text-[var(--accent)]">
               {t.updates.headingAccent}
             </span>
           </h2>
-          <p className="mt-4 text-pretty text-base leading-relaxed text-[var(--text-secondary)]">
+          <p className="mt-4 text-pretty text-[15.5px] leading-[1.7] text-[var(--text-secondary)]">
             {t.updates.subtitle}
           </p>
-        </motion.div>
+        </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left: Latest Release Spotlight */}
-          <SpotlightCard className="p-6 sm:p-8 lg:col-span-6">
-            <div className="flex h-full flex-col justify-between gap-6">
+        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12">
+          {/* Left: Latest Release Editorial Spotlight */}
+          <SpotlightCard className="p-7 sm:p-9 lg:col-span-6">
+            <div className="flex h-full flex-col justify-between gap-7">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
                     <span className="font-mono-code">{latest.tag}</span>
-                    <span>·</span>
+                    <span aria-hidden="true" className="opacity-45">
+                      ·
+                    </span>
                     <span>{t.updates.spotlightBadge}</span>
-                  </span>
+                  </div>
                   <span className="font-mono-code text-xs text-[var(--text-muted)]">
                     {formatReleaseDate(latest.publishedAt, lang)}
                   </span>
                 </div>
 
-                <h3 className="mt-5 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
+                <h3 className="mt-6 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
                   {latest.title[lang]}
                 </h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+                <p className="mt-3 text-sm leading-[1.7] text-[var(--text-secondary)]">
                   {latest.summary[lang]}
                 </p>
 
-                <ul className="mt-5 space-y-2.5">
+                <ul className="mt-6 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
                   {latest.highlights.map((hl) => (
                     <li
                       key={hl.en}
-                      className="flex items-start gap-2.5 text-sm text-[var(--text-primary)]"
+                      className="flex items-start gap-3 py-3 text-sm leading-relaxed text-[var(--text-primary)]"
                     >
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--status-ready-soft)] text-[var(--status-ready)]">
-                        <Check size={12} strokeWidth={2.5} />
-                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-ready)]"
+                      />
                       <span>{hl[lang]}</span>
                     </li>
                   ))}
@@ -78,18 +74,18 @@ export function UpdatesSpotlight({ latest, onDownloadAsset }: UpdatesSpotlightPr
               </div>
 
               <div className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
-                <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  <RefreshCw size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+                <p className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  <RefreshCw size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" />
                   <span>{t.updates.autoUpdaterNote}</span>
-                </div>
+                </p>
 
                 {primaryAsset && (
                   <button
                     type="button"
                     onClick={() => onDownloadAsset(latest, primaryAsset)}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--cta-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--cta-ink)] transition-opacity hover:opacity-90"
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--cta-bg)] px-5 py-2.5 text-xs font-semibold text-[var(--cta-ink)] transition-opacity hover:opacity-90"
                   >
-                    <Download size={14} />
+                    <Download size={13.5} />
                     <span>
                       {t.nav.downloadNow} {latest.tag} ({primaryAsset.format.toUpperCase()})
                     </span>
@@ -99,38 +95,37 @@ export function UpdatesSpotlight({ latest, onDownloadAsset }: UpdatesSpotlightPr
             </div>
           </SpotlightCard>
 
-          {/* Right: Active Multi-Platform & Feature Roadmap */}
-          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-8 lg:col-span-6">
-            <h3 className="text-lg font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-              {t.updates.roadmapTitle}
-            </h3>
+          {/* Right: Architectural Multi-Platform Roadmap Ledger */}
+          <div className="flex flex-col justify-between lg:col-span-6 lg:pl-4">
+            <div>
+              <h3 className="text-lg font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+                {t.updates.roadmapTitle}
+              </h3>
 
-            <div className="mt-5 divide-y divide-[var(--border-hairline)]">
-              {t.updates.roadmapItems.map((item) => (
-                <div key={item.title} className="py-4 first:pt-1 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-bold text-[var(--text-primary)]">
-                      {item.title}
-                    </h4>
-                    <span
-                      className={cn(
-                        "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
-                        item.tone === "soon" &&
-                          "bg-[var(--status-soon-soft)] text-[var(--status-soon)]",
-                        item.tone === "ready" &&
-                          "bg-[var(--status-ready-soft)] text-[var(--status-ready)]",
-                        item.tone === "unavailable" &&
-                          "bg-[var(--status-unavailable-soft)] text-[var(--status-unavailable)]",
-                      )}
-                    >
-                      {item.status}
-                    </span>
+              <div className="mt-5 divide-y divide-[var(--border-hairline)] border-t border-b border-[var(--border-hairline)]">
+                {t.updates.roadmapItems.map((item) => (
+                  <div key={item.title} className="py-5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h4 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+                        {item.title}
+                      </h4>
+                      <span
+                        className={cn(
+                          "font-mono-code text-[11.5px] font-semibold",
+                          item.tone === "soon" && "text-[var(--status-soon)]",
+                          item.tone === "ready" && "text-[var(--status-ready)]",
+                          item.tone === "unavailable" && "text-[var(--status-unavailable)]",
+                        )}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+                      {item.detail}
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {item.detail}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowDownRight, ArrowUpRight, Check, Download } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Download } from "lucide-react";
 import { AppShowcaseStage } from "@/components/hero/AppShowcaseStage";
 import { MagneticButton } from "@/components/ui/MagneticButton";
 import { AndroidIcon, WindowsIcon } from "@/components/ui/PlatformIcons";
@@ -26,60 +26,33 @@ export function HeroSection({
   const { t } = useLanguage();
   const { theme } = useTheme();
 
-  const ambientBackdrop =
-    theme === "dark" ? "rgba(255, 107, 61, 0.18)" : "rgba(232, 85, 39, 0.11)";
+  const ambientWash =
+    theme === "dark" ? "rgba(255, 107, 61, 0.14)" : "rgba(217, 77, 34, 0.085)";
   const exeSize = formatBytes(latest.assets.exe?.sizeBytes);
   const apkSize = formatBytes(ANDROID_LATEST_RELEASE.asset.sizeBytes);
 
   return (
     <section
       id="overview"
-      className="relative overflow-hidden px-5 pt-28 pb-20 sm:px-6 sm:pt-36 sm:pb-28"
+      className="relative overflow-hidden px-5 pt-28 pb-24 sm:px-6 sm:pt-36 sm:pb-32"
     >
-      {/* Subtle Studio Top Glow */}
+      {/* Subtle architectural overhead studio glow */}
       <div
         aria-hidden="true"
         style={{
-          background: `radial-gradient(58% 48% at 50% 6%, ${ambientBackdrop}, transparent 72%)`,
+          background: `radial-gradient(56% 42% at 50% 0%, ${ambientWash}, transparent 72%)`,
         }}
-        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] transition-all duration-700"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[540px] transition-all duration-700"
       />
 
       <div className="relative z-10 mx-auto max-w-6xl">
         <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
-          {/* Actionable latest release pill */}
-          <motion.a
-            href="#changelog"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="group inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] no-underline transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-ready)]" />
-            <span>{t.hero.latestTagPrefix}</span>
-            <span className="font-mono-code font-semibold text-[var(--text-primary)]">
-              Windows {latest.tag}
-            </span>
-            <span className="text-[var(--border-strong)]">·</span>
-            <span className="font-mono-code font-semibold text-[var(--status-ready)]">
-              Android {ANDROID_LATEST_RELEASE.tag}
-            </span>
-            <span className="text-[var(--border-strong)]">·</span>
-            <span className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)]">
-              {t.hero.seeChanges}
-              <ArrowUpRight
-                size={13}
-                className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-              />
-            </span>
-          </motion.a>
-
-          {/* Editorial Headline */}
+          {/* Editorial Display Headline (leads cleanly without boxed eyebrow clutter) */}
           <motion.h1
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0.92, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-7 text-balance text-[2.5rem] leading-[1.06] font-extrabold tracking-[-0.035em] text-[var(--text-primary)] sm:text-[3.75rem] lg:text-[4.5rem]"
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="text-balance text-[2.75rem] leading-[1.03] font-bold tracking-[-0.032em] text-[var(--text-primary)] sm:text-[4.15rem] lg:text-[4.85rem]"
           >
             {t.hero.headlineLead}{" "}
             <span className="font-editorial font-normal text-[var(--accent)]">
@@ -88,33 +61,33 @@ export function HeroSection({
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0.92, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-6 max-w-2xl text-pretty text-base leading-relaxed text-[var(--text-secondary)] sm:text-[17.5px]"
+            transition={{ duration: 0.55, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-6 max-w-xl text-pretty text-[15.5px] leading-[1.68] text-[var(--text-secondary)] sm:text-[17px]"
           >
             {t.hero.description}
           </motion.p>
 
-          {/* Primary Actions: Windows + Android APK */}
+          {/* Refined Dual Platform Action Bar */}
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0.92, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-8 flex flex-wrap items-center justify-center gap-3"
+            transition={{ duration: 0.55, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
           >
             <MagneticButton
               type="button"
               onClick={onDownloadWindowsExe}
-              className="group inline-flex items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--cta-bg)] px-5 py-3 text-[13.5px] font-semibold text-[var(--cta-ink)] shadow-[0_14px_34px_-14px_rgba(255,107,61,0.35)] transition-all hover:opacity-95 sm:gap-3 sm:px-6 sm:py-3.5 sm:text-sm"
+              className="group inline-flex items-center gap-2.5 whitespace-nowrap rounded-full bg-[var(--cta-bg)] px-6 py-3.5 text-[13.5px] font-semibold text-[var(--cta-ink)] transition-opacity hover:opacity-90 sm:text-sm"
             >
-              <WindowsIcon size={16} className="shrink-0" />
+              <WindowsIcon size={15} className="shrink-0" />
               <span>{t.hero.primaryCta}</span>
-              <span className="font-mono-code shrink-0 whitespace-nowrap rounded-full bg-black/15 px-2 py-0.5 text-[11px] font-medium">
+              <span className="font-mono-code text-[11.5px] opacity-65">
                 {latest.tag} · {exeSize}
               </span>
               <Download
-                size={15}
+                size={14}
                 className="shrink-0 transition-transform duration-200 group-hover:translate-y-0.5"
               />
             </MagneticButton>
@@ -122,50 +95,60 @@ export function HeroSection({
             <MagneticButton
               type="button"
               onClick={onDownloadAndroidApk}
-              className="group inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--status-ready)]/40 bg-[var(--status-ready-soft)] px-5 py-3 text-[13.5px] font-semibold text-[var(--text-primary)] transition-all hover:border-[var(--status-ready)] sm:py-3.5 sm:text-sm"
+              className="group inline-flex items-center gap-2.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-3.5 text-[13.5px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] sm:text-sm"
             >
-              <AndroidIcon size={16} className="shrink-0 text-[var(--status-ready)]" />
+              <AndroidIcon size={15} className="shrink-0 text-[var(--status-ready)]" />
               <span>{t.hero.androidCta}</span>
-              <span className="font-mono-code shrink-0 whitespace-nowrap rounded-full bg-[var(--bg-canvas)]/70 px-2 py-0.5 text-[11px] font-medium text-[var(--status-ready)]">
+              <span className="font-mono-code text-[11.5px] text-[var(--text-muted)]">
                 {ANDROID_LATEST_RELEASE.tag} · {apkSize}
               </span>
             </MagneticButton>
-
-            <a
-              href="#experience"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 text-[13.5px] font-semibold text-[var(--text-primary)] no-underline transition-colors hover:bg-[var(--bg-raised)] sm:py-3.5 sm:text-sm"
-            >
-              <span>{t.hero.secondaryCta}</span>
-              <ArrowDownRight size={15} />
-            </a>
           </motion.div>
 
-          {/* Requirements & Key Highlights */}
+          {/* Quiet Editorial Release & Spec Strip */}
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={{ opacity: 0.9 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.25 }}
-            className="mt-6 flex flex-col items-center gap-3"
+            transition={{ duration: 0.6, delay: 0.18 }}
+            className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-[var(--text-muted)]"
           >
-            <p className="font-mono-code text-[11.5px] text-[var(--text-muted)]">
-              {t.hero.metaFormat} · {t.hero.metaRequirements}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[var(--text-secondary)]">
-              {t.hero.highlights.map((item) => (
-                <span key={item} className="inline-flex items-center gap-1.5">
-                  <Check size={13} className="text-[var(--accent)]" strokeWidth={2.2} />
-                  <span>{item}</span>
-                </span>
-              ))}
-            </div>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-ready)]" />
+              <span>{t.hero.metaRequirements}</span>
+            </span>
+            <span aria-hidden="true" className="hidden text-[var(--border-strong)] sm:inline">
+              ·
+            </span>
+            <a
+              href="#changelog"
+              className="group inline-flex items-center gap-0.5 font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent)]"
+            >
+              <span>
+                {t.hero.latestTagPrefix} {latest.tag}
+              </span>
+              <ArrowUpRight
+                size={12}
+                className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              />
+            </a>
+            <span aria-hidden="true" className="hidden text-[var(--border-strong)] sm:inline">
+              ·
+            </span>
+            <a
+              href="#experience"
+              className="inline-flex items-center gap-0.5 font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
+            >
+              <span>{t.hero.secondaryCta}</span>
+              <ArrowDownRight size={12} />
+            </a>
           </motion.div>
         </div>
 
-        {/* Authentic Mussy Desktop + Android Real Screenshot Showcase */}
+        {/* Architectural Light/Dark Gallery Stage for Desktop & Mobile */}
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ opacity: 0.94, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.65, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
         >
           <AppShowcaseStage onOpenLightbox={onOpenLightbox} />
         </motion.div>

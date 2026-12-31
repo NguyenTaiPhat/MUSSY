@@ -72,7 +72,7 @@ export const COPY = {
       },
       mobileRow: {
         badge: "Mới · Native Android APK v1.0.0",
-        title: "Mussy cho Android — Nhẹ 4.2 MB, mượt như bản máy tính",
+        title: "Mussy cho Android — Nhẹ 4.2\u00A0MB, mượt như bản máy tính",
         description:
           "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3 cho điện thoại Android: chọn gu nghệ sĩ & 3–5 bài yêu thích lần đầu, thẻ thể loại 3 ảnh bìa bay bồng đa tầng, chuyển trang lướt ngang mượt và Sound Studio DSP 32-bit.",
         bullets: [
@@ -341,7 +341,7 @@ export const COPY = {
       },
       mobileRow: {
         badge: "New · Native Android APK v1.0.0",
-        title: "Mussy for Android — 4.2 MB native, desktop-grade polish",
+        title: "Mussy for Android — 4.2\u00A0MB native, desktop-grade polish",
         description:
           "Built natively in Kotlin, Jetpack Compose & Media3: first-run taste onboarding (artists, genres & 3–5 songs), 3-layer floating cover genre cards, horizontal slide page transitions, and a 32-bit Sound Studio DSP.",
         bullets: [

@@ -22,7 +22,7 @@ export function SpotlightCard({ children, className, onPointerMove, ...props }: 
     <div
       ref={ref}
       onPointerMove={handlePointerMove}
-      className={cn("spotlight-card rounded-2xl", className)}
+      className={cn("spotlight-card rounded-[16px]", className)}
       {...props}
     >
       <div className="relative z-10 h-full">{children}</div>
