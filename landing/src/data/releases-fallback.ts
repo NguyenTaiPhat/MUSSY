@@ -24,6 +24,109 @@ export const ANDROID_LATEST_RELEASE = {
   },
 } as const;
 
+export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.0.0",
+    tag: "android-v1.0.0",
+    publishedAt: "2026-12-31T10:10:00Z",
+    title: {
+      vi: "Mussy Android v1.0.0 — Bản phát hành chính thức (APK ký số 4.2 MB)",
+      en: "Mussy Android v1.0.0 — Initial Native Release (Signed 4.2 MB APK)",
+    },
+    summary: {
+      vi: "Ứng dụng Android Native xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: chọn gu nghe nhạc lần đầu, 12 thẻ thể loại 3 ảnh bìa bay bồng trên GPU, chuyển trang lướt ngang mượt, lời đồng bộ LRCLIB và Sound Studio DSP 32-bit.",
+      en: "Native Android music app crafted with Kotlin, Jetpack Compose & Media3: first-run taste onboarding, 12 GPU-animated floating cover genre cards, horizontal slide page transitions, LRCLIB synced lyrics, and 32-bit Sound Studio DSP.",
+    },
+    highlights: [
+      {
+        vi: "Chọn gu nghệ sĩ, thể loại & 3–5 bài hát yêu thích lần đầu để tự sắp xếp mục Nghe nhanh",
+        en: "First-run taste picker (artists, genres & 3–5 favorite tracks) that auto-arranges Quick Picks",
+      },
+      {
+        vi: "12 thẻ thể loại 3 ảnh bìa bay bồng đa tầng trên GPU & hiệu ứng chuyển trang lướt ngang toàn khung",
+        en: "12 multi-layer GPU floating cover genre cards & full-width horizontal slide page transitions",
+      },
+      {
+        vi: "Sound Studio DSP 32-bit (Stereo Delay, Reverb, Bass Boost, EQ 5 băng tần), lời đồng bộ LRCLIB & nguồn phát OPUS",
+        en: "32-bit Sound Studio DSP (Stereo Delay, Reverb, Bass Boost, 5-band EQ), LRCLIB synced lyrics & OPUS audio",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Chọn gu âm nhạc lần đầu (Onboarding 3 bước: Nghệ sĩ thịnh hành, 12 Thể loại và 3–5 Bài hát yêu thích) tự động sắp xếp 8 bài Nghe nhanh đa dạng nghệ sĩ, kèm nút Chọn lại gu ngay trên Trang chủ.",
+          en: "First-run 3-step Taste Onboarding (Trending Artists, 12 Genres, and 3–5 Favorite Songs) with diversity-aware ranking for 2×4 Quick Picks and a one-tap Retake button on Home.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Đồng bộ tài khoản YouTube Music trực tiếp: Trang chủ đề xuất, Bài hát đã thích, Playlist, Tìm kiếm nghệ sĩ chính xác, Trang Nghệ sĩ chi tiết và đồng bộ nút Thích hai chiều.",
+          en: "Direct YouTube Music sync: personalized Home, Liked songs, Playlists, accurate Artist search, full Artist pages, and two-way Like sync.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Sound Studio DSP 32-bit gốc trên Android Media3 với núm xoay trực quan cho Độ vang (Reverb), Stereo Delay, Tăng Bass, EQ 5 băng tần và Crossfade chuyển bài mượt.",
+          en: "Native 32-bit Sound Studio DSP on Android Media3 featuring tactile rotary knobs for Reverb, Stereo Delay, Bass Boost, 5-band Equalizer, and smooth Crossfade.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Lời bài hát đồng bộ LRCLIB tích hợp ngay bên dưới màn hình Đang phát, tự cuộn mượt theo từng câu hát, chạm tua trực tiếp và chỉnh lệch ±0.5s.",
+          en: "Auto-scrolling line-by-line LRCLIB synced lyrics placed directly below Now Playing with tap-to-seek and ±0.5s offset calibration.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thẻ thể loại 3 ảnh bìa nghiêng bay bồng đa tầng cho đủ 12 thể loại chuyển động trên GPU (0 recomposition) dùng đồng nhất ở cả Khám phá lẫn Bước 2 Onboarding.",
+          en: "Multi-layer GPU floating 3-cover genre cards across all 12 genres (zero recomposition), shared across Explore and Onboarding Step 2.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Hiệu ứng chuyển trang lướt ngang toàn khung (230–260ms) giữa 4 tab chính, màn chi tiết và các bước Onboarding; hiệu ứng 2 thẻ tự trao đổi mượt ở 5 giây cuối bài hát.",
+          en: "Full-width edge-to-edge horizontal slide page transitions (230–260ms) across tabs, detail views, and onboarding steps, plus continuous 2-card end-of-track auto-exchange.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Nền động ambient theo ảnh bìa cho cả Sáng/Tối (theo hệ thống hoặc tùy chọn) với vòng chỉnh độ đục & độ nhòe, Skeleton Loader không dùng vòng xoay, Car Mode, Recap và 4 Widget màn hình chính.",
+          en: "Artwork-reactive Dark/Light ambient backdrop (following system by default) with circular opacity & blur dials, Skeleton loading throughout, Car Mode, Recap, and 4 Android Home Widgets.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa triệt để lỗi chồng nhiều màn hình trong suốt khi bấm chuyển tab liên tục, lỗi cắt chữ khi chuyển bài nhanh và loại bỏ hồ sơ người dùng cá nhân khỏi kết quả tìm kiếm nghệ sĩ.",
+          en: "Eliminated transparent screen stacking during rapid tab switching, fixed text clipping on rapid track skips, and filtered user profile channels out of artist search results.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Đóng gói APK Release ký số (versionCode 7) tối ưu R8 + ShrinkResources chỉ ~4.2 MB, ưu tiên luồng OPUS tiết kiệm pin/dữ liệu và phát nền ổn định qua MediaSessionService (Android 8.0+ / API 26+).",
+          en: "Signed R8 + ShrinkResources Release APK (versionCode 7) at ~4.2 MB with power-efficient OPUS streaming and resilient background playback via MediaSessionService (Android 8.0+ / API 26+).",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: ANDROID_LATEST_RELEASE.asset,
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
+];
+
 function buildDefaultAssets(version: string) {
   const tag = `v${version}`;
   return {

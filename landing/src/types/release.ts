@@ -30,6 +30,7 @@ export interface ReleaseEntry {
   assets: {
     exe: ReleaseAsset | null;
     msi: ReleaseAsset | null;
+    apk?: ReleaseAsset | null;
   };
   totalDownloads: number;
   isLatest: boolean;

@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import { motion, useScroll, useSpring } from "framer-motion";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowUpRight, Download, Monitor, Smartphone } from "lucide-react";
+import { CURATED_ANDROID_RELEASES } from "@/data/releases-fallback";
 import { useLanguage } from "@/hooks/useLanguage";
 import { cn } from "@/lib/cn";
 import { formatBytes, formatReleaseDate } from "@/lib/format";
 import type { ChangeCategory, ReleaseAsset, ReleaseEntry } from "@/types/release";
 
 type FilterValue = "all" | ChangeCategory;
+type ChangelogPlatform = "windows" | "android";
 
 const FILTERS: FilterValue[] = ["all", "feature", "ui", "fix", "system"];
 const INITIAL_VISIBLE_COUNT = 8;
@@ -20,11 +22,17 @@ const CATEGORY_STYLES: Record<ChangeCategory, string> = {
 
 interface ChangelogTimelineProps {
   releases: ReleaseEntry[];
+  androidReleases?: ReleaseEntry[];
   onDownloadAsset: (release: ReleaseEntry, asset: ReleaseAsset) => void;
 }
 
-export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimelineProps) {
+export function ChangelogTimeline({
+  releases,
+  androidReleases = CURATED_ANDROID_RELEASES,
+  onDownloadAsset,
+}: ChangelogTimelineProps) {
   const { lang, t } = useLanguage();
+  const [platform, setPlatform] = useState<ChangelogPlatform>("windows");
   const [filter, setFilter] = useState<FilterValue>("all");
   const [showAll, setShowAll] = useState(false);
   const ledgerRef = useRef<HTMLDivElement>(null);
@@ -35,15 +43,17 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
   });
   const railScaleY = useSpring(scrollYProgress, { stiffness: 180, damping: 28 });
 
+  const activeReleases = platform === "windows" ? releases : androidReleases;
+
   const filteredReleases = useMemo(() => {
-    if (filter === "all") return releases;
-    return releases
+    if (filter === "all") return activeReleases;
+    return activeReleases
       .map((release) => ({
         ...release,
         changes: release.changes.filter((c) => c.category === filter),
       }))
       .filter((release) => release.changes.length > 0);
-  }, [filter, releases]);
+  }, [activeReleases, filter]);
 
   const visibleReleases = useMemo(() => {
     if (filter !== "all" || showAll) return filteredReleases;
@@ -71,39 +81,78 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
             </p>
           </div>
 
-          {/* Editorial Underline Category Filter Tabs */}
-          <div
-            role="tablist"
-            aria-label="Filter changelog entries"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[var(--border-hairline)] self-start lg:self-auto"
-          >
-            {FILTERS.map((val) => {
-              const active = filter === val;
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilter(val)}
-                  className={cn(
-                    "relative cursor-pointer pb-2.5 text-[13px] font-medium transition-colors",
-                    active
-                      ? "font-semibold text-[var(--text-primary)]"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]",
-                  )}
-                >
-                  {t.changelog.filters[val]}
-                  {active && (
-                    <motion.span
-                      layoutId="changelog-filter-underline"
-                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute right-0 -bottom-px left-0 h-[2px] rounded-full bg-[var(--accent)]"
-                    />
-                  )}
-                </button>
-              );
-            })}
+          <div className="flex shrink-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5 lg:self-end">
+            {/* Editorial Platform Switcher (Windows | Android) */}
+            <div
+              role="group"
+              aria-label="Changelog platform"
+              className="inline-flex shrink-0 items-center gap-3.5 border-b border-[var(--border-hairline)] pb-2.5"
+            >
+              {(
+                [
+                  { id: "windows" as const, label: t.changelog.platformWindows, icon: Monitor },
+                  { id: "android" as const, label: t.changelog.platformAndroid, icon: Smartphone },
+                ] as const
+              ).map((opt) => {
+                const Icon = opt.icon;
+                const active = platform === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setPlatform(opt.id);
+                      setShowAll(false);
+                    }}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold transition-colors",
+                      active
+                        ? "text-[var(--accent)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+                    )}
+                  >
+                    <Icon size={13.5} strokeWidth={2} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Editorial Underline Category Filter Tabs */}
+            <div
+              role="tablist"
+              aria-label="Filter changelog entries"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border-hairline)] sm:flex-nowrap"
+            >
+              {FILTERS.map((val) => {
+                const active = filter === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFilter(val)}
+                    className={cn(
+                      "relative cursor-pointer whitespace-nowrap pb-2.5 text-[13px] font-medium transition-colors",
+                      active
+                        ? "font-semibold text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]",
+                    )}
+                  >
+                    {t.changelog.filters[val]}
+                    {active && (
+                      <motion.span
+                        layoutId="changelog-filter-underline"
+                        transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                        className="absolute right-0 -bottom-px left-0 h-[2px] rounded-full bg-[var(--accent)]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -199,6 +248,22 @@ export function ChangelogTimeline({ releases, onDownloadAsset }: ChangelogTimeli
                         >
                           <Download size={12} />
                           <span>{t.changelog.downloadMsi}</span>
+                        </button>
+                      )}
+
+                      {release.assets.apk && (
+                        <button
+                          type="button"
+                          onClick={() => onDownloadAsset(release, release.assets.apk!)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                        >
+                          <Download size={12.5} />
+                          <span>{t.changelog.downloadApk}</span>
+                          {release.assets.apk.sizeBytes && (
+                            <span className="font-mono-code text-[10.5px] opacity-85">
+                              {formatBytes(release.assets.apk.sizeBytes)}
+                            </span>
+                          )}
                         </button>
                       )}
 

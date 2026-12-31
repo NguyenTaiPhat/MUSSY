@@ -123,6 +123,13 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     expect(within(changelogSection).getByText("v1.0.11")).toBeInTheDocument();
     expect(within(changelogSection).queryByText("v1.0.2")).not.toBeInTheDocument();
 
+    // Switch Changelog to Android mobile release history
+    const androidChangelogBtn = within(changelogSection).getByRole("button", { name: /^Android$/i });
+    fireEvent.click(androidChangelogBtn);
+    expect(androidChangelogBtn).toHaveAttribute("aria-pressed", "true");
+    expect(within(changelogSection).getByText("android-v1.0.0")).toBeInTheDocument();
+    expect(within(changelogSection).getByRole("button", { name: /Tải \.apk/i })).toBeInTheDocument();
+
     const enBtn = screen.getByRole("button", { name: /^en$/i });
     fireEvent.click(enBtn);
     expect(document.documentElement.lang).toBe("en");
