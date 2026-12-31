@@ -10,7 +10,7 @@ export interface ReleaseAsset {
   url: string;
   sizeBytes: number | null;
   downloadCount: number;
-  format: "exe" | "msi";
+  format: "exe" | "msi" | "apk";
 }
 
 export interface ReleaseChangeItem {

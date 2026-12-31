@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Clock, Download, Slash } from "lucide-react";
 import { MagneticButton } from "@/components/ui/MagneticButton";
 import { AndroidIcon, AppleIcon, WindowsIcon } from "@/components/ui/PlatformIcons";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
-import { GITHUB_RELEASES_URL } from "@/data/releases-fallback";
+import { ANDROID_LATEST_RELEASE, GITHUB_RELEASES_URL } from "@/data/releases-fallback";
 import { useLanguage } from "@/hooks/useLanguage";
 import { cn } from "@/lib/cn";
 import { formatBytes, formatCount, formatReleaseDate } from "@/lib/format";
@@ -14,12 +14,19 @@ interface DownloadHubProps {
   latest: ReleaseEntry;
   source: ReleasesResult["source"];
   onDownloadAsset: (release: ReleaseEntry, asset: ReleaseAsset) => void;
+  onDownloadAndroidApk: () => void;
 }
 
-export function DownloadHub({ latest, source, onDownloadAsset }: DownloadHubProps) {
+export function DownloadHub({
+  latest,
+  source,
+  onDownloadAsset,
+  onDownloadAndroidApk,
+}: DownloadHubProps) {
   const { lang, t } = useLanguage();
   const [selectedFormat, setSelectedFormat] = useState<"exe" | "msi">("exe");
   const [justTriggered, setJustTriggered] = useState(false);
+  const [apkTriggered, setApkTriggered] = useState(false);
 
   const activeAsset =
     selectedFormat === "exe"
@@ -32,6 +39,14 @@ export function DownloadHub({ latest, source, onDownloadAsset }: DownloadHubProp
     setJustTriggered(true);
     window.setTimeout(() => setJustTriggered(false), 1800);
   };
+
+  const handleApkDownloadClick = () => {
+    onDownloadAndroidApk();
+    setApkTriggered(true);
+    window.setTimeout(() => setApkTriggered(false), 1800);
+  };
+
+  const apkSize = formatBytes(ANDROID_LATEST_RELEASE.asset.sizeBytes);
 
   return (
     <section
@@ -76,7 +91,7 @@ export function DownloadHub({ latest, source, onDownloadAsset }: DownloadHubProp
         </div>
 
         {/* Featured Windows Direct Download Console */}
-        <SpotlightCard className="mt-10 p-6 sm:p-8 lg:p-10">
+        <SpotlightCard className="mt-10 p-6 sm:p-8 lg:p-10" data-platform="windows">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
             <div>
               <div className="flex flex-wrap items-center gap-3">
@@ -228,8 +243,89 @@ export function DownloadHub({ latest, source, onDownloadAsset }: DownloadHubProp
           </div>
         </SpotlightCard>
 
-        {/* Secondary Platforms Grid: macOS (Coming Soon), Android APK (Coming Soon), iOS (Not Ready) */}
+        {/* Secondary Platforms Grid: Android APK (Available LIVE!), macOS (Coming Soon), iOS (Not Ready) */}
         <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+          {/* Android APK — LIVE READY */}
+          <SpotlightCard
+            className="border-[var(--status-ready)]/35 p-6"
+            data-platform="android"
+          >
+            <div className="flex h-full flex-col justify-between gap-5">
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--status-ready)]/40 bg-[var(--status-ready-soft)] text-[var(--status-ready)]">
+                    <AndroidIcon size={19} />
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-ready-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--status-ready)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-ready)]" />
+                    <span>{t.download.android.status}</span>
+                  </span>
+                </div>
+
+                <h3 className="mt-4 text-lg font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+                  {t.download.android.name}
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">{t.download.android.arch}</p>
+                <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {t.download.android.description}
+                </p>
+              </div>
+
+              <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
+                <div className="flex items-center justify-between text-xs">
+                  <div>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {t.download.android.versionLabel}:{" "}
+                    </span>
+                    <span className="font-mono-code font-semibold text-[var(--text-primary)]">
+                      {ANDROID_LATEST_RELEASE.tag}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {t.download.android.sizeLabel}:{" "}
+                    </span>
+                    <span className="font-mono-code font-semibold text-[var(--text-primary)]">
+                      {apkSize}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="font-mono-code truncate rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-void)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+                  {ANDROID_LATEST_RELEASE.asset.name}
+                </p>
+
+                <MagneticButton
+                  type="button"
+                  onClick={handleApkDownloadClick}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-ink)] transition-all hover:brightness-110"
+                >
+                  {apkTriggered ? (
+                    <>
+                      <Check size={14} strokeWidth={2.3} />
+                      <span>{t.download.android.downloadingCta}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={14} strokeWidth={2.2} />
+                      <span>{t.download.android.downloadCta}</span>
+                    </>
+                  )}
+                </MagneticButton>
+
+                <a
+                  href={ANDROID_LATEST_RELEASE.htmlUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
+                >
+                  <span>{t.download.android.sourceCta}</span>
+                  <ArrowUpRight size={13} />
+                </a>
+              </div>
+            </div>
+          </SpotlightCard>
+
           {/* macOS — Coming Soon */}
           <SpotlightCard className="p-6" data-platform="macos">
             <div className="flex h-full flex-col justify-between gap-6">
@@ -285,67 +381,6 @@ export function DownloadHub({ latest, source, onDownloadAsset }: DownloadHubProp
                   className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-primary)] no-underline transition-colors hover:text-[var(--accent)]"
                 >
                   <span>{t.download.macos.watchCta}</span>
-                  <ArrowUpRight size={13} />
-                </a>
-              </div>
-            </div>
-          </SpotlightCard>
-
-          {/* Android APK — Coming Soon */}
-          <SpotlightCard className="p-6" data-platform="android">
-            <div className="flex h-full flex-col justify-between gap-6">
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-raised)] text-[var(--text-primary)]">
-                    <AndroidIcon size={19} />
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-soon-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--status-soon)]">
-                    <Clock size={12} />
-                    <span>{t.download.android.status}</span>
-                  </span>
-                </div>
-
-                <h3 className="mt-4 text-lg font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-                  {t.download.android.name}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">{t.download.android.arch}</p>
-                <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
-                  {t.download.android.description}
-                </p>
-              </div>
-
-              <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[var(--text-muted)]">
-                      {t.download.android.progressLabel}
-                    </span>
-                    <span className="font-mono-code font-semibold text-[var(--status-soon)]">
-                      {t.download.android.progressPct}%
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-canvas)]">
-                    <motion.div
-                      initial={{ scaleX: 0 }}
-                      whileInView={{ scaleX: 1 }}
-                      viewport={{ once: true, amount: 0.4 }}
-                      transition={{ duration: 0.8, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                      style={{
-                        width: `${t.download.android.progressPct}%`,
-                        transformOrigin: "0% 50%",
-                      }}
-                      className="h-full rounded-full bg-[var(--status-soon)]"
-                    />
-                  </div>
-                </div>
-
-                <a
-                  href={GITHUB_RELEASES_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-primary)] no-underline transition-colors hover:text-[var(--accent)]"
-                >
-                  <span>{t.download.android.watchCta}</span>
                   <ArrowUpRight size={13} />
                 </a>
               </div>

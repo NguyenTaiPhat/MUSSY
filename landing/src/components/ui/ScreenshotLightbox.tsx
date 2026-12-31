@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { APP_SCREENS, type AppScreenId } from "@/data/app-screens";
+import { ChevronLeft, ChevronRight, Monitor, Smartphone, X } from "lucide-react";
+import { ALL_SCREENS, type AppScreenId } from "@/data/app-screens";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useTheme } from "@/hooks/useTheme";
+import { cn } from "@/lib/cn";
 
 interface ScreenshotLightboxProps {
   activeScreenId: AppScreenId | null;
@@ -22,9 +23,9 @@ export function ScreenshotLightbox({
   const { theme } = useTheme();
 
   const currentIdx = activeScreenId
-    ? APP_SCREENS.findIndex((s) => s.id === activeScreenId)
+    ? ALL_SCREENS.findIndex((s) => s.id === activeScreenId)
     : -1;
-  const current = currentIdx >= 0 ? APP_SCREENS[currentIdx]! : null;
+  const current = currentIdx >= 0 ? ALL_SCREENS[currentIdx]! : null;
 
   useEffect(() => {
     if (!current) return;
@@ -32,10 +33,10 @@ export function ScreenshotLightbox({
       if (e.key === "Escape") {
         onClose();
       } else if (e.key === "ArrowRight") {
-        const next = APP_SCREENS[(currentIdx + 1) % APP_SCREENS.length]!;
+        const next = ALL_SCREENS[(currentIdx + 1) % ALL_SCREENS.length]!;
         onSelectScreen(next.id);
       } else if (e.key === "ArrowLeft") {
-        const prev = APP_SCREENS[(currentIdx - 1 + APP_SCREENS.length) % APP_SCREENS.length]!;
+        const prev = ALL_SCREENS[(currentIdx - 1 + ALL_SCREENS.length) % ALL_SCREENS.length]!;
         onSelectScreen(prev.id);
       }
     };
@@ -46,6 +47,7 @@ export function ScreenshotLightbox({
   const useLight =
     current?.id === "home" && (forceLightHome ?? theme === "light") && Boolean(current.lightImage);
   const imageSrc = current ? (useLight ? current.lightImage! : current.darkImage) : "";
+  const isMobile = current?.platform === "mobile";
 
   return (
     <AnimatePresence>
@@ -69,15 +71,24 @@ export function ScreenshotLightbox({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ type: "spring", stiffness: 340, damping: 30 }}
-            className="relative z-10 flex w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0F0F12] shadow-2xl"
+            className={cn(
+              "relative z-10 flex w-full flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0F0F12] shadow-2xl",
+              isMobile ? "max-w-xl" : "max-w-6xl",
+            )}
           >
             {/* Top Bar */}
             <div className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-3 sm:px-5">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">
-                  {current.title[lang]}
-                </p>
-                <p className="truncate text-xs text-white/60">{current.caption[lang]}</p>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] font-semibold text-white/85">
+                    {isMobile ? <Smartphone size={11} /> : <Monitor size={11} />}
+                    <span>{isMobile ? t.showcase.platformMobile : t.showcase.platformDesktop}</span>
+                  </span>
+                  <p className="truncate text-sm font-bold text-white">
+                    {current.title[lang]}
+                  </p>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-white/60">{current.caption[lang]}</p>
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
@@ -85,7 +96,7 @@ export function ScreenshotLightbox({
                   type="button"
                   onClick={() => {
                     const prev =
-                      APP_SCREENS[(currentIdx - 1 + APP_SCREENS.length) % APP_SCREENS.length]!;
+                      ALL_SCREENS[(currentIdx - 1 + ALL_SCREENS.length) % ALL_SCREENS.length]!;
                     onSelectScreen(prev.id);
                   }}
                   aria-label={t.showcase.prevScreen}
@@ -96,7 +107,7 @@ export function ScreenshotLightbox({
                 <button
                   type="button"
                   onClick={() => {
-                    const next = APP_SCREENS[(currentIdx + 1) % APP_SCREENS.length]!;
+                    const next = ALL_SCREENS[(currentIdx + 1) % ALL_SCREENS.length]!;
                     onSelectScreen(next.id);
                   }}
                   aria-label={t.showcase.nextScreen}
@@ -116,11 +127,21 @@ export function ScreenshotLightbox({
             </div>
 
             {/* Real Full-Resolution App Screenshot */}
-            <div className="relative bg-black">
+            <div
+              className={cn(
+                "relative flex items-center justify-center bg-black",
+                isMobile ? "py-5 px-6" : "",
+              )}
+            >
               <img
                 src={imageSrc}
                 alt={current.title[lang]}
-                className="mx-auto max-h-[78vh] w-full object-contain"
+                className={cn(
+                  "mx-auto max-h-[78vh] object-contain",
+                  isMobile
+                    ? "w-auto rounded-[28px] border-[3px] border-white/15 shadow-2xl"
+                    : "w-full",
+                )}
               />
             </div>
           </motion.div>

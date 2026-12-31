@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".MussyPosterWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_poster_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mussy_widget_poster_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MussyCinemaWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_cinema_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mussy_widget_cinema_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MussyLyricsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_lyrics_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mussy_widget_lyrics_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MussyPillWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_pill_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mussy_widget_pill_info" />
+        </receiver>
+
+        <receiver
+            android:name=".MussyWidgetActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.nguyentaiphat.mussy.ACTION_REFRESH_WIDGETS" />
+                <action android:name="com.nguyentaiphat.mussy.ACTION_WIDGET_TOGGLE_PLAY" />
+                <action android:name="com.nguyentaiphat.mussy.ACTION_WIDGET_NEXT" />
+                <action android:name="com.nguyentaiphat.mussy.ACTION_WIDGET_PREV" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

@@ -7,6 +7,7 @@ export interface ActiveDownloadInfo {
   versionTag: string;
   url: string;
   releasePageUrl: string;
+  format?: "exe" | "msi" | "apk";
 }
 
 interface DownloadGuideToastProps {
@@ -59,14 +60,29 @@ export function DownloadGuideToast({ download, onDismiss }: DownloadGuideToastPr
           </div>
 
           <ol className="mt-3 space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-            <li className="flex gap-2">
-              <span className="font-mono-code font-semibold text-[var(--text-primary)]">1.</span>
-              <span>{t.download.toast.step1}</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="font-mono-code font-semibold text-[var(--text-primary)]">2.</span>
-              <span>{t.download.toast.step2}</span>
-            </li>
+            {download.format === "apk" || download.filename.toLowerCase().endsWith(".apk") ? (
+              <>
+                <li className="flex gap-2">
+                  <span className="font-mono-code font-semibold text-[var(--text-primary)]">1.</span>
+                  <span>{t.download.toast.apkStep1}</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-mono-code font-semibold text-[var(--text-primary)]">2.</span>
+                  <span>{t.download.toast.apkStep2}</span>
+                </li>
+              </>
+            ) : (
+              <>
+                <li className="flex gap-2">
+                  <span className="font-mono-code font-semibold text-[var(--text-primary)]">1.</span>
+                  <span>{t.download.toast.step1}</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-mono-code font-semibold text-[var(--text-primary)]">2.</span>
+                  <span>{t.download.toast.step2}</span>
+                </li>
+              </>
+            )}
           </ol>
 
           <div className="mt-3 flex items-center justify-between border-t border-[var(--border-hairline)] pt-2.5">

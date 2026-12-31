@@ -1,0 +1,1195 @@
+package com.nguyentaiphat.mussy.feature.player
+
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.nguyentaiphat.mussy.core.designsystem.component.MussyPulseLoader
+import com.nguyentaiphat.mussy.core.designsystem.component.TrackActionSheet
+import com.nguyentaiphat.mussy.core.designsystem.component.formatDurationMs
+import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
+import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyStrings
+import com.nguyentaiphat.mussy.core.designsystem.theme.MussyBadgeStyle
+import com.nguyentaiphat.mussy.core.designsystem.theme.MussyMonoStyle
+import com.nguyentaiphat.mussy.core.lyrics.LrcParser
+import com.nguyentaiphat.mussy.core.model.DownloadStatus
+import com.nguyentaiphat.mussy.core.model.RepeatMode
+import com.nguyentaiphat.mussy.core.model.SleepTimerMode
+import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
+import kotlinx.coroutines.launch
+
+@Composable
+fun ExpandedPlayerSheet(
+    onDismiss: () -> Unit,
+    onOpenArtist: ((String) -> Unit)? = null,
+    onOpenAlbum: ((browseId: String, title: String?, artist: String?, cover: String?) -> Unit)? = null,
+    onOpenSoundStudio: ((String) -> Unit)? = null,
+    onOpenCarMode: (() -> Unit)? = null,
+    viewModel: PlayerViewModel = hiltViewModel(),
+) {
+    val state by viewModel.playbackState.collectAsStateWithLifecycle()
+    val likedIds by viewModel.likedTrackIds.collectAsStateWithLifecycle()
+    val downloadedIds by viewModel.downloadedTrackIds.collectAsStateWithLifecycle()
+    val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
+    val playlists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val dsp by viewModel.dspSettings.collectAsStateWithLifecycle()
+    val smartAudio by viewModel.smartAudioSettings.collectAsStateWithLifecycle()
+    val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
+    val lyricsPayload by viewModel.lyricsPayload.collectAsStateWithLifecycle()
+    val lyricsLoading by viewModel.lyricsLoading.collectAsStateWithLifecycle()
+    val lyricsCandidates by viewModel.lyricsCandidates.collectAsStateWithLifecycle()
+    val lyricsSearching by viewModel.lyricsSearching.collectAsStateWithLifecycle()
+    val track = state.currentTrack ?: return
+    val colors = LocalMussyColors.current
+    val strings = LocalMussyStrings.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val dspActive = !dsp.isPcmBypassable() || dsp.skipSilenceEnabled ||
+        kotlin.math.abs(dsp.playbackSpeed - 1f) > 0.01f || kotlin.math.abs(dsp.playbackPitch - 1f) > 0.01f
+
+    // Vertical 2-page flow: Page 0 = Now Playing, Page 1 (pull/scroll down below Now Playing) = Synced Lyrics
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    val onLyricsPage = pagerState.currentPage == 1
+
+    var showQueue by remember { mutableStateOf(false) }
+    var showMoreSheet by remember { mutableStateOf(false) }
+    val isLiked = track.id in likedIds
+    val isDownloaded = track.id in downloadedIds
+    val activeDownload = activeDownloads[track.id]
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val artworkDragX = remember { Animatable(0f) }
+    var pendingDirHint by remember { mutableStateOf<TrackTransitionDirection?>(null) }
+    val transitionDirection = rememberTrackTransitionDirection(
+        trackId = track.id,
+        queueIndex = state.currentIndex,
+        queueSize = state.queue.size,
+        pendingHint = pendingDirHint,
+        onHintConsumed = { pendingDirHint = null },
+        serviceHint = state.transitionHint,
+        transitionSeq = state.transitionSeq,
+    )
+    val handoffPreview = remember(
+        state.currentTrack?.id,
+        state.nextIndex,
+        state.currentIndex,
+        state.queue,
+        state.positionMs,
+        state.durationMs,
+        state.isPlaying,
+        state.repeatMode,
+        state.shuffleEnabled,
+        state.crossfadeProgress,
+        state.crossfadeTargetIndex,
+        smartAudio.crossfadeDurationSec,
+        sleepTimer.mode,
+    ) {
+        TrackHandoffCalculator.compute(
+            state = state,
+            crossfadeDurationSec = smartAudio.crossfadeDurationSec,
+            sleepEndOfTrack = sleepTimer.mode == SleepTimerMode.END_OF_TRACK,
+        )
+    }
+    var headerDismissAccumY by remember { mutableFloatStateOf(0f) }
+
+    // Downward overscroll on Page 0 cleanly dismisses ExpandedPlayerSheet without interfering with upward pull-to-lyrics
+    val dismissThresholdPx = with(density) { 125.dp.toPx() }
+    val dismissFlingMinDragPx = with(density) { 36.dp.toPx() }
+    val page0DismissConnection = remember(pagerState, onDismiss, dismissThresholdPx, dismissFlingMinDragPx) {
+        var overscrollDownPx = 0f
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && overscrollDownPx > 0f) {
+                    overscrollDownPx = (overscrollDownPx + available.y).coerceAtLeast(0f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput &&
+                    pagerState.currentPage == 0 &&
+                    pagerState.currentPageOffsetFraction <= 0.001f &&
+                    available.y > 0f
+                ) {
+                    overscrollDownPx += available.y
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pagerState.currentPage == 0 &&
+                    pagerState.currentPageOffsetFraction <= 0.001f &&
+                    (overscrollDownPx >= dismissThresholdPx ||
+                        (overscrollDownPx >= dismissFlingMinDragPx && available.y > 850f))
+                ) {
+                    overscrollDownPx = 0f
+                    onDismiss()
+                    return available
+                }
+                overscrollDownPx = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val liveFraction = if (state.durationMs > 0L) {
+        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val sliderFraction = if (isScrubbing) scrubFraction else liveFraction
+    val displayPosMs = if (isScrubbing) (scrubFraction * state.durationMs).toLong() else state.positionMs
+    val hasError = state.errorMessage != null
+
+    // Live active lyric preview line shown inside the Lyrics Peek Card at the bottom of Now Playing
+    val livePreviewLine: String? = remember(lyricsPayload, state.positionMs) {
+        val payload = lyricsPayload ?: return@remember null
+        if (!payload.found) return@remember null
+        if (payload.syncedLines.isNotEmpty()) {
+            val effectiveMs = state.positionMs - (payload.offsetSec * 1000f).toLong()
+            val idx = LrcParser.findActiveLyricIndex(payload.syncedLines, effectiveMs)
+            payload.syncedLines.getOrNull(idx.coerceAtLeast(0))?.text?.takeIf { it.isNotBlank() }
+        } else {
+            payload.plainText
+                ?.lineSequence()
+                ?.map { it.trim() }
+                ?.firstOrNull { it.isNotEmpty() }
+        }
+    }
+
+    if (showQueue) {
+        QueueBottomSheet(
+            queue = state.queue,
+            currentIndex = state.currentIndex,
+            onSelectIndex = { idx ->
+                viewModel.playQueueIndex(idx)
+                showQueue = false
+            },
+            onRemoveIndex = viewModel::removeFromQueue,
+            onDismiss = { showQueue = false },
+        )
+    }
+
+    if (showMoreSheet) {
+        TrackActionSheet(
+            track = track,
+            isLiked = isLiked,
+            playlists = playlists,
+            onToggleLike = viewModel::toggleLikeCurrent,
+            onPlayNext = { viewModel.playNext(track) },
+            onAddToQueue = { viewModel.addToQueue(track) },
+            onStartRadio = if (!track.videoId.isNullOrBlank()) viewModel::startRadioForCurrent else null,
+            onAddToPlaylist = { pid -> viewModel.addTrackToPlaylist(pid, track) },
+            onCreatePlaylistWithTrack = { name -> viewModel.createPlaylistWithTrack(name, track) },
+            onOpenArtist = onOpenArtist?.let { cb ->
+                {
+                    onDismiss()
+                    cb(track.artistId ?: track.artistName)
+                }
+            },
+            onOpenAlbum = if (onOpenAlbum != null && !track.albumId.isNullOrBlank()) {
+                {
+                    onDismiss()
+                    onOpenAlbum(track.albumId!!, track.albumTitle, track.artistName, track.coverUrl)
+                }
+            } else null,
+            onDismiss = { showMoreSheet = false },
+        )
+    }
+
+    // Solid opaque base prevents any bleed-through from Home/Search underneath even when ambient backdrop is active
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvasSolid)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {},
+            ),
+    ) {
+        // Smooth 920ms blurred album-art ambient crossfade (1:1 Desktop `animate-ambient-crossfade`)
+        Crossfade(
+            targetState = track.coverUrl,
+            animationSpec = tween(durationMillis = 920),
+            label = "expandedAmbientCover",
+            modifier = Modifier.fillMaxSize(),
+        ) { activeCover ->
+            if (!activeCover.isNullOrBlank()) {
+                val sat = remember { ColorMatrix().apply { setToSaturation(1.65f) } }
+                AsyncImage(
+                    model = activeCover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = ColorFilter.colorMatrix(sat),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.45f
+                            scaleY = 1.45f
+                        }
+                        .alpha(if (colors.isDark) 0.34f else 0.22f)
+                        .then(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Modifier.blur(44.dp)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
+        }
+
+        // Subtle ambient coral/studio glow + readability veil layered cleanly OVER the opaque base
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to colors.accent.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                            0.42f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.56f else 0.66f),
+                            1.0f to colors.bgCanvasSolid.copy(alpha = 0.94f),
+                        ),
+                    ),
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top Chrome (always draggable downward to collapse sheet)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragStart = { headerDismissAccumY = 0f },
+                            onVerticalDrag = { _, dragAmount -> headerDismissAccumY += dragAmount },
+                            onDragEnd = {
+                                if (headerDismissAccumY > 120f) {
+                                    onDismiss()
+                                }
+                                headerDismissAccumY = 0f
+                            },
+                        )
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(colors.textMuted.copy(alpha = 0.35f)),
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Thu gọn",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Borderless orange-text mode toggle synced with VerticalPager
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text(
+                                text = strings.nowPlaying,
+                                style = MussyBadgeStyle.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = if (!onLyricsPage) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (!onLyricsPage) colors.accent else colors.textMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { scope.launch { pagerState.animateScrollToPage(0) } }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                            Text(
+                                text = strings.lyrics,
+                                style = MussyBadgeStyle.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = if (onLyricsPage) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (onLyricsPage) colors.accent else colors.textMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { scope.launch { pagerState.animateScrollToPage(1) } }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                        state.activeCodecLabel?.let { codec ->
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = codec,
+                                style = MussyBadgeStyle.copy(letterSpacing = 0.3.sp),
+                                color = if (isDownloaded) colors.statusPositive else colors.accent,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = { showQueue = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = strings.queue,
+                            tint = colors.textPrimary,
+                        )
+                    }
+                }
+            }
+
+            // VerticalPager: Page 0 = Now Playing + Live Lyrics Peek Card; Page 1 (below) = Full Auto-Scrolling Lyrics
+            VerticalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .nestedScroll(page0DismissConnection),
+            ) { page ->
+                if (page == 0) {
+                    // ==================== PAGE 0: NOW PLAYING ====================
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Full 1:1 Artwork Deck with 2-Card Deck Swap (640ms) + interactive finger-follow swipe
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(vertical = 8.dp)
+                                .pointerInput(track.id) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            scope.launch { artworkDragX.stop() }
+                                        },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            scope.launch {
+                                                artworkDragX.snapTo((artworkDragX.value + dragAmount).coerceIn(-360f, 360f))
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            scope.launch { artworkDragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+                                        },
+                                        onDragEnd = {
+                                            val delta = artworkDragX.value
+                                            when {
+                                                delta < -95f -> {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    pendingDirHint = TrackTransitionDirection.NEXT
+                                                    scope.launch { artworkDragX.snapTo(0f) }
+                                                    viewModel.skipNext()
+                                                }
+                                                delta > 95f -> {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    pendingDirHint = TrackTransitionDirection.PREV
+                                                    scope.launch { artworkDragX.snapTo(0f) }
+                                                    viewModel.skipPrevious()
+                                                }
+                                                else -> {
+                                                    scope.launch { artworkDragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MussyPosterDeckCrossfade(
+                                track = track,
+                                direction = transitionDirection,
+                                handoff = handoffPreview,
+                                cornerRadius = 20.dp,
+                                spreadFraction = 0.14f,
+                                interactiveDragOffsetPx = artworkDragX.value,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.80f)
+                                    .aspectRatio(1f),
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                        MussyTrackHandoffBridge(
+                            handoff = handoffPreview,
+                            onJumpNext = {
+                                pendingDirHint = TrackTransitionDirection.NEXT
+                                viewModel.skipNext()
+                            },
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+
+                        // Title & Artist (Odometer Staggered Slot Reveal +68ms) + Offline Download + 2-Way Like Heart
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                MussyTrackSlotReveal(
+                                    targetKey = track.id to track.title,
+                                    direction = transitionDirection,
+                                    staggerDelayMs = 0,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { (_, titleText) ->
+                                    Text(
+                                        text = titleText,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                MussyTrackSlotReveal(
+                                    targetKey = track.id to track.artistName,
+                                    direction = transitionDirection,
+                                    staggerDelayMs = 68,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { (_, artistText) ->
+                                    Text(
+                                        text = artistText,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = onOpenArtist != null && artistText.isNotBlank()) {
+                                                onDismiss()
+                                                onOpenArtist?.invoke(track.artistId ?: artistText)
+                                            },
+                                    )
+                                }
+                                if (hasError) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "Không thể tải nguồn phát — bấm thử lại hoặc chuyển bài",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.statusNegative,
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+
+                            if (!track.videoId.isNullOrBlank()) {
+                                if (activeDownload != null && activeDownload.status == DownloadStatus.DOWNLOADING) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(onClick = viewModel::toggleDownloadCurrentTrack)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "${(activeDownload.progressFraction * 100).toInt()}%",
+                                            style = MussyMonoStyle.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.accent,
+                                        )
+                                    }
+                                } else {
+                                    IconButton(onClick = viewModel::toggleDownloadCurrentTrack) {
+                                        Icon(
+                                            imageVector = if (isDownloaded) Icons.Rounded.CloudDone else Icons.Rounded.DownloadForOffline,
+                                            contentDescription = if (isDownloaded) strings.downloadedOffline else strings.downloadOffline,
+                                            tint = if (isDownloaded) colors.statusPositive else colors.textSecondary,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.toggleLikeCurrent()
+                            }) {
+                                Icon(
+                                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = if (isLiked) "Bỏ thích" else "Thích",
+                                    tint = if (isLiked) colors.accent else colors.textSecondary,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // Custom Mussy Studio Hairline Scrubber
+                        MussyHairlineScrubber(
+                            fraction = sliderFraction,
+                            isDragging = isScrubbing,
+                            activeColor = colors.accent,
+                            trackColor = colors.textMuted.copy(alpha = 0.25f),
+                            onScrubChange = { f ->
+                                isScrubbing = true
+                                scrubFraction = f
+                            },
+                            onScrubFinished = { f ->
+                                if (state.durationMs > 0L) {
+                                    viewModel.seekTo((f * state.durationMs).toLong())
+                                }
+                                isScrubbing = false
+                            },
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatDurationMs(displayPosMs),
+                                style = MussyMonoStyle,
+                                color = colors.textSecondary,
+                            )
+                            Text(
+                                text = formatDurationMs(state.durationMs),
+                                style = MussyMonoStyle,
+                                color = colors.textMuted,
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Transport Controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            IconButton(onClick = viewModel::toggleShuffle) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = "Trộn bài",
+                                    tint = if (state.shuffleEnabled) colors.accent else colors.textMuted,
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    pendingDirHint = TrackTransitionDirection.PREV
+                                    viewModel.skipPrevious()
+                                },
+                                modifier = Modifier.size(50.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipPrevious,
+                                    contentDescription = "Bài trước",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.ctaPrimaryBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    hasError -> {
+                                        IconButton(
+                                            onClick = viewModel::retryCurrentTrack,
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = "Thử lại",
+                                                tint = colors.ctaPrimaryInk,
+                                                modifier = Modifier.size(30.dp),
+                                            )
+                                        }
+                                    }
+                                    state.isBuffering -> {
+                                        MussyPulseLoader(
+                                            color = colors.ctaPrimaryInk,
+                                            barWidth = 3.5.dp,
+                                            maxHeight = 20.dp,
+                                        )
+                                    }
+                                    else -> {
+                                        IconButton(
+                                            onClick = viewModel::togglePlayPause,
+                                            modifier = Modifier.fillMaxSize(),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                contentDescription = if (state.isPlaying) "Tạm dừng" else "Phát",
+                                                tint = colors.ctaPrimaryInk,
+                                                modifier = Modifier.size(32.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    pendingDirHint = TrackTransitionDirection.NEXT
+                                    viewModel.skipNext()
+                                },
+                                modifier = Modifier.size(50.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = "Bài tiếp theo",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
+
+                            IconButton(onClick = viewModel::cycleRepeatMode) {
+                                val icon = if (state.repeatMode == RepeatMode.ONE) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
+                                }
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = "Lặp lại",
+                                    tint = if (state.repeatMode != RepeatMode.OFF) colors.accent else colors.textMuted,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        // Footer Actions: Smart Radio · Sound Studio · Sleep Timer · Car Mode · More
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            IconButton(
+                                onClick = viewModel::startRadioForCurrent,
+                                enabled = !track.videoId.isNullOrBlank(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Radio,
+                                    contentDescription = "Smart Radio",
+                                    tint = if (!track.videoId.isNullOrBlank()) colors.textSecondary else colors.textMuted.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = onOpenSoundStudio != null) {
+                                        onOpenSoundStudio?.invoke("fx")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = "Sound Studio",
+                                    tint = if (dspActive) colors.accent else colors.textSecondary,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                                Text(
+                                    text = if (dspActive) "DSP" else "Studio",
+                                    style = MussyBadgeStyle.copy(letterSpacing = 0.3.sp),
+                                    color = if (dspActive) colors.accent else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+
+                            val sleepActive = sleepTimer.mode != SleepTimerMode.OFF
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = onOpenSoundStudio != null) {
+                                        onOpenSoundStudio?.invoke("smart")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bedtime,
+                                    contentDescription = "Hẹn giờ tắt",
+                                    tint = if (sleepActive) colors.accent else colors.textSecondary,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                                if (sleepActive) {
+                                    val timerLabel = if (sleepTimer.mode == SleepTimerMode.END_OF_TRACK) {
+                                        "Hết bài"
+                                    } else {
+                                        val totalSec = sleepTimer.remainingSec.coerceAtLeast(0)
+                                        "%d:%02d".format(totalSec / 60, totalSec % 60)
+                                    }
+                                    Text(
+                                        text = timerLabel,
+                                        style = MussyMonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                        color = colors.accent,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+
+                            if (onOpenCarMode != null) {
+                                IconButton(onClick = onOpenCarMode) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DirectionsCar,
+                                        contentDescription = "Chế độ Lái xe",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+
+                            IconButton(onClick = { showMoreSheet = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = "Tùy chọn khác",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        // Minimal frameless editorial Lyrics cue — zero box, zero border, zero gradient clutter
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { scope.launch { pagerState.animateScrollToPage(1) } }
+                                .padding(top = 6.dp, bottom = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(28.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.textMuted.copy(alpha = 0.32f)),
+                            )
+                            val previewText = when {
+                                livePreviewLine != null -> livePreviewLine
+                                lyricsLoading -> strings.loadingLyrics
+                                else -> strings.lyrics
+                            }
+                            AnimatedContent(
+                                targetState = previewText,
+                                transitionSpec = {
+                                    (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 3 })
+                                        .togetherWith(fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 3 })
+                                },
+                                label = "liveLyricPreview",
+                            ) { lineText ->
+                                Text(
+                                    text = lineText,
+                                    style = if (livePreviewLine != null) {
+                                        MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                                    } else {
+                                        MaterialTheme.typography.labelMedium
+                                    },
+                                    color = if (livePreviewLine != null) {
+                                        colors.textPrimary.copy(alpha = 0.80f)
+                                    } else {
+                                        colors.textMuted
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                )
+                            }
+                        }
+                        }
+                    }
+                } else {
+                    // ==================== PAGE 1: FULL AUTO-SCROLLING LYRICS (BELOW NOW PLAYING) ====================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp),
+                    ) {
+                        Spacer(Modifier.height(4.dp))
+
+                        // Compact live track header + Play/Pause + quick return to Now Playing
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.bgCard)
+                                .border(1.dp, colors.borderHairline, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clickable { scope.launch { pagerState.animateScrollToPage(0) } },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MussyPosterDeckCrossfade(
+                                    track = track,
+                                    direction = transitionDirection,
+                                    handoff = handoffPreview,
+                                    cornerRadius = 8.dp,
+                                    spreadFraction = 0.24f,
+                                    fallbackIconSize = 18.dp,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { scope.launch { pagerState.animateScrollToPage(0) } },
+                            ) {
+                                MussyTrackSlotReveal(
+                                    targetKey = track.id to track.title,
+                                    direction = transitionDirection,
+                                    staggerDelayMs = 0,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { (_, titleText) ->
+                                    Text(
+                                        text = titleText,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                MussyTrackSlotReveal(
+                                    targetKey = track.id to track.artistName,
+                                    direction = transitionDirection,
+                                    staggerDelayMs = 68,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { (_, artistText) ->
+                                    Text(
+                                        text = artistText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.ctaPrimaryBg)
+                                    .clickable(onClick = viewModel::togglePlayPause),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (state.isPlaying) "Tạm dừng" else "Phát",
+                                    tint = colors.ctaPrimaryInk,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+
+                        MussyTrackHandoffBridge(
+                            handoff = handoffPreview,
+                            onJumpNext = {
+                                pendingDirHint = TrackTransitionDirection.NEXT
+                                viewModel.skipNext()
+                            },
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+
+                        Spacer(Modifier.height(6.dp))
+
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.id },
+                            transitionSpec = {
+                                val goingUp = transitionDirection != TrackTransitionDirection.PREV
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { h ->
+                                    if (goingUp) (h * 0.04f).toInt() else -(h * 0.04f).toInt()
+                                }).togetherWith(ExitTransition.None)
+                            },
+                            label = "lyricsTrackSwap",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        ) { animatedTrack ->
+                            val matchesCurrent = animatedTrack.id == track.id
+                            LyricsPanelView(
+                                track = animatedTrack,
+                                payload = lyricsPayload?.takeIf { it.trackId == animatedTrack.id },
+                                isLoading = lyricsLoading && matchesCurrent,
+                                isPlaying = state.isPlaying && matchesCurrent,
+                                positionMs = if (matchesCurrent) state.positionMs else 0L,
+                                candidates = lyricsCandidates,
+                                isSearchingCandidates = lyricsSearching,
+                                onSeekTo = viewModel::seekTo,
+                                onAdjustOffset = viewModel::adjustLyricsOffset,
+                                onResetOffset = viewModel::resetLyricsOffset,
+                                onSearchCandidates = viewModel::searchLyricsCandidates,
+                                onApplyCandidate = viewModel::applyLyricsCandidate,
+                                onSaveCustomLyrics = viewModel::saveCustomLyrics,
+                                onClearCustomLyrics = viewModel::clearCustomLyrics,
+                                playbackSpeed = dsp.playbackSpeed,
+                                isPageVisible = onLyricsPage && matchesCurrent,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+
+                        // Compact bottom hairline scrubber inside Lyrics page for live seeking while singing
+                        MussyHairlineScrubber(
+                            fraction = sliderFraction,
+                            isDragging = isScrubbing,
+                            activeColor = colors.accent,
+                            trackColor = colors.textMuted.copy(alpha = 0.25f),
+                            onScrubChange = { f ->
+                                isScrubbing = true
+                                scrubFraction = f
+                            },
+                            onScrubFinished = { f ->
+                                if (state.durationMs > 0L) {
+                                    viewModel.seekTo((f * state.durationMs).toLong())
+                                }
+                                isScrubbing = false
+                            },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatDurationMs(displayPosMs),
+                                style = MussyMonoStyle.copy(fontSize = 11.sp),
+                                color = colors.textSecondary,
+                            )
+                            Text(
+                                text = formatDurationMs(state.durationMs),
+                                style = MussyMonoStyle.copy(fontSize = 11.sp),
+                                color = colors.textMuted,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MussyHairlineScrubber(
+    fraction: Float,
+    isDragging: Boolean,
+    activeColor: Color,
+    trackColor: Color,
+    onScrubChange: (Float) -> Unit,
+    onScrubFinished: (Float) -> Unit,
+) {
+    var latestFraction by remember { mutableFloatStateOf(fraction) }
+    if (!isDragging) {
+        latestFraction = fraction
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    latestFraction = f
+                    onScrubFinished(f)
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        latestFraction = f
+                        onScrubChange(f)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        latestFraction = f
+                        onScrubChange(f)
+                    },
+                    onDragEnd = { onScrubFinished(latestFraction) },
+                    onDragCancel = { onScrubFinished(latestFraction) },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+            val trackH = if (isDragging) 5.dp.toPx() else 3.5.dp.toPx()
+            val y = (size.height - trackH) / 2f
+            val corner = CornerRadius(trackH / 2f, trackH / 2f)
+
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, y),
+                size = Size(size.width, trackH),
+                cornerRadius = corner,
+            )
+
+            val clamped = fraction.coerceIn(0f, 1f)
+            val fillW = size.width * clamped
+            if (fillW > 0f) {
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(0f, y),
+                    size = Size(fillW, trackH),
+                    cornerRadius = corner,
+                )
+            }
+
+            val thumbRadius = if (isDragging) 7.5.dp.toPx() else 5.5.dp.toPx()
+            drawCircle(
+                color = activeColor,
+                radius = thumbRadius,
+                center = Offset(fillW.coerceIn(thumbRadius, (size.width - thumbRadius).coerceAtLeast(thumbRadius)), size.height / 2f),
+            )
+        }
+    }
+}

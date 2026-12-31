@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_poster_name">Mussy Poster (4×2)</string>
+    <string name="widget_poster_desc">Ảnh bìa tràn viền cùng nút điều khiển nhạc Mussy</string>
+    <string name="widget_cinema_name">Mussy Cinema (4×3)</string>
+    <string name="widget_cinema_desc">Hiển thị bìa nhạc lớn, chất lượng codec và lời bài hát đang chạy</string>
+    <string name="widget_lyrics_name">Mussy Lời bài hát (4×2)</string>
+    <string name="widget_lyrics_desc">Lời bài hát đồng bộ trực tiếp ngay trên màn hình chính</string>
+    <string name="widget_pill_name">Mussy Thanh gọn (4×1)</string>
+    <string name="widget_pill_desc">Thanh phát nhạc nhỏ gọn giống MiniPlayer Mussy</string>
+</resources>

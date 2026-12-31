@@ -15,6 +15,7 @@ import { VietQrModal } from "@/components/support/VietQrModal";
 import { ScreenshotLightbox } from "@/components/ui/ScreenshotLightbox";
 import { ScrollProgressRail } from "@/components/ui/ScrollProgressRail";
 import type { AppScreenId } from "@/data/app-screens";
+import { ANDROID_LATEST_RELEASE } from "@/data/releases-fallback";
 import { LanguageProvider } from "@/hooks/useLanguage";
 import { useReleases } from "@/hooks/useReleases";
 import { ThemeProvider } from "@/hooks/useTheme";
@@ -37,6 +38,7 @@ function LandingShell() {
       versionTag: release.tag,
       url: asset.url,
       releasePageUrl: release.htmlUrl,
+      format: asset.format,
     });
   }, []);
 
@@ -46,6 +48,18 @@ function LandingShell() {
       handleDownloadAsset(latest, asset);
     }
   }, [handleDownloadAsset, latest]);
+
+  const handleDownloadAndroidApk = useCallback(() => {
+    const asset = ANDROID_LATEST_RELEASE.asset;
+    triggerDirectDownload(asset.url, asset.name);
+    setActiveDownload({
+      filename: asset.name,
+      versionTag: `Android ${ANDROID_LATEST_RELEASE.tag}`,
+      url: asset.url,
+      releasePageUrl: ANDROID_LATEST_RELEASE.htmlUrl,
+      format: "apk",
+    });
+  }, []);
 
   const handleOpenLightbox = useCallback((id: AppScreenId, isLightHome?: boolean) => {
     setLightboxState({ id, forceLightHome: isLightHome });
@@ -66,13 +80,18 @@ function LandingShell() {
         <HeroSection
           latest={latest}
           onDownloadWindowsExe={handleQuickDownload}
+          onDownloadAndroidApk={handleDownloadAndroidApk}
           onOpenLightbox={handleOpenLightbox}
         />
-        <FeatureShowcase onOpenLightbox={handleOpenLightbox} />
+        <FeatureShowcase
+          onOpenLightbox={handleOpenLightbox}
+          onDownloadAndroidApk={handleDownloadAndroidApk}
+        />
         <DownloadHub
           latest={latest}
           source={source}
           onDownloadAsset={handleDownloadAsset}
+          onDownloadAndroidApk={handleDownloadAndroidApk}
         />
         <UpdatesSpotlight latest={latest} onDownloadAsset={handleDownloadAsset} />
         <ChangelogTimeline

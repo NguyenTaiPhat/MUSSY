@@ -19,23 +19,28 @@ export const COPY = {
       headlineLead: "Nghe nhạc thuần khiết,",
       headlineAccent: "nhẹ tựa không gian.",
       description:
-        "Mussy là ứng dụng nghe nhạc mã nguồn mở cho Windows xây dựng trên Tauri v2 & Rust. Đồng bộ trực tiếp YouTube Music, 3 chế độ Desktop Widget nổi, Mini Lyrics xuyên chuột và nền màu động theo từng bản nhạc.",
+        "Mussy là ứng dụng nghe nhạc mã nguồn mở cho Windows (Tauri v2 & Rust) và Android (Jetpack Compose & Media3). Đồng bộ trực tiếp YouTube Music, 4 kiểu Desktop Widget tràn viền, Sound Studio DSP 32-bit, lời đồng bộ và nền màu động Aurora.",
       primaryCta: "Tải ngay cho Windows",
+      androidCta: "Tải Android APK",
       secondaryCta: "Xem giao diện thật",
-      metaFormat: "Trình cài đặt .exe (NSIS)",
-      metaRequirements: "Windows 10 / 11 (64-bit) · Miễn phí & Mã nguồn mở",
+      metaFormat: "Windows .exe/.msi · Android .apk ký số",
+      metaRequirements: "Windows 10/11 (64-bit) & Android 8.0+ · Miễn phí & Mã nguồn mở",
       highlights: [
-        "Lõi Tauri v2 + Rust siêu nhẹ",
+        "Lõi Tauri v2 + Rust & Android Native",
         "Đồng bộ YouTube Music 2 chiều",
-        "Tự cập nhật có chữ ký số",
+        "Sound Studio DSP & Nền động Aurora",
       ],
     },
     showcase: {
       headingLead: "Giao diện thật,",
-      headingAccent: "chăm chút đến từng chi tiết.",
+      headingAccent: "trên cả máy tính & điện thoại.",
       subtitle:
-        "Toàn bộ hình ảnh dưới đây được chụp trực tiếp từ ứng dụng Mussy Desktop trên Windows — mượt mà ở cả chế độ Tối lẫn Sáng.",
-      authenticNote: "Ảnh chụp trực tiếp từ ứng dụng Mussy Desktop (1280×820)",
+        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.34 (Windows) và Mussy Android v1.0.0 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
+      authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.34 (1280×820)",
+      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.0.0 trên máy thật",
+      platformDesktop: "Máy tính",
+      platformMobile: "Điện thoại",
+      mobilePeekBadge: "Android v1.0.0 · Xem demo điện thoại",
       zoomLabel: "Phóng to",
       clickToExpand: "Bấm để xem toàn màn hình",
       previewLight: "Xem bản Sáng",
@@ -46,32 +51,45 @@ export const COPY = {
       row1: {
         title: "Trình phát toàn màn hình & Lời bài hát đồng bộ",
         description:
-          "Đắm chìm trong không gian nghe nhạc không xao nhãng: nền màu động lan tỏa tự nhiên từ ảnh bìa bài hát, lời bài hát đồng bộ nổi bật từng câu kèm thanh chỉnh độ trễ và chồng âm Crossfade mượt mà.",
+          "Đắm chìm trong không gian nghe nhạc không xao nhãng: nền động cực quang (Liquid Aurora) chuyển động mượt bằng GPU theo ảnh bìa bài hát, lời bài hát đồng bộ nổi bật từng câu kèm chỉnh lệch ±0.5s và Crossfade mượt mà.",
         bullets: [
-          "Nền màu động (Dynamic Ambient Backdrop) tự chuyển tông theo từng ảnh bìa",
-          "Lời bài hát đồng bộ thời gian thực, cho phép chỉnh lệch ±0.5s hoặc dán lời nhanh",
-          "Chồng âm (Crossfade) liền mạch giữa các bài và hẹn giờ tắt nhạc thông minh",
+          "Nền động cực quang (Liquid Aurora) tự chuyển tông mượt trên GPU theo từng ảnh bìa",
+          "Lời bài hát đồng bộ thời gian thực, hỗ trợ chỉnh lệch ±0.5s hoặc dán lời nhanh",
+          "Chồng âm (Crossfade) liền mạch giữa các bài và Sound Studio DSP tích hợp",
         ],
       },
       row2: {
-        title: "Khám phá âm nhạc & Đồng bộ tài khoản YouTube Music",
+        title: "Khám phá âm nhạc, 4 kiểu Desktop Widget & Cài đặt 2 cột",
         description:
-          "Đăng nhập Google an toàn bằng cửa sổ bảo mật lưu cục bộ trong Windows Credential Manager để đồng bộ Trang chủ đề xuất, Bài hát đã thích, Playlist, Trang nghệ sĩ và nút Thích hai chiều.",
+          "Duyệt kho thể loại, bảng xếp hạng cập nhật liên tục và tùy biến toàn bộ ứng dụng với 4 kiểu Desktop Widget ảnh bìa tràn viền, phím tắt toàn cục cùng đồng bộ tài khoản YouTube Music bảo mật.",
         tabExplore: "Khám phá & BXH",
-        tabSettings: "Cài đặt & Tối ưu RAM",
+        tabSettings: "Widget & Cài đặt",
         bullets: [
           "Kho thể loại & tâm trạng đa dạng kèm Bảng xếp hạng thịnh hành cập nhật liên tục",
-          "Dán trực tiếp đường dẫn YouTube để phát ngay hoặc thêm vào hàng chờ",
+          "4 kiểu Desktop Widget tràn viền (Tràn viền, Ngang, Lời nhạc, Thanh gọn) chọn trực quan",
           "Đóng cửa sổ tự thu gọn xuống System Tray giúp giải phóng RAM tối đa",
         ],
+      },
+      mobileRow: {
+        badge: "Mới · Native Android APK v1.0.0",
+        title: "Mussy cho Android — Nhẹ 4.2 MB, mượt như bản máy tính",
+        description:
+          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3 cho điện thoại Android: chọn gu nghệ sĩ & 3–5 bài yêu thích lần đầu, thẻ thể loại 3 ảnh bìa bay bồng đa tầng, chuyển trang lướt ngang mượt và Sound Studio DSP 32-bit.",
+        bullets: [
+          "Thẻ thể loại 3 ảnh bìa bay bồng đa tầng mượt trên GPU & chọn gu Nghe nhanh lần đầu",
+          "Hiệu ứng chuyển trang lướt ngang toàn khung và đổi 2 thẻ bài hát mượt ở cuối bài",
+          "Lời bài hát đồng bộ LRCLIB tự cuộn từng câu, nguồn phát OPUS & phát nhạc nền tiết kiệm pin",
+          "Sound Studio DSP 32-bit với núm xoay Stereo Delay, Độ vang Reverb, Bass Boost & EQ 5 băng tần",
+        ],
+        downloadCta: "Tải ngay Android APK",
       },
       desktopSuite: {
         title: "Sinh ra cho thao tác trên Windows",
         description:
           "Mọi công cụ điều khiển nhanh đều được thiết kế gọn nhẹ để đồng hành cùng công việc hay giải trí của bạn.",
-        widgetTitle: "Desktop Widget nổi · 3 chế độ",
+        widgetTitle: "Desktop Widget tràn viền · 4 kiểu",
         widgetBody:
-          "Chuyển nhanh giữa Thẻ đầy đủ, Thanh gọn và Đĩa xoay Vinyl. Tự đồng bộ Sáng/Tối, ghim luôn nổi (Always on Top) và hiển thị lời ngay dưới widget.",
+          "Chuyển nhanh giữa 4 kiểu ảnh bìa tràn viền (Tràn viền, Ngang, Lời nhạc và Thanh gọn). Tự đồng bộ Sáng/Tối và ghim luôn nổi (Always on Top).",
         lyricsTitle: "Mini Lyrics xuyên chuột (Click-through)",
         lyricsBody:
           "Hiển thị lời bài hát nổi trên mọi cửa sổ làm việc, tùy chỉnh cỡ chữ & độ mờ và tự ẩn hoàn toàn khi bài không có lời.",
@@ -111,7 +129,7 @@ export const COPY = {
         arch: "64-bit (x64) · WebView2 tích hợp sẵn",
         status: "Sẵn sàng",
         description:
-          "Đầy đủ tính năng: đồng bộ YouTube Music, 3 kiểu Desktop Widget nổi, Mini Lyrics xuyên chuột, Global Hotkeys, System Tray và tự cập nhật.",
+          "Đầy đủ tính năng: đồng bộ YouTube Music, 4 kiểu Desktop Widget tràn viền, Sound Studio WASAPI, Mini Lyrics xuyên chuột, Global Hotkeys, System Tray và tự cập nhật.",
         formatExe: "Trình cài đặt .exe",
         formatExeBadge: "NSIS · Khuyên dùng",
         formatMsi: "Gói .msi",
@@ -136,13 +154,15 @@ export const COPY = {
       },
       android: {
         name: "Android (APK)",
-        arch: "Android 10+ · Tệp cài đặt APK độc lập",
-        status: "Đang ra mắt",
+        arch: "Android 8.0+ (API 26+) · Tệp APK độc lập đã ký số",
+        status: "Sẵn sàng",
         description:
-          "Phiên bản di động Android phân phối trực tiếp dạng tệp .apk nhẹ, hỗ trợ phát nhạc nền mượt và đồng bộ thư viện YouTube Music.",
-        progressLabel: "Tiến độ phát triển",
-        progressPct: 60,
-        watchCta: "Theo dõi phát hành APK",
+          "Ứng dụng Android Native siêu nhẹ (~4.2 MB) viết bằng Jetpack Compose & Media3: thẻ thể loại ảnh bay bồng, chuyển trang lướt mượt, lời đồng bộ LRCLIB, Sound Studio DSP 32-bit và đồng bộ YouTube Music.",
+        downloadCta: "Tải trực tiếp (.APK)",
+        downloadingCta: "Đang tải tệp APK...",
+        sourceCta: "Xem mã nguồn Android",
+        versionLabel: "Phiên bản",
+        sizeLabel: "Dung lượng",
       },
       ios: {
         name: "iOS",
@@ -157,6 +177,9 @@ export const COPY = {
         step1: "Mở tệp cài đặt vừa tải xuống ở góc trình duyệt.",
         step2:
           "Nếu Windows SmartScreen hiện cảnh báo cho phần mềm mã nguồn mở mới, chọn \"More info\" → \"Run anyway\".",
+        apkStep1: "Mở tệp Mussy-v1.0.0-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
+        apkStep2:
+          "Nếu Android hỏi quyền cài ứng dụng không xác định, bật \"Cho phép từ nguồn này\" rồi bấm Cài đặt.",
         fallbackLink: "Tải lại hoặc mở trang GitHub Release",
         close: "Đóng thông báo",
       },
@@ -172,25 +195,25 @@ export const COPY = {
       roadmapTitle: "Lộ trình cập nhật đang triển khai",
       roadmapItems: [
         {
+          title: "Android APK độc lập (v1.0.0)",
+          status: "Đã phát hành",
+          tone: "ready" as const,
+          detail:
+            "Bản APK ký số siêu nhẹ 4.2 MB với thẻ thể loại ảnh bay bồng, chuyển trang lướt mượt, lời đồng bộ LRCLIB, Sound Studio DSP và đồng bộ YouTube Music.",
+        },
+        {
+          title: "Sound Studio DSP & 4 Desktop Widget tràn viền",
+          status: "Đã có sẵn",
+          tone: "ready" as const,
+          detail:
+            "Lõi âm thanh Rust WASAPI + DSP chuyên sâu, EQ đa băng tần, Crossfade mượt và 4 kiểu Desktop Widget ảnh bìa tràn viền.",
+        },
+        {
           title: "macOS Universal Build (.dmg)",
           status: "Đang ra mắt",
           tone: "soon" as const,
           detail:
             "Hoàn thiện hỗ trợ Apple Silicon & Intel, thanh điều khiển Menu Bar và phím tắt media gốc của macOS.",
-        },
-        {
-          title: "Android APK độc lập",
-          status: "Đang ra mắt",
-          tone: "soon" as const,
-          detail:
-            "Đóng gói bản APK cài trực tiếp với trình phát nền tiết kiệm pin, lời đồng bộ và đồng bộ tài khoản Google.",
-        },
-        {
-          title: "Cân bằng âm thanh (Studio EQ) & Chia sẻ Preset",
-          status: "Tiếp theo",
-          tone: "ready" as const,
-          detail:
-            "Tinh chỉnh EQ 10 băng tần ngay trên trình phát và lưu cấu hình âm thanh riêng cho từng tai nghe.",
         },
         {
           title: "Phiên bản iOS (iPhone / iPad)",
@@ -265,23 +288,28 @@ export const COPY = {
       headlineLead: "Pure music listening,",
       headlineAccent: "weightless by design.",
       description:
-        "Mussy is an ultra-lightweight open-source Windows music app crafted with Tauri v2 & Rust. Native YouTube Music sync, 3 floating Desktop Widget styles, click-through Mini Lyrics, and Dynamic Ambient Backdrops.",
+        "Mussy is an ultra-lightweight open-source music app for Windows (Tauri v2 & Rust) and Android (Jetpack Compose & Media3). Direct YouTube Music sync, 4 full-bleed Desktop Widgets, 32-bit Sound Studio DSP, synced lyrics, and live Aurora Backdrops.",
       primaryCta: "Download for Windows",
+      androidCta: "Download Android APK",
       secondaryCta: "Explore real UI",
-      metaFormat: ".exe installer (NSIS)",
-      metaRequirements: "Windows 10 / 11 (64-bit) · Free & Open Source",
+      metaFormat: "Windows .exe/.msi · Signed Android .apk",
+      metaRequirements: "Windows 10/11 (64-bit) & Android 8.0+ · Free & Open Source",
       highlights: [
-        "Ultra-light Tauri v2 + Rust core",
+        "Tauri v2 + Rust & Native Android",
         "Two-way YouTube Music sync",
-        "Signed in-app Auto-Updater",
+        "Sound Studio DSP & Live Aurora",
       ],
     },
     showcase: {
       headingLead: "The real interface,",
-      headingAccent: "crafted to the last pixel.",
+      headingAccent: "across desktop & mobile.",
       subtitle:
-        "Every preview below is captured straight from the real Mussy Desktop application on Windows — effortless across both Dark and Light modes.",
-      authenticNote: "Real capture directly from Mussy Desktop (1280×820)",
+        "Every preview below is captured straight from Mussy Desktop v1.0.34 on Windows and Mussy Android v1.0.0 on a real device — unified frosted glass and artwork-reactive ambient motion.",
+      authenticNote: "Real capture directly from Mussy Desktop v1.0.34 (1280×820)",
+      authenticMobileNote: "Real capture directly from Mussy Android v1.0.0 on physical hardware",
+      platformDesktop: "Desktop",
+      platformMobile: "Mobile",
+      mobilePeekBadge: "Android v1.0.0 · View mobile demo",
       zoomLabel: "Inspect full size",
       clickToExpand: "Click to view fullscreen",
       previewLight: "Preview Light",
@@ -292,32 +320,45 @@ export const COPY = {
       row1: {
         title: "Fullscreen Cinema Player & Synced Lyrics",
         description:
-          "Immerse yourself in a distraction-free listening room: Dynamic Ambient lighting blooms softly from album artwork, synchronized lyrics spotlight every line with offset tuning, and Crossfade blends tracks smoothly.",
+          "Immerse yourself in a distraction-free listening room: GPU-composited Liquid Aurora blooms softly from album artwork, synchronized lyrics spotlight every line with ±0.5s offset tuning, and Crossfade blends tracks smoothly.",
         bullets: [
-          "Dynamic Ambient Backdrop smoothly adapts interface lighting to every album cover",
+          "Liquid Aurora ambient backdrop smoothly adapts GPU lighting to every album cover",
           "Real-time synchronized lyrics with ±0.5s offset calibration and instant paste support",
-          "Seamless Crossfade transitions paired with a built-in Sleep Timer",
+          "Seamless Crossfade transitions paired with built-in Sound Studio DSP",
         ],
       },
       row2: {
-        title: "Curated Discovery & Native YouTube Music Sync",
+        title: "Curated Discovery, 4 Full-Bleed Widgets & 2-Column Settings",
         description:
-          "Sign in securely via Google stored locally inside Windows Credential Manager to keep your Home recommendations, Liked songs, Playlists, Artist views, and Likes synced two-way.",
+          "Explore genres and live charts, pick from 4 full-bleed artwork Desktop Widget presets, customize global hotkeys and glass transparency, and keep your YouTube Music library synced two-way.",
         tabExplore: "Explore & Charts",
-        tabSettings: "Settings & RAM",
+        tabSettings: "Widgets & Settings",
         bullets: [
           "Rich genre & mood collections alongside continuously updated trending charts",
-          "Paste any YouTube music link directly to play or queue immediately",
+          "4 full-bleed artwork Desktop Widget presets (Poster, Cinema, Lyrics, Pill) with live picker",
           "Minimize cleanly to the Windows System Tray to free graphics & memory resources",
         ],
+      },
+      mobileRow: {
+        badge: "New · Native Android APK v1.0.0",
+        title: "Mussy for Android — 4.2 MB native, desktop-grade polish",
+        description:
+          "Built natively in Kotlin, Jetpack Compose & Media3: first-run taste onboarding (artists, genres & 3–5 songs), 3-layer floating cover genre cards, horizontal slide page transitions, and a 32-bit Sound Studio DSP.",
+        bullets: [
+          "Multi-layer GPU floating album cover genre cards & auto-arranged Quick Picks",
+          "Full-width horizontal page glide transitions and smooth end-of-track 2-card swap",
+          "Auto-scrolling LRCLIB synced lyrics, OPUS audio streaming & battery-friendly playback",
+          "32-bit Sound Studio DSP with tactile Stereo Delay, Reverb, Bass Boost & 5-band EQ",
+        ],
+        downloadCta: "Download Android APK",
       },
       desktopSuite: {
         title: "Purpose-built for Windows flow",
         description:
           "Every companion control is engineered to stay featherlight alongside work, study, or full-screen gaming.",
-        widgetTitle: "Floating Desktop Widget · 3 Modes",
+        widgetTitle: "Full-Bleed Desktop Widgets · 4 Presets",
         widgetBody:
-          "Switch seamlessly between Full Card, Compact Bar, and Vinyl Disc — synced to Dark/Light mode with Always-on-Top pinning and inline lyrics.",
+          "Switch seamlessly between 4 full-bleed artwork presets (Poster, Cinema, Lyrics, and Pill) — synced to Dark/Light mode with Always-on-Top pinning.",
         lyricsTitle: "Click-through Mini Lyrics",
         lyricsBody:
           "Float synchronized lyrics across any app with customizable font size, opacity, click-through lock, and automatic hide when lyrics are unavailable.",
@@ -357,7 +398,7 @@ export const COPY = {
         arch: "64-bit (x64) · Built-in WebView2 support",
         status: "Available",
         description:
-          "Full desktop suite: direct YouTube Music sync, 3 floating Desktop Widget styles, click-through Mini Lyrics, Global Hotkeys, System Tray, and signed Auto-Updater.",
+          "Full desktop suite: direct YouTube Music sync, 4 full-bleed Desktop Widget presets, Sound Studio WASAPI, click-through Mini Lyrics, Global Hotkeys, System Tray, and signed Auto-Updater.",
         formatExe: ".exe Installer",
         formatExeBadge: "NSIS · Recommended",
         formatMsi: ".msi Package",
@@ -382,13 +423,15 @@ export const COPY = {
       },
       android: {
         name: "Android (APK)",
-        arch: "Android 10+ · Direct standalone APK",
-        status: "Coming Soon",
+        arch: "Android 8.0+ (API 26+) · Signed standalone APK",
+        status: "Available",
         description:
-          "Lightweight standalone Android .apk build is underway with battery-friendly background playback and YouTube Music library sync.",
-        progressLabel: "Development progress",
-        progressPct: 60,
-        watchCta: "Watch APK release",
+          "Ultra-light (~4.2 MB) native Android app built with Jetpack Compose & Media3: floating genre cards, sliding transitions, synced LRCLIB lyrics, 32-bit Sound Studio DSP, and YouTube Music sync.",
+        downloadCta: "Download directly (.APK)",
+        downloadingCta: "Starting APK download...",
+        sourceCta: "Browse Android source",
+        versionLabel: "Version",
+        sizeLabel: "Size",
       },
       ios: {
         name: "iOS",
@@ -403,6 +446,9 @@ export const COPY = {
         step1: "Open the downloaded installer from your browser downloads bar.",
         step2:
           "If Windows SmartScreen prompts for a new open-source binary, choose \"More info\" → \"Run anyway\".",
+        apkStep1: "Open Mussy-v1.0.0-release.apk from your Android notification bar or Files app.",
+        apkStep2:
+          "If Android asks for install permission, enable \"Allow from this source\" and tap Install.",
         fallbackLink: "Retry or open GitHub Release page",
         close: "Dismiss notification",
       },
@@ -418,25 +464,25 @@ export const COPY = {
       roadmapTitle: "Active release roadmap",
       roadmapItems: [
         {
+          title: "Standalone Android APK (v1.0.0)",
+          status: "Shipped",
+          tone: "ready" as const,
+          detail:
+            "Signed 4.2 MB native APK featuring floating cover genre cards, horizontal slide page transitions, LRCLIB synced lyrics, Sound Studio DSP, and YouTube Music sync.",
+        },
+        {
+          title: "Sound Studio DSP & 4 Full-Bleed Desktop Widgets",
+          status: "Shipped",
+          tone: "ready" as const,
+          detail:
+            "Native Rust WASAPI audio core, multi-band EQ, smooth Crossfade, and 4 full-bleed artwork Desktop Widget presets.",
+        },
+        {
           title: "macOS Universal Build (.dmg)",
           status: "Coming Soon",
           tone: "soon" as const,
           detail:
             "Finishing Apple Silicon & Intel packaging, macOS Menu Bar mini-controller, and native media key hooks.",
-        },
-        {
-          title: "Standalone Android APK",
-          status: "Coming Soon",
-          tone: "soon" as const,
-          detail:
-            "Direct .apk distribution featuring lightweight background playback, synced lyrics, and Google library sync.",
-        },
-        {
-          title: "Studio 10-Band EQ & Headphone Presets",
-          status: "Up Next",
-          tone: "ready" as const,
-          detail:
-            "Precision 10-band equalizer integrated inside the player with shareable presets for different headphones.",
         },
         {
           title: "iOS Client (iPhone / iPad)",

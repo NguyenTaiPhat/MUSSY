@@ -8,6 +8,21 @@ export const GITHUB_LATEST_RELEASE_URL = `${GITHUB_REPO_URL}/releases/latest`;
 export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=50`;
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
+export const ANDROID_LATEST_RELEASE = {
+  version: "1.0.0",
+  tag: "v1.0.0",
+  versionCode: 7,
+  publishedAt: "2026-12-31T10:10:00Z",
+  htmlUrl: `${GITHUB_REPO_URL}/tree/main/android`,
+  asset: {
+    name: "Mussy-v1.0.0-release.apk",
+    url: "./downloads/Mussy-v1.0.0-release.apk",
+    sizeBytes: 4_408_804,
+    downloadCount: 0,
+    format: "apk" as const,
+  },
+} as const;
+
 function buildDefaultAssets(version: string) {
   const tag = `v${version}`;
   return {
