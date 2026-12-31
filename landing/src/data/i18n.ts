@@ -35,12 +35,12 @@ export const COPY = {
       headingLead: "Giao diện thật,",
       headingAccent: "trên cả máy tính & điện thoại.",
       subtitle:
-        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.34 (Windows) và Mussy Android v1.1.0 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
+        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.34 (Windows) và Mussy Android v1.1.1 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
       authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.34 (1280×820)",
-      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.1.0 trên máy thật",
+      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.1.1 trên máy thật",
       platformDesktop: "Máy tính",
       platformMobile: "Điện thoại",
-      mobilePeekBadge: "Android v1.1.0 · Xem demo điện thoại",
+      mobilePeekBadge: "Android v1.1.1 · Xem demo điện thoại",
       zoomLabel: "Phóng to",
       clickToExpand: "Bấm để xem toàn màn hình",
       previewLight: "Xem bản Sáng",
@@ -71,15 +71,15 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Mới · Native Android APK v1.1.0",
-        title: "Mussy cho Android — Nhẹ 4.2\u00A0MB, siêu mượt 120Hz",
+        badge: "Mới · Native Android APK v1.1.1",
+        title: "Mussy cho Android — Siêu mượt 120Hz & Lời chuẩn nhịp 6 nguồn",
         description:
-          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3 cho điện thoại Android: tối ưu 120Hz (ART Baseline Profile + Pre-resolve OPUS), biến hình trình phát MiniPlayer↔Player, màu nhấn thích ứng theo bìa nhạc, cử chỉ vuốt dòng nhạc và Sound Studio DSP 32-bit.",
+          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: tối ưu 120Hz (ART Baseline Profile + Pre-resolve OPUS), bộ máy Lời bài hát đua song song 6 nguồn (tự bù intro MV, co giãn Slowed/Sped-Up, 1-Tap Anchor Sync & bù trễ Bluetooth), biến hình trình phát và Sound Studio DSP 32-bit.",
         bullets: [
+          "Lời bài hát đua song song 6 nguồn (YTM Timed, SimpMusic, LRCLIB, NetEase, YouTube CC) + tự bù MV & Slowed",
+          "Khớp nhịp 1 chạm (1-Tap Anchor Sync), chỉnh tinh ±0.1s & tự bù trễ tai nghe Bluetooth (−180ms)",
           "Tối ưu 120Hz thực sự: nền động 0 recomposition, Coil3 cache 128 MB, pre-resolve OPUS & ART Baseline Profile",
-          "Biến hình bìa nhạc MiniPlayer↔Player có lò xo, kéo đóng theo tay & Predictive Back Android 14–16",
-          "Màu nhấn thích ứng chuẩn WCAG, cử chỉ vuốt dòng bài hát (Phát tiếp theo / Thích) & nút Tim màn khóa",
-          "Thẻ thể loại 3 ảnh bay bồng, lời bài hát LRCLIB đồng bộ & Sound Studio DSP 32-bit chuyên sâu",
+          "Biến hình bìa nhạc MiniPlayer↔Player, Dynamic Accent WCAG, vuốt dòng nhạc & Sound Studio DSP 32-bit",
         ],
         downloadCta: "Tải ngay Android APK",
       },
@@ -177,7 +177,7 @@ export const COPY = {
         step1: "Mở tệp cài đặt vừa tải xuống ở góc trình duyệt.",
         step2:
           "Nếu Windows SmartScreen hiện cảnh báo cho phần mềm mã nguồn mở mới, chọn \"More info\" → \"Run anyway\".",
-        apkStep1: "Mở tệp Mussy-v1.1.0-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
+        apkStep1: "Mở tệp Mussy-v1.1.1-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
         apkStep2:
           "Nếu Android hỏi quyền cài ứng dụng không xác định, bật \"Cho phép từ nguồn này\" rồi bấm Cài đặt.",
         fallbackLink: "Tải lại hoặc mở trang GitHub Release",
@@ -195,11 +195,11 @@ export const COPY = {
       roadmapTitle: "Lộ trình cập nhật đang triển khai",
       roadmapItems: [
         {
-          title: "Android APK độc lập (v1.1.0)",
+          title: "Android APK độc lập (v1.1.1)",
           status: "Đã phát hành",
           tone: "ready" as const,
           detail:
-            "Bản APK ký số 4.25 MB siêu mượt 120Hz (ART Baseline Profile + Pre-resolve OPUS), biến hình trình phát, màu nhấn thích ứng WCAG, cử chỉ vuốt dòng nhạc, nút Tim màn hình khóa và Sound Studio DSP.",
+            "Bản APK ký số ~4.25 MB siêu mượt 120Hz với bộ máy Lời bài hát 6 nguồn (tự bù MV, Slowed/Sped-Up, 1-Tap Anchor Sync & bù trễ Bluetooth), biến hình trình phát, Dynamic Accent WCAG và Sound Studio DSP.",
         },
         {
           title: "Sound Studio DSP & 4 Desktop Widget tràn viền",
@@ -307,12 +307,12 @@ export const COPY = {
       headingLead: "The real interface,",
       headingAccent: "across desktop & mobile.",
       subtitle:
-        "Every preview below is captured straight from Mussy Desktop v1.0.34 on Windows and Mussy Android v1.1.0 on a real device — unified frosted glass and artwork-reactive ambient motion.",
+        "Every preview below is captured straight from Mussy Desktop v1.0.34 on Windows and Mussy Android v1.1.1 on a real device — unified frosted glass and artwork-reactive ambient motion.",
       authenticNote: "Real capture directly from Mussy Desktop v1.0.34 (1280×820)",
-      authenticMobileNote: "Real capture directly from Mussy Android v1.1.0 on physical hardware",
+      authenticMobileNote: "Real capture directly from Mussy Android v1.1.1 on physical hardware",
       platformDesktop: "Desktop",
       platformMobile: "Mobile",
-      mobilePeekBadge: "Android v1.1.0 · View mobile demo",
+      mobilePeekBadge: "Android v1.1.1 · View mobile demo",
       zoomLabel: "Inspect full size",
       clickToExpand: "Click to view fullscreen",
       previewLight: "Preview Light",
@@ -343,15 +343,15 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "New · Native Android APK v1.1.0",
-        title: "Mussy for Android — 4.2\u00A0MB native, silky 120Hz",
+        badge: "New · Native Android APK v1.1.1",
+        title: "Mussy for Android — Silky 120Hz & 6-Source Ultra-Sync Lyrics",
         description:
-          "Built natively in Kotlin, Jetpack Compose & Media3: 120Hz optimization (ART Baseline Profile + next-track OPUS pre-resolve), spring MiniPlayer↔Player morphing, WCAG Dynamic Accent, swipeable track actions, and 32-bit Sound Studio DSP.",
+          "Built natively in Kotlin, Jetpack Compose & Media3: 120Hz optimization (ART Baseline Profile + next-track OPUS pre-resolve), parallel 6-source lyrics engine (SponsorBlock MV auto-offset, Slowed/Sped-Up time-scaling, 1-Tap Anchor Sync & Bluetooth latency sync), spring player morph, and 32-bit Sound Studio DSP.",
         bullets: [
+          "Parallel 6-source lyrics (YTM Timed, SimpMusic, LRCLIB, NetEase, YouTube CC) + MV & Slowed auto-sync",
+          "1-Tap Anchor Sync on long-press, ±0.1s fine steppers & automatic Bluetooth latency sync (−180ms)",
           "True 120Hz optimization: zero-recomposition ambient/waveform, 128 MB Coil3 cache & ART Baseline Profile",
-          "Spring Shared Element MiniPlayer↔Player morphing, live drag-to-dismiss & Android 14–16 Predictive Back",
-          "WCAG Dynamic Accent, swipeable track rows (Play Next / Like) & lockscreen Like button",
-          "3-layer floating cover genre cards, LRCLIB synced lyrics & 32-bit Sound Studio DSP",
+          "Spring MiniPlayer↔Player morphing, WCAG Dynamic Accent, swipeable rows & 32-bit Sound Studio DSP",
         ],
         downloadCta: "Download Android APK",
       },
@@ -449,7 +449,7 @@ export const COPY = {
         step1: "Open the downloaded installer from your browser downloads bar.",
         step2:
           "If Windows SmartScreen prompts for a new open-source binary, choose \"More info\" → \"Run anyway\".",
-        apkStep1: "Open Mussy-v1.1.0-release.apk from your Android notification bar or Files app.",
+        apkStep1: "Open Mussy-v1.1.1-release.apk from your Android notification bar or Files app.",
         apkStep2:
           "If Android asks for install permission, enable \"Allow from this source\" and tap Install.",
         fallbackLink: "Retry or open GitHub Release page",
@@ -467,11 +467,11 @@ export const COPY = {
       roadmapTitle: "Active release roadmap",
       roadmapItems: [
         {
-          title: "Standalone Android APK (v1.1.0)",
+          title: "Standalone Android APK (v1.1.1)",
           status: "Shipped",
           tone: "ready" as const,
           detail:
-            "Signed 4.25 MB 120Hz native APK with ART Baseline Profile, next-track OPUS pre-resolve, Shared Element Player morph, WCAG Dynamic Accent, swipeable track actions, lockscreen Like button & Sound Studio DSP.",
+            "Signed ~4.25 MB 120Hz native APK featuring 6-source Ultra-Sync Lyrics (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth latency sync), Shared Element Player morph, WCAG Dynamic Accent & Sound Studio DSP.",
         },
         {
           title: "Sound Studio DSP & 4 Full-Bleed Desktop Widgets",

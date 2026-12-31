@@ -81,6 +81,14 @@ class UserPreferencesStore @Inject constructor(
         prefs[KEY_BT_AUTO_PLAY] ?: false
     }
 
+    val lyricsBtAutoSyncEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_LYRICS_BT_AUTO_SYNC] ?: true
+    }
+
+    val lyricsBtOffsetMs: Flow<Int> = dataStore.data.map { prefs ->
+        (prefs[KEY_LYRICS_BT_OFFSET_MS] ?: 180).coerceIn(0, 450)
+    }
+
     val tasteProfile: Flow<UserTasteProfile> = dataStore.data.map { prefs ->
         val raw = prefs[KEY_TASTE_PROFILE]
         if (raw.isNullOrBlank()) {
@@ -156,6 +164,14 @@ class UserPreferencesStore @Inject constructor(
         dataStore.edit { it[KEY_BT_AUTO_PLAY] = enabled }
     }
 
+    suspend fun setLyricsBtAutoSyncEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_LYRICS_BT_AUTO_SYNC] = enabled }
+    }
+
+    suspend fun setLyricsBtOffsetMs(ms: Int) {
+        dataStore.edit { it[KEY_LYRICS_BT_OFFSET_MS] = ms.coerceIn(0, 450) }
+    }
+
     suspend fun setLanguageCode(lang: String) {
         dataStore.edit { it[KEY_LANGUAGE] = if (lang == "en") "en" else "vi" }
     }
@@ -190,6 +206,8 @@ class UserPreferencesStore @Inject constructor(
         private val KEY_KARAOKE_ENABLED = booleanPreferencesKey("karaoke_enabled")
         private val KEY_VOLUME_KEY_SKIP = booleanPreferencesKey("volume_key_skip_enabled")
         private val KEY_BT_AUTO_PLAY = booleanPreferencesKey("bt_auto_play_enabled")
+        private val KEY_LYRICS_BT_AUTO_SYNC = booleanPreferencesKey("lyrics_bt_auto_sync_enabled")
+        private val KEY_LYRICS_BT_OFFSET_MS = intPreferencesKey("lyrics_bt_offset_ms")
         private val KEY_LANGUAGE = stringPreferencesKey("language_code")
         private val KEY_TASTE_PROFILE = stringPreferencesKey("user_taste_profile_v1")
     }

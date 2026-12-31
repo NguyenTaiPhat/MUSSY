@@ -9,6 +9,18 @@ enum class WordTimingSource { EXACT, ESTIMATED }
 enum class LyricsFormat { LRC, PLAIN }
 
 @Serializable
+enum class LyricsSyncBadge {
+    VIDEO_EXACT,
+    DURATION_EXACT,
+    MV_AUTO_SYNCED,
+    SPEED_SCALED,
+    CAPTIONS,
+    LINE_SYNCED,
+    PLAIN,
+    CUSTOM,
+}
+
+@Serializable
 data class SyncedLyricWord(
     val startMs: Long,
     val endMs: Long,
@@ -37,8 +49,14 @@ data class LyricsPayload(
     val sourceProvider: String = "",
     val rightsAttribution: String? = null,
     val offsetSec: Float = 0f,
+    val autoOffsetSec: Float = 0f,
+    val timeScale: Float = 1f,
+    val syncBadge: LyricsSyncBadge = LyricsSyncBadge.LINE_SYNCED,
     val isCustom: Boolean = false,
 ) {
+    val totalOffsetSec: Float
+        get() = offsetSec + autoOffsetSec
+
     val hasExactWordTiming: Boolean
         get() = syncedLines.any { it.wordTimingSource == WordTimingSource.EXACT && it.words.isNotEmpty() }
 }

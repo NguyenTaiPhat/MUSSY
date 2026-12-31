@@ -267,7 +267,7 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
                   alt={companionMobileScreen.title[lang]}
                   screenKey={`${companionMobileScreen.id}-${effectiveTheme}`}
                   size="sm"
-                  badgeText="Android v1.1.0"
+                  badgeText="Android v1.1.1"
                   ariaLabel={t.showcase.mobilePeekBadge}
                   onClick={() => {
                     setActiveMobileId(companionMobileScreen.id as MobileScreenId);

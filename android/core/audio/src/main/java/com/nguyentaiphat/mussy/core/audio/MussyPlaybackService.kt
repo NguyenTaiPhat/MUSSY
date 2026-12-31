@@ -697,9 +697,9 @@ class MussyPlaybackService : MediaLibraryService() {
                 if (!stillSame) return@withContext
                 if (lyrics != null && lyrics.found && lyrics.syncedLines.isNotEmpty()) {
                     activeWidgetLyrics = lyrics.syncedLines
-                    activeWidgetLyricOffsetSec = lyrics.offsetSec
+                    activeWidgetLyricOffsetSec = lyrics.totalOffsetSec
                     val posMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
-                    val idx = LrcParser.findActiveLyricIndex(lyrics.syncedLines, posMs - (lyrics.offsetSec * 1000f).toLong())
+                    val idx = LrcParser.findActiveLyricIndex(lyrics.syncedLines, posMs - (lyrics.totalOffsetSec * 1000f).toLong())
                     lastWidgetLyricIdx = idx
                     pushWidgetSnapshotNow(
                         track = track,

@@ -7,9 +7,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -37,8 +39,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,7 +76,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,9 +92,11 @@ import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyStrings
 import com.nguyentaiphat.mussy.core.designsystem.theme.MussyBadgeStyle
 import com.nguyentaiphat.mussy.core.designsystem.theme.MussyMonoStyle
 import com.nguyentaiphat.mussy.core.lyrics.LrcParser
+import com.nguyentaiphat.mussy.core.lyrics.LyricsSyncEngine
 import com.nguyentaiphat.mussy.core.model.LyricsCandidate
 import com.nguyentaiphat.mussy.core.model.LyricsFormat
 import com.nguyentaiphat.mussy.core.model.LyricsPayload
+import com.nguyentaiphat.mussy.core.model.LyricsSyncBadge
 import com.nguyentaiphat.mussy.core.model.SyncedLyricLine
 import com.nguyentaiphat.mussy.core.model.Track
 import kotlinx.coroutines.delay
@@ -96,7 +105,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LyricsPanelView(
     track: Track,
@@ -114,15 +123,22 @@ fun LyricsPanelView(
     onSaveCustomLyrics: (String) -> Unit,
     onClearCustomLyrics: () -> Unit,
     modifier: Modifier = Modifier,
+    durationMs: Long = 0L,
+    btLatencyMs: Int = 0,
+    onAnchorLine: ((lineTimeMs: Long, currentPositionMs: Long) -> Unit)? = null,
+    onRefreshLyrics: (() -> Unit)? = null,
     playbackSpeed: Float = 1f,
     isPageVisible: Boolean = true,
 ) {
     val colors = LocalMussyColors.current
     val strings = LocalMussyStrings.current
+    val isEn = strings.langCode == "en"
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     var showMatchSheet by remember { mutableStateOf(false) }
     var showPasteSheet by remember { mutableStateOf(false) }
+    var anchorTargetLine by remember(track.id) { mutableStateOf<SyncedLyricLine?>(null) }
 
     // 60fps smooth interpolated playback clock (speed-aware, immune to clock-source jitter)
     var smoothPositionMs by remember(track.id) { mutableLongStateOf(positionMs) }
@@ -375,8 +391,9 @@ fun LyricsPanelView(
     Column(
         modifier = modifier.fillMaxSize(),
     ) {
-        // Studio Lyrics Toolbar (borderless orange-text actions + sync offset stepper)
+        // Studio Lyrics Toolbar (sync quality badge + BT latency indicator + refresh / match / paste)
         val offsetSec = payload?.offsetSec ?: 0f
+        val autoOffsetSec = payload?.autoOffsetSec ?: 0f
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -384,25 +401,93 @@ fun LyricsPanelView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Left: Clean static source label (default line-by-line synced lyrics)
-            val statusLabel = when {
-                payload?.isCustom == true -> strings.customLyricsBadge
-                payload?.sourceProvider?.isNotBlank() == true -> payload.sourceProvider.uppercase(Locale.ROOT)
-                else -> strings.lyrics
-            }
-            Text(
-                text = statusLabel,
-                style = MussyBadgeStyle,
-                color = colors.textMuted,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-
-            // Right: Match & Paste borderless coral controls
+            // Left: Clear sync quality badge + live Bluetooth latency chip
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
             ) {
+                val statusLabel = when {
+                    payload == null || !payload.found -> strings.lyrics
+                    payload.isCustom -> strings.customLyricsBadge
+                    payload.syncBadge == LyricsSyncBadge.MV_AUTO_SYNCED ->
+                        if (isEn) String.format(Locale.US, "MV AUTO %+.1fs", autoOffsetSec)
+                        else String.format(Locale.US, "BÙ MV %+.1fs", autoOffsetSec)
+                    payload.syncBadge == LyricsSyncBadge.SPEED_SCALED ->
+                        String.format(Locale.US, "SPEED %.2f×", payload.timeScale)
+                    payload.syncBadge == LyricsSyncBadge.VIDEO_EXACT -> when (payload.sourceProvider) {
+                        "ytm_timed" -> "YTM SYNC"
+                        "simpmusic" -> "SIMPMUSIC"
+                        else -> if (isEn) "VIDEO SYNC" else "KHỚP VIDEO"
+                    }
+                    payload.syncBadge == LyricsSyncBadge.CAPTIONS ->
+                        if (isEn) "VIDEO CC" else "PHỤ ĐỀ CC"
+                    payload.syncBadge == LyricsSyncBadge.DURATION_EXACT ->
+                        if (isEn) "EXACT SYNC" else "KHỚP NHỊP"
+                    payload.sourceProvider.isNotBlank() -> payload.sourceProvider.uppercase(Locale.ROOT)
+                    else -> strings.lyrics
+                }
+                val highlightBadge = payload?.syncBadge in setOf(
+                    LyricsSyncBadge.VIDEO_EXACT,
+                    LyricsSyncBadge.DURATION_EXACT,
+                    LyricsSyncBadge.MV_AUTO_SYNCED,
+                    LyricsSyncBadge.SPEED_SCALED,
+                )
+                Text(
+                    text = statusLabel,
+                    style = MussyBadgeStyle,
+                    color = if (highlightBadge) colors.accent else colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+                if (btLatencyMs > 0 && payload?.found == true && payload.syncedLines.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.bgCard.copy(alpha = 0.65f))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BluetoothAudio,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(11.dp),
+                        )
+                        Text(
+                            text = "−${btLatencyMs}ms",
+                            style = MussyMonoStyle.copy(fontSize = 10.sp),
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+
+            // Right: Refresh, Match & Paste borderless controls
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onRefreshLyrics != null && !isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onRefreshLyrics),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = if (isEn) "Reload lyrics" else "Tải lại lời",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -436,52 +521,80 @@ fun LyricsPanelView(
             }
         }
 
-        // Sync offset bar (only when synced lyrics are active)
+        // Precision sync offset bar (±0.5s & ±0.1s fine steps + 1-Tap Anchor Sync hint)
         if (payload?.found == true && payload.syncedLines.isNotEmpty()) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = strings.syncOffset,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted,
-                )
-                Text(
-                    text = "−0.5s",
-                    style = MussyMonoStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.textSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onAdjustOffset(-0.5f) }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                )
-                Text(
-                    text = String.format(Locale.US, "%+.1fs", offsetSec),
-                    style = MussyMonoStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (abs(offsetSec) > 0.05f) colors.accent else colors.textPrimary,
-                )
-                Text(
-                    text = "+0.5s",
-                    style = MussyMonoStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.textSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onAdjustOffset(0.5f) }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                )
-                if (abs(offsetSec) > 0.05f) {
-                    Icon(
-                        imageVector = Icons.Rounded.RestartAlt,
-                        contentDescription = strings.resetDefault,
-                        tint = colors.accent,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onResetOffset),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = strings.syncOffset,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                    )
+                    listOf(
+                        -0.5f to "−0.5",
+                        -0.1f to "−0.1",
+                    ).forEach { (delta, label) ->
+                        Text(
+                            text = label,
+                            style = MussyMonoStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.textSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onAdjustOffset(delta) }
+                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                        )
+                    }
+                    Text(
+                        text = String.format(Locale.US, "%+.2fs", payload.totalOffsetSec),
+                        style = MussyMonoStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                        color = if (abs(payload.totalOffsetSec) > 0.04f) colors.accent else colors.textPrimary,
+                    )
+                    listOf(
+                        0.1f to "+0.1",
+                        0.5f to "+0.5",
+                    ).forEach { (delta, label) ->
+                        Text(
+                            text = label,
+                            style = MussyMonoStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                            color = colors.textSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onAdjustOffset(delta) }
+                                .padding(horizontal = 5.dp, vertical = 3.dp),
+                        )
+                    }
+                    if (abs(offsetSec) > 0.04f) {
+                        Icon(
+                            imageVector = Icons.Rounded.RestartAlt,
+                            contentDescription = strings.resetDefault,
+                            tint = colors.accent,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onResetOffset),
+                        )
+                    }
+                }
+                if (onAnchorLine != null) {
+                    Text(
+                        text = if (isEn) {
+                            "Tap a line to seek · Long-press the line being sung to lock beat instantly"
+                        } else {
+                            "Chạm câu để tua · Nhấn giữ câu đang hát để khớp nhịp 1 chạm"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        color = colors.textMuted.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -534,10 +647,10 @@ fun LyricsPanelView(
 
                 payload?.found == true && payload.syncedLines.isNotEmpty() -> {
                     val lines = payload.syncedLines
-                    val offsetMs = (payload.offsetSec * 1000f).toLong()
-                    val activeIndex by remember(lines, offsetMs) {
+                    val totalOffsetMs = (payload.totalOffsetSec * 1000f).toLong() + btLatencyMs.toLong()
+                    val activeIndex by remember(lines, totalOffsetMs) {
                         derivedStateOf {
-                            LrcParser.findActiveLyricIndex(lines, smoothPositionMs - offsetMs)
+                            LrcParser.findActiveLyricIndex(lines, smoothPositionMs - totalOffsetMs)
                         }
                     }
                     val listState = rememberLazyListState()
@@ -642,9 +755,16 @@ fun LyricsPanelView(
                                     isActive = isActive,
                                     distance = distance,
                                     onTap = {
+                                        anchorTargetLine = null
                                         autoScrollPaused = false
-                                        onSeekTo((line.timeMs + (payload.offsetSec * 1000f).toLong()).coerceAtLeast(0L))
+                                        onSeekTo((line.timeMs + totalOffsetMs).coerceAtLeast(0L))
                                     },
+                                    onLongPress = if (onAnchorLine != null) {
+                                        {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            anchorTargetLine = line
+                                        }
+                                    } else null,
                                 )
                             }
 
@@ -662,7 +782,7 @@ fun LyricsPanelView(
 
                         // Jump-back-to-active pill when user scrolls away
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = autoScrollPaused && activeIndex >= 0,
+                            visible = autoScrollPaused && activeIndex >= 0 && anchorTargetLine == null,
                             enter = fadeIn(),
                             exit = fadeOut(),
                             modifier = Modifier
@@ -698,32 +818,167 @@ fun LyricsPanelView(
                                 )
                             }
                         }
+
+                        // 1-Tap Anchor Sync floating confirmation card on long-press
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = anchorTargetLine != null && onAnchorLine != null,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                        ) {
+                            anchorTargetLine?.let { target ->
+                                val previewOffset = LyricsSyncEngine.computeAnchorOffsetSec(
+                                    currentPositionMs = smoothPositionMs,
+                                    lineTimeMs = target.timeMs,
+                                    autoOffsetSec = payload.autoOffsetSec,
+                                    btLatencyMs = btLatencyMs.toLong(),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.bgCardSolid.copy(alpha = 0.98f))
+                                        .border(1.dp, colors.accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = target.text,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (isEn) {
+                                                String.format(Locale.US, "Sync beat here (%+.2fs)", previewOffset + payload.autoOffsetSec)
+                                            } else {
+                                                String.format(Locale.US, "Đặt câu này vào đúng giây hiện tại (%+.2fs)", previewOffset + payload.autoOffsetSec)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isEn) "Cancel" else "Hủy",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textMuted,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { anchorTargetLine = null }
+                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(colors.accent)
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onAnchorLine?.invoke(target.timeMs, smoothPositionMs)
+                                                anchorTargetLine = null
+                                                autoScrollPaused = false
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = if (isEn) "Lock" else "Khớp ngay",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.accentInk,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
                 payload?.found == true && !payload.plainText.isNullOrBlank() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = payload.plainText.orEmpty(),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 18.sp,
-                                lineHeight = 28.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = colors.textPrimary.copy(alpha = 0.9f),
-                        )
-                        payload.rightsAttribution?.takeIf { it.isNotBlank() }?.let { credit ->
+                    val plainScroll = rememberScrollState()
+                    val plainDragging by plainScroll.interactionSource.collectIsDraggedAsState()
+                    var autoPacePlain by remember(track.id) { mutableStateOf(true) }
+
+                    LaunchedEffect(plainDragging) {
+                        if (plainDragging) autoPacePlain = false
+                    }
+
+                    // Gentle proportional auto-pace scrolling for plain-only lyrics (8% -> 92% of track duration)
+                    LaunchedEffect(autoPacePlain, isPlaying, smoothPositionMs / 350L, durationMs, plainScroll.maxValue) {
+                        if (autoPacePlain && isPlaying && durationMs > 15_000L && plainScroll.maxValue > 40) {
+                            val startMs = (durationMs * 0.08f).toLong()
+                            val endMs = (durationMs * 0.92f).toLong()
+                            val frac = ((smoothPositionMs - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L).toFloat())
+                                .coerceIn(0f, 1f)
+                            val targetY = (plainScroll.maxValue * frac).roundToInt()
+                            if (abs(plainScroll.value - targetY) > 6) {
+                                plainScroll.animateScrollTo(targetY, tween(320))
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(plainScroll)
+                                .padding(top = 10.dp, bottom = 54.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             Text(
-                                text = credit,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted,
+                                text = payload.plainText.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 18.sp,
+                                    lineHeight = 28.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = colors.textPrimary.copy(alpha = 0.9f),
                             )
+                            payload.rightsAttribution?.takeIf { it.isNotBlank() }?.let { credit ->
+                                Text(
+                                    text = credit,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
+                                )
+                            }
+                        }
+
+                        if (durationMs > 15_000L) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(bottom = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (autoPacePlain) colors.accent.copy(alpha = 0.16f) else colors.bgCardSolid.copy(alpha = 0.92f))
+                                    .border(
+                                        1.dp,
+                                        if (autoPacePlain) colors.accent.copy(alpha = 0.55f) else colors.borderHairline,
+                                        CircleShape,
+                                    )
+                                    .clickable { autoPacePlain = !autoPacePlain }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = if (isEn) {
+                                        if (autoPacePlain) "Auto-pace: ON" else "Auto-pace: OFF"
+                                    } else {
+                                        if (autoPacePlain) "Tự cuộn: BẬT" else "Tự cuộn: TẮT"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (autoPacePlain) colors.accent else colors.textSecondary,
+                                )
+                            }
                         }
                     }
                 }
@@ -786,12 +1041,14 @@ fun LyricsPanelView(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SyncedLyricRow(
     line: SyncedLyricLine,
     isActive: Boolean,
     distance: Int,
     onTap: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val colors = LocalMussyColors.current
     val targetAlpha = when {
@@ -829,10 +1086,11 @@ private fun SyncedLyricRow(
                 scaleY = animatedScale
             }
             .alpha(animatedAlpha)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onTap,
+                onLongClick = onLongPress,
             ),
     ) {
         Text(

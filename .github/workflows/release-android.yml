@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. android-v1.1.0)"
+        description: "Release tag (e.g. android-v1.1.1)"
         required: true
-        default: "android-v1.1.0"
+        default: "android-v1.1.1"
 
 permissions:
   contents: write
@@ -38,16 +38,15 @@ jobs:
           echo "Publishing ${TAG} with ${APK_PATH}"
 
           cat <<'EOF' | sed 's/^          //' > /tmp/android-release-notes.md
-          ### Mussy Android v1.1.0 — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng (APK ký số · ~4.25 MB)
+          ### Mussy Android v1.1.1 — Lời bài hát siêu chuẩn nhịp 6 nguồn, Tự bù MV & Bluetooth Sync (APK ký số · ~4.25 MB)
 
-          - **Hiệu năng 120Hz thực sự:** Khử recompose nền động `AmbientTrackBackdrop`, `LiquidAuroraOverlay` & sóng nhạc `MiniAudioWaveform` (0 recomposition/giây), downsample ảnh nền blur 128px, tách riêng luồng `PlaybackProgress`, cấu hình Coil3 cache 128 MB + pre-resolve sẵn nguồn phát OPUS cho bài tiếp theo và nhúng **ART Baseline Profile**.
-          - **Biến hình Trình phát (Shared Element Morph) & Predictive Back:** Ảnh bìa & thanh MiniPlayer giãn nở có lò xo lên trình phát đầy đủ, kéo xuống theo tay trực tiếp và hỗ trợ vuốt cạnh lùi Android 14–16.
-          - **Màu nhấn thích ứng theo ảnh bìa (Dynamic Accent):** Tự trích màu chủ đạo chuẩn tương phản WCAG từ bài đang phát (bật/tắt tùy chọn trong Cài đặt).
-          - **Cử chỉ vuốt dòng nhạc, Tim nảy lò xo & Pull-to-Refresh:** Vuốt phải → **Phát tiếp theo**, vuốt trái → **Thích / Bỏ thích** kèm rung haptic nhẹ trên Khám phá, Tìm kiếm, Thư viện & Playlist; kéo để làm mới trên Trang chủ & Khám phá.
-          - **Nút Thả tim trên Thông báo & Màn hình khóa:** Bấm thích/bỏ thích trực tiếp ngay trong trình phát hệ thống Android Media3.
-          - **Sửa lỗi quan trọng:** Sửa kẹt điều hướng khi bấm `Trang chủ` từ `Cài đặt`, vá lỗi hủy tìm kiếm khi gõ nhanh và cập nhật trình kiểm tra bản mới tự động nhận đúng tag `android-v*`.
+          - **Đua song song 6 nguồn lời tăng độ phủ tối đa:** Gọi đồng thời **YouTube Music `ANDROID_MUSIC` Timed Lyrics** (`timedLyricsData`), **SimpMusic Lyrics** (khớp trực tiếp `videoId`, phủ cực mạnh V-Pop & MV), **LRCLIB** (tách nghệ sĩ chính + tiêu đề V-Pop/không dấu), **NetEase (`YRC`/`LRC`)**, **YouTube Video Captions (`json3`)** (cứu cánh cho MV, Live, Rap Việt, Indie) và dự phòng `Lyrics.ovh`.
+          - **Bảng điểm chuẩn nhịp tuyệt đối:** Bản khớp `videoId` hoặc khớp độ dài `≤ 2s` luôn được ưu tiên hơn bản lệch nhịp — chấm dứt tình trạng lời chạy sớm 15–20 giây.
+          - **Tự bù Intro MV qua SponsorBlock & Tự co giãn nhịp `Slowed / Sped-Up`:** Tự nhận diện đoạn thoại mở đầu MV (`music_offtopic`/`intro`) để cộng offset tự động; nhận diện tag `Slowed / Sped Up / Nightcore` để co giãn tỷ lệ mốc giờ `timeScale` khớp nhịp trọn bài.
+          - **1-Tap Anchor Sync & Chỉnh tinh `±0.1s`:** Nhấn giữ đúng câu ca sĩ đang hát → bấm **Khớp ngay** để khóa nhịp chính xác tới `0.05s` (`±45s`), kèm bước chỉnh tinh `±0.1s` / `±0.5s`, nút tải lại lời, badge trạng thái đồng bộ và chế độ **Tự cuộn** cho lời phẳng.
+          - **Tự bù trễ tai nghe Bluetooth (`BT −180ms`):** Tự phát hiện đầu ra A2DP/BLE để lùi lời khớp nhịp trống khi nghe không dây (tùy chỉnh `100–350ms` ngay trong Cài đặt).
 
-          Tải tệp `.apk` bên dưới để cài trực tiếp trên Android 8.0+ (API 26+).
+          Tải tệp `.apk` bên dưới hoặc bấm **Kiểm tra cập nhật** ngay trong Cài đặt Mussy (Android 8.0+ / API 26+).
           EOF
 
           if gh release view "${TAG}" >/dev/null 2>&1; then

@@ -148,6 +148,7 @@ fun ExpandedPlayerSheet(
     val lyricsLoading by viewModel.lyricsLoading.collectAsStateWithLifecycle()
     val lyricsCandidates by viewModel.lyricsCandidates.collectAsStateWithLifecycle()
     val lyricsSearching by viewModel.lyricsSearching.collectAsStateWithLifecycle()
+    val btLatencyMs by viewModel.activeBtLyricsLatencyMs.collectAsStateWithLifecycle()
     val track = state.currentTrack ?: return
     val colors = LocalMussyColors.current
     val strings = LocalMussyStrings.current
@@ -268,11 +269,11 @@ fun ExpandedPlayerSheet(
     val hasError = state.errorMessage != null
 
     // Live active lyric preview line shown inside the Lyrics Peek Card at the bottom of Now Playing
-    val livePreviewLine: String? = remember(lyricsPayload, progress.positionMs) {
+    val livePreviewLine: String? = remember(lyricsPayload, progress.positionMs, btLatencyMs) {
         val payload = lyricsPayload ?: return@remember null
         if (!payload.found) return@remember null
         if (payload.syncedLines.isNotEmpty()) {
-            val effectiveMs = progress.positionMs - (payload.offsetSec * 1000f).toLong()
+            val effectiveMs = progress.positionMs - btLatencyMs - (payload.totalOffsetSec * 1000f).toLong()
             val idx = LrcParser.findActiveLyricIndex(payload.syncedLines, effectiveMs)
             payload.syncedLines.getOrNull(idx.coerceAtLeast(0))?.text?.takeIf { it.isNotBlank() }
         } else {
@@ -1141,11 +1142,15 @@ fun ExpandedPlayerSheet(
                                 isLoading = lyricsLoading && matchesCurrent,
                                 isPlaying = state.isPlaying && matchesCurrent,
                                 positionMs = if (matchesCurrent) progress.positionMs else 0L,
+                                durationMs = if (matchesCurrent) effectiveDurationMs else 0L,
+                                btLatencyMs = btLatencyMs,
                                 candidates = lyricsCandidates,
                                 isSearchingCandidates = lyricsSearching,
                                 onSeekTo = viewModel::seekTo,
                                 onAdjustOffset = viewModel::adjustLyricsOffset,
                                 onResetOffset = viewModel::resetLyricsOffset,
+                                onAnchorLine = viewModel::anchorLyricLineToPosition,
+                                onRefreshLyrics = viewModel::refreshLyrics,
                                 onSearchCandidates = viewModel::searchLyricsCandidates,
                                 onApplyCandidate = viewModel::applyLyricsCandidate,
                                 onSaveCustomLyrics = viewModel::saveCustomLyrics,

@@ -84,6 +84,8 @@ fun SettingsScreen(
     val cacheStats by viewModel.cacheStats.collectAsStateWithLifecycle()
     val volumeKeySkip by viewModel.volumeKeySkipEnabled.collectAsStateWithLifecycle()
     val btAutoPlay by viewModel.btAutoPlayEnabled.collectAsStateWithLifecycle()
+    val lyricsBtAutoSync by viewModel.lyricsBtAutoSyncEnabled.collectAsStateWithLifecycle()
+    val lyricsBtOffsetMs by viewModel.lyricsBtOffsetMs.collectAsStateWithLifecycle()
     val dsp by viewModel.dspSettings.collectAsStateWithLifecycle()
     val smart by viewModel.smartAudio.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
@@ -898,6 +900,63 @@ fun SettingsScreen(
                                 checkedTrackColor = colors.accent,
                             ),
                         )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Bluetooth Lyrics Latency Sync" else "Tự bù trễ lời bài hát Bluetooth",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "Automatically offsets synced lyrics by −${lyricsBtOffsetMs}ms when listening on Bluetooth headphones."
+                                } else {
+                                    "Tự lùi nhẹ lời bài hát −${lyricsBtOffsetMs}ms khi đeo tai nghe/loa Bluetooth để khớp khít nhịp."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                            )
+                        }
+                        Switch(
+                            checked = lyricsBtAutoSync,
+                            onCheckedChange = viewModel::setLyricsBtAutoSyncEnabled,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.accentInk,
+                                checkedTrackColor = colors.accent,
+                            ),
+                        )
+                    }
+
+                    if (lyricsBtAutoSync) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(100, 150, 180, 220, 280, 350).forEach { ms ->
+                                val selected = lyricsBtOffsetMs == ms
+                                Text(
+                                    text = "${ms}ms",
+                                    style = MussyMonoStyle.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    color = if (selected) colors.accent else colors.textMuted,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { viewModel.setLyricsBtOffsetMs(ms) }
+                                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

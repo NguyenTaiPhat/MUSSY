@@ -104,8 +104,8 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     fireEvent.click(apkBtn);
 
     expect(downloadSpy).toHaveBeenCalledWith(
-      "./downloads/Mussy-v1.1.0-release.apk",
-      "Mussy-v1.1.0-release.apk",
+      "./downloads/Mussy-v1.1.1-release.apk",
+      "Mussy-v1.1.1-release.apk",
     );
     expect(await screen.findByText(/Cho phép từ nguồn này/i)).toBeInTheDocument();
   });
@@ -127,6 +127,7 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     const androidChangelogBtn = within(changelogSection).getByRole("button", { name: /^Android$/i });
     fireEvent.click(androidChangelogBtn);
     expect(androidChangelogBtn).toHaveAttribute("aria-pressed", "true");
+    expect(within(changelogSection).getByText("android-v1.1.1")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.1.0")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.0.0")).toBeInTheDocument();
     expect(

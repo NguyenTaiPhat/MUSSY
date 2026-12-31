@@ -9,22 +9,94 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 export const ANDROID_LATEST_RELEASE = {
-  version: "1.1.0",
-  tag: "v1.1.0",
-  releaseTag: "android-v1.1.0",
-  versionCode: 9,
-  publishedAt: "2026-12-31T14:25:00Z",
-  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.0`,
+  version: "1.1.1",
+  tag: "v1.1.1",
+  releaseTag: "android-v1.1.1",
+  versionCode: 10,
+  publishedAt: "2026-12-31T21:15:00Z",
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.1`,
   asset: {
-    name: "Mussy-v1.1.0-release.apk",
-    url: "./downloads/Mussy-v1.1.0-release.apk",
-    sizeBytes: 4_459_268,
+    name: "Mussy-v1.1.1-release.apk",
+    url: "./downloads/Mussy-v1.1.1-release.apk",
+    sizeBytes: 4_492_036,
     downloadCount: 0,
     format: "apk" as const,
   },
 } as const;
 
 export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.1.1",
+    tag: "android-v1.1.1",
+    publishedAt: "2026-12-31T21:15:00Z",
+    title: {
+      vi: "Mussy Android v1.1.1 — Lời bài hát siêu chuẩn nhịp 6 nguồn, Tự bù MV & Bluetooth Sync",
+      en: "Mussy Android v1.1.1 — 6-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
+    },
+    summary: {
+      vi: "Đại tu toàn bộ hệ thống Lời bài hát: đua song song 6 nguồn tăng độ phủ lên ~95%+, tự bù đoạn intro MV qua SponsorBlock, tự co giãn nhịp cho nhạc Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp ngay (1-Tap Anchor Sync) và tự bù trễ tai nghe Bluetooth.",
+      en: "Complete lyrics engine overhaul: parallel 6-source race for ~95%+ song coverage, automatic SponsorBlock MV intro offset, Slowed/Sped-Up proportional time-scaling, long-press 1-Tap Anchor Sync, and automatic Bluetooth latency compensation.",
+    },
+    highlights: [
+      {
+        vi: "Đua song song 6 nguồn (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh) ưu tiên khớp nhịp tuyệt đối",
+        en: "Parallel 6-source race (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh) ranked for exact sync",
+      },
+      {
+        vi: "Tự bù lệch Intro MV qua SponsorBlock & tự co giãn tỷ lệ nhịp cho nhạc Slowed + Reverb / Sped Up / Nightcore",
+        en: "Automatic SponsorBlock MV intro compensation & proportional timeScale for Slowed + Reverb / Sped Up / Nightcore",
+      },
+      {
+        vi: "Nhấn giữ 1 chạm khóa nhịp (1-Tap Anchor Sync ±0.05s), chỉnh tinh ±0.1s & tự bù trễ tai nghe Bluetooth (−180ms)",
+        en: "Long-press 1-Tap Anchor Sync (±0.05s), fine ±0.1s steppers & automatic Bluetooth audio latency sync (−180ms)",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Đua song song 6 nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB kèm biến thể V-Pop/tách nghệ sĩ chính, NetEase YRC/LRC, YouTube TimedText Captions json3 & Lyrics.ovh) với bảng điểm tổng hợp ưu tiên bản khớp videoId và độ dài ≤ 2s.",
+          en: "Parallel 6-source lyrics engine (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB with V-Pop/primary-artist variants, NetEase YRC/LRC, YouTube TimedText json3 captions & Lyrics.ovh) ranked globally for videoId and ≤2s duration accuracy.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Tự động bù lệch Intro MV nhờ kết hợp SponsorBlock (music_offtopic / intro) với độ chênh độ dài MV vs bản Audio, đồng thời tự co giãn tỷ lệ thời gian (timeScale) cho các bản Slowed + Reverb / Sped Up / Nightcore.",
+          en: "Automatic MV intro offset compensation by correlating SponsorBlock (music_offtopic / intro) with MV-vs-studio duration delta, plus proportional timeScale adjustment for Slowed + Reverb / Sped Up / Nightcore tracks.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Khớp nhịp 1 chạm (1-Tap Anchor Sync): nhấn giữ bất kỳ câu nào ca sĩ đang hát → bấm Khớp ngay để khóa lời chính xác tới 0.05s (±45s); nâng cấp thanh chỉnh tinh ±0.1s / ±0.5s, nút tải lại lời, badge trạng thái đồng bộ và chế độ Tự cuộn cho lời phẳng.",
+          en: "1-Tap Anchor Sync: long-press the lyric line being sung to lock beat to 0.05s precision (±45s), paired with ±0.1s/±0.5s steppers, one-tap lyrics refresh, clear sync badges, and Auto-Pace scroll for plain lyrics.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Tự động phát hiện đầu ra tai nghe/loa Bluetooth (A2DP/BLE) bằng AudioManager để tự lùi lời bài hát bù trễ không dây (mặc định −180ms, chọn nhanh 100–350ms trong Cài đặt).",
+          en: "Automatic Bluetooth A2DP/BLE output monitoring via AudioManager for wireless latency lyrics compensation (−180ms default, configurable 100–350ms in Settings).",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Khắc phục triệt để tình trạng bản karaoke YRC lệch độ dài 15s thắng bản LRC khớp nhịp, sửa trôi nhịp trên nhạc Slowed/Sped-Up và giảm độ trễ tải lời khi nguồn đầu timeout nhờ đua song song.",
+          en: "Fixed 15s-mismatched YRC karaoke outranking exact-duration LRC, fixed progressive drift on Slowed/Sped-Up tracks, and eliminated slow lyric stalls via parallel provider racing.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.1`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: ANDROID_LATEST_RELEASE.asset,
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
   {
     version: "1.1.0",
     tag: "android-v1.1.0",
@@ -106,10 +178,16 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     assets: {
       exe: null,
       msi: null,
-      apk: ANDROID_LATEST_RELEASE.asset,
+      apk: {
+        name: "Mussy-v1.1.0-release.apk",
+        url: `${GITHUB_RELEASES_URL}/download/android-v1.1.0/Mussy-v1.1.0-release.apk`,
+        sizeBytes: 4_459_268,
+        downloadCount: 0,
+        format: "apk",
+      },
     },
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.0",

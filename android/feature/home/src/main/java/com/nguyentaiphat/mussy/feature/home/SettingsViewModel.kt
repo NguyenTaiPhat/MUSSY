@@ -65,6 +65,12 @@ class SettingsViewModel @Inject constructor(
     val btAutoPlayEnabled: StateFlow<Boolean> = userPreferencesStore.btAutoPlayEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val lyricsBtAutoSyncEnabled: StateFlow<Boolean> = userPreferencesStore.lyricsBtAutoSyncEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val lyricsBtOffsetMs: StateFlow<Int> = userPreferencesStore.lyricsBtOffsetMs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 180)
+
     val dspSettings: StateFlow<DspSettings> = dspPreferencesStore.dspSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DspSettings())
 
@@ -159,6 +165,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setBtAutoPlayEnabled(enabled: Boolean) {
         viewModelScope.launch { userPreferencesStore.setBtAutoPlayEnabled(enabled) }
+    }
+
+    fun setLyricsBtAutoSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesStore.setLyricsBtAutoSyncEnabled(enabled) }
+    }
+
+    fun setLyricsBtOffsetMs(ms: Int) {
+        viewModelScope.launch { userPreferencesStore.setLyricsBtOffsetMs(ms) }
     }
 
     fun clearStreamCache() {

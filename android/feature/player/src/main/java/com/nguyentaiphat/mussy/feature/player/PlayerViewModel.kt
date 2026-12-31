@@ -2,12 +2,14 @@ package com.nguyentaiphat.mussy.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nguyentaiphat.mussy.core.audio.BluetoothLatencyMonitor
 import com.nguyentaiphat.mussy.core.audio.OfflineDownloadManager
 import com.nguyentaiphat.mussy.core.audio.PlaybackController
 import com.nguyentaiphat.mussy.core.audio.SleepTimerController
 import com.nguyentaiphat.mussy.core.database.prefs.DspPreferencesStore
 import com.nguyentaiphat.mussy.core.database.prefs.UserPreferencesStore
 import com.nguyentaiphat.mussy.core.lyrics.LyricsRepository
+import com.nguyentaiphat.mussy.core.lyrics.LyricsSyncEngine
 import com.nguyentaiphat.mussy.core.model.ActiveDownloadProgress
 import com.nguyentaiphat.mussy.core.model.DspSettings
 import com.nguyentaiphat.mussy.core.model.LyricsCandidate
@@ -25,9 +27,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.round
 
@@ -38,11 +42,20 @@ class PlayerViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val offlineDownloadManager: OfflineDownloadManager,
     private val userPreferencesStore: UserPreferencesStore,
+    bluetoothLatencyMonitor: BluetoothLatencyMonitor,
     dspPreferencesStore: DspPreferencesStore,
     sleepTimerController: SleepTimerController,
 ) : ViewModel() {
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
     val playbackProgress: StateFlow<PlaybackProgress> = playbackController.progress
+
+    val activeBtLyricsLatencyMs: StateFlow<Int> = combine(
+        bluetoothLatencyMonitor.isBluetoothAudioActive,
+        userPreferencesStore.lyricsBtAutoSyncEnabled,
+        userPreferencesStore.lyricsBtOffsetMs,
+    ) { btConnected, autoSyncEnabled, configuredMs ->
+        if (btConnected && autoSyncEnabled) configuredMs else 0
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val dspSettings: StateFlow<DspSettings> = dspPreferencesStore.dspSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DspSettings())
@@ -98,18 +111,23 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private fun loadLyricsFor(track: Track) {
+    private fun loadLyricsFor(track: Track, forceRefresh: Boolean = false) {
         lyricsLoadJob?.cancel()
         lyricsLoadJob = viewModelScope.launch {
             _lyricsLoading.value = true
-            _lyricsPayload.value = null
-            val loaded = runCatching { lyricsRepository.getLyricsForTrack(track) }
+            if (!forceRefresh) _lyricsPayload.value = null
+            val loaded = runCatching { lyricsRepository.getLyricsForTrack(track, forceRefresh = forceRefresh) }
                 .getOrElse { LyricsPayload(trackId = track.id, found = false) }
             if (playbackState.value.currentTrack?.id == track.id) {
                 _lyricsPayload.value = loaded
                 _lyricsLoading.value = false
             }
         }
+    }
+
+    fun refreshLyrics() {
+        val track = playbackState.value.currentTrack ?: return
+        loadLyricsFor(track, forceRefresh = true)
     }
 
     fun toggleKaraoke() {
@@ -119,10 +137,29 @@ class PlayerViewModel @Inject constructor(
 
     fun adjustLyricsOffset(deltaSec: Float) {
         val current = _lyricsPayload.value ?: return
-        val nextOffset = (round((current.offsetSec + deltaSec) * 2f) / 2f).coerceIn(-15f, 15f)
+        val nextOffset = (round((current.offsetSec + deltaSec) * 20f) / 20f).coerceIn(-45f, 45f)
         _lyricsPayload.value = current.copy(offsetSec = nextOffset)
         viewModelScope.launch {
             lyricsRepository.setOffsetSec(current.trackId, nextOffset)
+        }
+    }
+
+    fun anchorLyricLineToPosition(lineTimeMs: Long, currentPositionMs: Long) {
+        val current = _lyricsPayload.value ?: return
+        val btMs = activeBtLyricsLatencyMs.value.toLong()
+        val nextOffset = LyricsSyncEngine.computeAnchorOffsetSec(
+            currentPositionMs = currentPositionMs,
+            lineTimeMs = lineTimeMs,
+            autoOffsetSec = current.autoOffsetSec,
+            btLatencyMs = btMs,
+        )
+        _lyricsPayload.value = current.copy(offsetSec = nextOffset)
+        viewModelScope.launch {
+            lyricsRepository.setOffsetSec(current.trackId, nextOffset)
+            val total = nextOffset + current.autoOffsetSec
+            playbackController.emitStatusToast(
+                String.format(Locale.US, "Đã khớp nhịp lời (%+.2fs)", total),
+            )
         }
     }
 
@@ -144,6 +181,7 @@ class PlayerViewModel @Inject constructor(
                     title = title,
                     artist = artist,
                     durationSec = track.durationSec.takeIf { it > 0 },
+                    videoId = track.videoId,
                 )
             }.getOrDefault(emptyList())
             _lyricsSearching.value = false

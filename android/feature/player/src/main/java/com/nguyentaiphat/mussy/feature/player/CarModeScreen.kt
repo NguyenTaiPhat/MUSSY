@@ -75,6 +75,7 @@ fun CarModeScreen(
     val progressState by viewModel.playbackProgress.collectAsStateWithLifecycle()
     val likedIds by viewModel.likedTrackIds.collectAsStateWithLifecycle()
     val lyricsPayload by viewModel.lyricsPayload.collectAsStateWithLifecycle()
+    val btLatencyMs by viewModel.activeBtLyricsLatencyMs.collectAsStateWithLifecycle()
     val colors = LocalMussyColors.current
     val strings = LocalMussyStrings.current
     val isEn = strings.langCode == "en"
@@ -100,7 +101,7 @@ fun CarModeScreen(
     }
 
     val activeLyricLine = if (lyricsPayload?.found == true && lyricsPayload!!.syncedLines.isNotEmpty()) {
-        val effMs = progressState.positionMs - (lyricsPayload!!.offsetSec * 1000f).toLong()
+        val effMs = progressState.positionMs - btLatencyMs - (lyricsPayload!!.totalOffsetSec * 1000f).toLong()
         val idx = LrcParser.findActiveLyricIndex(lyricsPayload!!.syncedLines, effMs)
         lyricsPayload!!.syncedLines.getOrNull(idx)?.text.orEmpty()
     } else {

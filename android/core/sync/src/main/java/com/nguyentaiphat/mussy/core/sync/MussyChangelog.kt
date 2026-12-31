@@ -25,13 +25,44 @@ data class ChangelogEntry(
 )
 
 /**
- * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.1.0).
+ * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.1.1).
  */
 object MussyChangelog {
-    const val CURRENT_VERSION = "1.1.0"
-    const val CURRENT_TAG = "android-v1.1.0"
+    const val CURRENT_VERSION = "1.1.1"
+    const val CURRENT_TAG = "android-v1.1.1"
 
     val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.1.1",
+            tag = "android-v1.1.1",
+            date = "2027-01-01",
+            titleVi = "Mussy Android v1.1.1 — Lời bài hát siêu chuẩn nhịp 6 nguồn, Bù MV & Bluetooth Sync",
+            titleEn = "Mussy Android v1.1.1 — 6-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
+            summaryVi = "Đại tu toàn bộ bộ máy Lời bài hát: đua song song 6 nguồn tăng độ phủ lên mức tối đa, tự bù intro MV qua SponsorBlock, tự co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp ngay (1-Tap Anchor Sync) và tự bù trễ tai nghe Bluetooth.",
+            summaryEn = "Overhauled lyrics engine: parallel 6-source race for maximum song coverage, automatic SponsorBlock MV intro offset, Slowed/Sped-Up time-scaling, 1-Tap Anchor Sync on long-press, and automatic Bluetooth latency compensation.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Đua song song 6 nguồn lời (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB, NetEase YRC/LRC, YouTube Video Captions json3 & Lyrics.ovh) với bảng điểm ưu tiên độ khớp tuyệt đối theo videoId và độ dài ≤ 2s.",
+                    "Parallel 6-source lyrics race (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube TimedText json3 Captions & Lyrics.ovh) scored globally for videoId and duration accuracy.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Tự động bù lệch Intro MV qua SponsorBlock (music_offtopic / intro) và tự co giãn tỷ lệ nhịp (timeScale) cho nhạc Slowed + Reverb / Sped Up / Nightcore để lời chạy khớp từ đầu tới cuối bài.",
+                    "Automatic MV intro offset compensation via SponsorBlock (music_offtopic / intro) plus proportional timeScale adjustment for Slowed + Reverb / Sped Up / Nightcore tracks.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "Khớp nhịp 1 chạm (1-Tap Anchor Sync): nhấn giữ câu ca sĩ đang hát → bấm Khớp ngay để khóa nhịp chính xác tới 0.05s (±45s); bước chỉnh tinh ±0.1s/±0.5s, nút tải lại lời, badge trạng thái đồng bộ và chế độ Tự cuộn cho lời phẳng.",
+                    "1-Tap Anchor Sync: long-press the lyric line being sung to lock beat to 0.05s precision (±45s); fine ±0.1s/±0.5s steppers, reload action, clear sync badges, and Auto-Pace scroll for plain lyrics.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.SYSTEM,
+                    "Tự nhận diện tai nghe/loa Bluetooth (A2DP/BLE) để tự lùi lời bài hát bù trễ âm thanh không dây (mặc định −180ms, tùy chỉnh 100–350ms ngay trong Cài đặt).",
+                    "Automatic Bluetooth audio output detection (A2DP/BLE) with wireless latency lyrics compensation (−180ms default, tunable 100–350ms in Settings).",
+                ),
+            ),
+        ),
         ChangelogEntry(
             version = "1.1.0",
             tag = "android-v1.1.0",
