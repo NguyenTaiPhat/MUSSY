@@ -10,6 +10,7 @@ import com.nguyentaiphat.mussy.core.model.YtmRelatedArtist
 import com.nguyentaiphat.mussy.core.ytmusic.LibraryRepository
 import com.nguyentaiphat.mussy.core.ytmusic.YtmRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,6 +119,7 @@ class SearchViewModel @Inject constructor(
                 }
             },
             onFailure = { err ->
+                if (err is CancellationException) throw err
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -151,7 +153,8 @@ class SearchViewModel @Inject constructor(
                         )
                     }
                 },
-                onFailure = {
+                onFailure = { err ->
+                    if (err is CancellationException) throw err
                     _uiState.update { it.copy(isLoadingMore = false) }
                 },
             )

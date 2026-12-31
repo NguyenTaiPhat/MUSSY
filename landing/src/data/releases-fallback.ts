@@ -9,22 +9,108 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 export const ANDROID_LATEST_RELEASE = {
-  version: "1.0.0",
-  tag: "v1.0.0",
-  releaseTag: "android-v1.0.0",
-  versionCode: 7,
-  publishedAt: "2026-12-31T10:10:00Z",
-  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
+  version: "1.1.0",
+  tag: "v1.1.0",
+  releaseTag: "android-v1.1.0",
+  versionCode: 9,
+  publishedAt: "2026-12-31T14:25:00Z",
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.0`,
   asset: {
-    name: "Mussy-v1.0.0-release.apk",
-    url: "./downloads/Mussy-v1.0.0-release.apk",
-    sizeBytes: 4_408_804,
+    name: "Mussy-v1.1.0-release.apk",
+    url: "./downloads/Mussy-v1.1.0-release.apk",
+    sizeBytes: 4_459_268,
     downloadCount: 0,
     format: "apk" as const,
   },
 } as const;
 
 export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.1.0",
+    tag: "android-v1.1.0",
+    publishedAt: "2026-12-31T14:25:00Z",
+    title: {
+      vi: "Mussy Android v1.1.0 — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng",
+      en: "Mussy Android v1.1.0 — 120Hz Performance, Player Morph & Dynamic Accent",
+    },
+    summary: {
+      vi: "Đại tu toàn diện độ mượt 120Hz (nền động 0 recomposition, tách luồng tiến trình, Coil3 cache 128 MB, pre-resolve bài kế tiếp & ART Baseline Profile) kèm biến hình bìa nhạc MiniPlayer↔Player, màu nhấn thích ứng theo bìa, vuốt dòng nhạc, Pull-to-Refresh và nút Thả tim trên màn hình khóa.",
+      en: "End-to-end 120Hz performance upgrade (zero-recomposition ambient/aurora/waveform, decoupled progress flow, 128 MB Coil3 cache, next-track OPUS pre-resolve & ART Baseline Profile) plus Shared Element Player Morph, WCAG Dynamic Accent, swipeable track rows, Pull-to-Refresh, and lockscreen Like button.",
+    },
+    highlights: [
+      {
+        vi: "Kiến trúc 120Hz thực sự: 0 recomposition nền động/sóng nhạc, pre-resolve OPUS bài kế tiếp & ART Baseline Profile",
+        en: "True 120Hz architecture: zero-recomposition ambient/waveform, next-track OPUS pre-resolve & ART Baseline Profile",
+      },
+      {
+        vi: "Biến hình ảnh bìa & khung kính MiniPlayer↔Player có lò xo, kéo đóng theo tay & Predictive Back Android 14–16",
+        en: "Spring Shared Element MiniPlayer↔Player morphing, live drag-to-dismiss & Android 14–16 Predictive Back",
+      },
+      {
+        vi: "Màu nhấn thích ứng theo bìa nhạc (WCAG), vuốt dòng bài hát (Phát tiếp theo / Thích), Pull-to-Refresh & nút Tim màn khóa",
+        en: "WCAG Dynamic Accent, swipeable track actions (Play Next / Like), Pull-to-Refresh & lockscreen Like action",
+      },
+    ],
+    changes: [
+      {
+        category: "system",
+        text: {
+          vi: "Khử hoàn toàn recompose 60–120Hz trên AmbientTrackBackdrop, LiquidAuroraOverlay và MiniAudioWaveform (đưa toàn bộ hoạt ảnh vào pha vẽ graphicsLayer/Canvas + downsample ảnh nền blur xuống 128px).",
+          en: "Eliminated 60–120Hz recomposition loops across AmbientTrackBackdrop, LiquidAuroraOverlay, and MiniAudioWaveform (draw-phase graphicsLayer/Canvas + 128px downsampled ambient blur).",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Tách luồng PlaybackProgress (positionMs / durationMs / crossfade) khỏi state tổng để MainActivity, MussyNavHost và các màn hình danh sách không bị vẽ lại mỗi 120ms khi nhạc đang phát.",
+          en: "Decoupled high-frequency PlaybackProgress ticks from root PlaybackUiState so MainActivity, NavHost, and list screens never recompose every 120ms during playback.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Cấu hình Coil3 SingletonImageLoader (RAM 25% + Disk 128 MB + prefetch bìa bài tiếp theo), tự pre-resolve sẵn URL OPUS cho bài kế tiếp (~20s trước khi hết bài) và nhúng ART Baseline Profile (baseline.prof) + Compose Stability config.",
+          en: "Configured Coil3 SingletonImageLoader (25% RAM + 128 MB disk cache + next-cover prefetch), added automatic next-track OPUS stream pre-resolution, and embedded ART Baseline Profile + Compose stability config.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Hiệu ứng biến hình ảnh bìa & khung kính (SharedTransitionLayout) giữa MiniPlayer và Trình phát đầy đủ, kéo xuống đóng mượt theo ngón tay và hỗ trợ cử chỉ vuốt lùi Predictive Back chuẩn Android 14–16.",
+          en: "Added spring Shared Element cover & container morphing (SharedTransitionLayout) between MiniPlayer and Expanded Player, live drag-to-dismiss physics, and native Android 14–16 Predictive Back.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Màu nhấn thích ứng theo ảnh bìa (Dynamic Accent) chuẩn tương phản WCAG cho cả chế độ Sáng/Tối — tùy chọn bật/tắt kèm chấm màu xem trước ngay trong Cài đặt.",
+          en: "Added WCAG contrast-safe artwork Dynamic Accent for both Dark and Light modes, toggleable with a live color swatch right inside Settings.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Cử chỉ vuốt trên dòng bài hát (vuốt phải Phát tiếp theo, vuốt trái Thích/Bỏ thích có rung haptic) khắp Khám phá, Tìm kiếm, Thư viện & Playlist, hiệu ứng tim nảy lò xo, Pull-to-Refresh và nút Thả tim trực tiếp trên Thông báo / Màn hình khóa.",
+          en: "Added swipeable track rows (swipe right Play Next, swipe left Like/Unlike with haptics) across Explore, Search, Library & Playlists, spring-pop heart animation, Pull-to-Refresh, and a live Media3 notification/lockscreen Like action.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa lỗi kẹt khi bấm Trang chủ từ màn Cài đặt, vá lỗi hiện thông báo 'StandaloneCoroutine was cancelled' khi gõ tìm kiếm nhanh và cập nhật trình kiểm tra bản mới trong app nhận đúng các release android-v*.",
+          en: "Fixed navigation getting stuck when tapping Home from Settings, eliminated 'StandaloneCoroutine was cancelled' errors during rapid search input, and updated the in-app APK updater to resolve android-v* releases.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.0`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: ANDROID_LATEST_RELEASE.asset,
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
   {
     version: "1.0.0",
     tag: "android-v1.0.0",
@@ -120,10 +206,16 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     assets: {
       exe: null,
       msi: null,
-      apk: ANDROID_LATEST_RELEASE.asset,
+      apk: {
+        name: "Mussy-v1.0.0-release.apk",
+        url: `${GITHUB_RELEASES_URL}/download/android-v1.0.0/Mussy-v1.0.0-release.apk`,
+        sizeBytes: 4_408_804,
+        downloadCount: 0,
+        format: "apk",
+      },
     },
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
 ];
 

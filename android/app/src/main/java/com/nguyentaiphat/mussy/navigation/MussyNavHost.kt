@@ -2,10 +2,12 @@ package com.nguyentaiphat.mussy.navigation
 
 import android.net.Uri
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,11 +70,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
 import com.nguyentaiphat.mussy.core.audio.PlaybackController
 import com.nguyentaiphat.mussy.core.database.prefs.UserPreferencesStore
 import com.nguyentaiphat.mussy.core.designsystem.component.AmbientTrackBackdrop
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyStrings
+import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
 import com.nguyentaiphat.mussy.feature.artist.AlbumDetailScreen
 import com.nguyentaiphat.mussy.feature.artist.ArtistScreen
 import com.nguyentaiphat.mussy.feature.artist.PlaylistDetailScreen
@@ -87,6 +95,7 @@ import com.nguyentaiphat.mussy.feature.recap.RecapScreen
 import com.nguyentaiphat.mussy.feature.search.SearchScreen
 import com.nguyentaiphat.mussy.feature.soundstudio.SoundStudioScreen
 import com.nguyentaiphat.mussy.feature.soundstudio.SoundStudioTab
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 private object MussyRoutes {
@@ -148,6 +157,7 @@ private val M2Tabs = listOf(
     TopTab(MussyRoutes.LIBRARY, MussyRoutes.LIBRARY, "Thư viện", Icons.Rounded.LibraryMusic),
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MussyRootShell(
     playbackController: PlaybackController,
@@ -178,6 +188,25 @@ fun MussyRootShell(
     }
 
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+    val context = LocalContext.current
+
+    // Prefetch upcoming track artwork into Coil3 RAM/disk cache before track switch
+    val upcomingCoverUrl = remember(
+        playbackState.currentTrack?.id,
+        playbackState.nextIndex,
+        playbackState.currentIndex,
+        playbackState.queue,
+        playbackState.shuffleEnabled,
+        playbackState.repeatMode,
+    ) {
+        TrackHandoffCalculator.resolveUpcomingTrack(playbackState)?.coverUrl
+    }
+    LaunchedEffect(upcomingCoverUrl) {
+        val url = upcomingCoverUrl?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val loader = SingletonImageLoader.get(context)
+        loader.enqueue(ImageRequest.Builder(context).data(url).build())
+    }
 
     LaunchedEffect(statusToast) {
         if (statusToast != null) {
@@ -186,8 +215,17 @@ fun MussyRootShell(
         }
     }
 
-    BackHandler(enabled = playerExpanded) {
-        playerExpanded = false
+    PredictiveBackHandler(enabled = playerExpanded) { backEvents ->
+        try {
+            backEvents.collect { event ->
+                predictiveBackProgress = event.progress.coerceIn(0f, 1f)
+            }
+            predictiveBackProgress = 0f
+            playerExpanded = false
+        } catch (ce: CancellationException) {
+            predictiveBackProgress = 0f
+            throw ce
+        }
     }
 
     val isChromeHidden = currentRoute == MussyRoutes.YTM_LOGIN ||
@@ -215,6 +253,7 @@ fun MussyRootShell(
         val entry = navController.currentBackStackEntry
         val resumed = entry?.lifecycle?.currentState == Lifecycle.State.RESUMED
         if (resumed && navController.previousBackStackEntry != null) {
+            lastNavTarget = ""
             navController.popBackStack()
         }
     }
@@ -230,12 +269,51 @@ fun MussyRootShell(
             if (!(target == lastNavTarget && (now - lastNavElapsedMs) < 160L)) {
                 lastNavTarget = target
                 lastNavElapsedMs = now
-                navController.navigate(target) {
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        saveState = true
+                val startId = navController.graph.findStartDestination().id
+                val onDetailScreen = topTabIndexOf(currentRoute) < 0
+                when {
+                    // Tapping Home from Settings / SoundStudio / Artist / Album / Playlist / Recap:
+                    // Pop directly back to Home instead of popUpTo(HOME, saveState=true) + restoreState=true
+                    // which immediately saved & restored Settings right back on top of Home!
+                    onDetailScreen && tab.route == MussyRoutes.HOME -> {
+                        val popped = navController.popBackStack(MussyRoutes.HOME, inclusive = false)
+                        if (!popped) {
+                            navController.navigate(MussyRoutes.HOME) {
+                                popUpTo(startId) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     }
-                    launchSingleTop = true
-                    restoreState = true
+                    // Tapping Explore / Search / Library from a detail screen:
+                    // Pop directly if that tab is already under the detail screen, otherwise switch without
+                    // saving the transient detail route onto Home's saved backstack.
+                    onDetailScreen -> {
+                        val popRoute = if (tab.route == MussyRoutes.SEARCH_BASE) MussyRoutes.SEARCH else tab.route
+                        val poppedToTab = navController.popBackStack(popRoute, inclusive = false)
+                        if (!poppedToTab) {
+                            navController.navigate(target) {
+                                popUpTo(startId) { saveState = false }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    }
+                    // Switching from another top-level tab (Explore / Search / Library) back to Home:
+                    // Save the outgoing tab's state, but never restore stale detail routes over Home.
+                    tab.route == MussyRoutes.HOME -> {
+                        navController.navigate(MussyRoutes.HOME) {
+                            popUpTo(startId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = false
+                        }
+                    }
+                    else -> {
+                        navController.navigate(target) {
+                            popUpTo(startId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 }
             }
         }
@@ -262,9 +340,10 @@ fun MussyRootShell(
         if (!(target == lastNavTarget && (now - lastNavElapsedMs) < 220L)) {
             lastNavTarget = target
             lastNavElapsedMs = now
+            val onDetailScreen = topTabIndexOf(currentRoute) < 0
             navController.navigate(target) {
                 popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
+                    saveState = !onDetailScreen
                 }
                 launchSingleTop = true
                 restoreState = q.isNullOrBlank()
@@ -284,30 +363,48 @@ fun MussyRootShell(
         safeNavigate(MussyRoutes.RECAP)
     }
 
-    Box(
+    SharedTransitionLayout(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bgCanvasSolid),
     ) {
-        // Full-app Ambient Track Backdrop behind translucent surfaces (Dark & Light, configurable in Settings)
-        AmbientTrackBackdrop(
-            coverUrl = playbackState.currentTrack?.coverUrl,
-            isPlaying = playbackState.isPlaying,
-            modifier = Modifier.fillMaxSize(),
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Full-app Ambient Track Backdrop behind translucent surfaces (Dark & Light, configurable in Settings)
+            AmbientTrackBackdrop(
+                coverUrl = playbackState.currentTrack?.coverUrl,
+                isPlaying = playbackState.isPlaying,
+                modifier = Modifier.fillMaxSize(),
+            )
 
-        Scaffold(
-            containerColor = colors.bgCanvas,
-            bottomBar = {
-                if (!isChromeHidden) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding(),
-                    ) {
-                        if (hasActiveTrack) {
-                            MiniPlayerDock(onExpand = { playerExpanded = true })
-                        }
+            Scaffold(
+                containerColor = colors.bgCanvas,
+                bottomBar = {
+                    if (!isChromeHidden) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding(),
+                        ) {
+                            if (hasActiveTrack) {
+                                // Reserve dock height during player morph so background Scaffold never jumps
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 74.dp),
+                                ) {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = !playerExpanded,
+                                        enter = fadeIn(tween(200)),
+                                        exit = fadeOut(tween(140)),
+                                    ) {
+                                        MiniPlayerDock(
+                                            onExpand = { playerExpanded = true },
+                                            sharedTransitionScope = this@SharedTransitionLayout,
+                                            animatedVisibilityScope = this@AnimatedVisibility,
+                                        )
+                                    }
+                                }
+                            }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -595,15 +692,21 @@ fun MussyRootShell(
 
         AnimatedVisibility(
             visible = playerExpanded && hasActiveTrack,
-            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(140)),
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
         ) {
             ExpandedPlayerSheet(
-                onDismiss = { playerExpanded = false },
+                onDismiss = {
+                    predictiveBackProgress = 0f
+                    playerExpanded = false
+                },
                 onOpenArtist = openArtist,
                 onOpenAlbum = openAlbum,
                 onOpenSoundStudio = openSoundStudio,
                 onOpenCarMode = openCarMode,
+                sharedTransitionScope = this@SharedTransitionLayout,
+                animatedVisibilityScope = this@AnimatedVisibility,
+                predictiveBackProgress = predictiveBackProgress,
             )
         }
 
@@ -645,6 +748,7 @@ fun MussyRootShell(
                     )
                 }
             }
+        }
         }
     }
 }

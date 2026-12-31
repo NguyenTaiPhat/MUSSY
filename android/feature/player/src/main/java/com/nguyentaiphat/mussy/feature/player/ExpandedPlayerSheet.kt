@@ -2,8 +2,11 @@ package com.nguyentaiphat.mussy.feature.player
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -89,6 +92,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +104,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
+import com.nguyentaiphat.mussy.core.designsystem.component.AnimatedHeartButton
 import com.nguyentaiphat.mussy.core.designsystem.component.MussyPulseLoader
 import com.nguyentaiphat.mussy.core.designsystem.component.TrackActionSheet
 import com.nguyentaiphat.mussy.core.designsystem.component.formatDurationMs
@@ -114,6 +122,7 @@ import com.nguyentaiphat.mussy.core.model.SleepTimerMode
 import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ExpandedPlayerSheet(
     onDismiss: () -> Unit,
@@ -121,9 +130,13 @@ fun ExpandedPlayerSheet(
     onOpenAlbum: ((browseId: String, title: String?, artist: String?, cover: String?) -> Unit)? = null,
     onOpenSoundStudio: ((String) -> Unit)? = null,
     onOpenCarMode: (() -> Unit)? = null,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    predictiveBackProgress: Float = 0f,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.playbackState.collectAsStateWithLifecycle()
+    val progress by viewModel.playbackProgress.collectAsStateWithLifecycle()
     val likedIds by viewModel.likedTrackIds.collectAsStateWithLifecycle()
     val downloadedIds by viewModel.downloadedTrackIds.collectAsStateWithLifecycle()
     val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
@@ -140,6 +153,7 @@ fun ExpandedPlayerSheet(
     val strings = LocalMussyStrings.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val dspActive = !dsp.isPcmBypassable() || dsp.skipSilenceEnabled ||
@@ -172,33 +186,37 @@ fun ExpandedPlayerSheet(
         state.nextIndex,
         state.currentIndex,
         state.queue,
-        state.positionMs,
-        state.durationMs,
+        progress.positionMs,
+        progress.durationMs,
         state.isPlaying,
         state.repeatMode,
         state.shuffleEnabled,
-        state.crossfadeProgress,
-        state.crossfadeTargetIndex,
+        progress.crossfadeProgress,
+        progress.crossfadeTargetIndex,
         smartAudio.crossfadeDurationSec,
         sleepTimer.mode,
     ) {
         TrackHandoffCalculator.compute(
             state = state,
+            progress = progress,
             crossfadeDurationSec = smartAudio.crossfadeDurationSec,
             sleepEndOfTrack = sleepTimer.mode == SleepTimerMode.END_OF_TRACK,
         )
     }
-    var headerDismissAccumY by remember { mutableFloatStateOf(0f) }
+    val dismissDragY = remember { Animatable(0f) }
 
-    // Downward overscroll on Page 0 cleanly dismisses ExpandedPlayerSheet without interfering with upward pull-to-lyrics
+    // Downward overscroll on Page 0 cleanly translates/scales and dismisses ExpandedPlayerSheet
     val dismissThresholdPx = with(density) { 125.dp.toPx() }
     val dismissFlingMinDragPx = with(density) { 36.dp.toPx() }
-    val page0DismissConnection = remember(pagerState, onDismiss, dismissThresholdPx, dismissFlingMinDragPx) {
-        var overscrollDownPx = 0f
+    val maxDismissDragPx = with(density) { 320.dp.toPx() }
+    val page0DismissConnection = remember(pagerState, onDismiss, dismissThresholdPx, dismissFlingMinDragPx, maxDismissDragPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f && overscrollDownPx > 0f) {
-                    overscrollDownPx = (overscrollDownPx + available.y).coerceAtLeast(0f)
+                val cur = dismissDragY.value
+                if (available.y < 0f && cur > 0f) {
+                    val next = (cur + available.y).coerceAtLeast(0f)
+                    scope.launch { dismissDragY.snapTo(next) }
+                    return Offset(0f, next - cur)
                 }
                 return Offset.Zero
             }
@@ -213,42 +231,48 @@ fun ExpandedPlayerSheet(
                     pagerState.currentPageOffsetFraction <= 0.001f &&
                     available.y > 0f
                 ) {
-                    overscrollDownPx += available.y
+                    val next = (dismissDragY.value + available.y * 0.85f).coerceIn(0f, maxDismissDragPx)
+                    scope.launch { dismissDragY.snapTo(next) }
+                    return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                val cur = dismissDragY.value
                 if (pagerState.currentPage == 0 &&
                     pagerState.currentPageOffsetFraction <= 0.001f &&
-                    (overscrollDownPx >= dismissThresholdPx ||
-                        (overscrollDownPx >= dismissFlingMinDragPx && available.y > 850f))
+                    (cur >= dismissThresholdPx ||
+                        (cur >= dismissFlingMinDragPx && available.y > 850f))
                 ) {
-                    overscrollDownPx = 0f
+                    dismissDragY.snapTo(0f)
                     onDismiss()
                     return available
                 }
-                overscrollDownPx = 0f
+                if (cur > 0f) {
+                    dismissDragY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 460f))
+                }
                 return Velocity.Zero
             }
         }
     }
 
-    val liveFraction = if (state.durationMs > 0L) {
-        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+    val effectiveDurationMs = progress.durationMs.takeIf { it > 0L } ?: state.durationMs
+    val liveFraction = if (effectiveDurationMs > 0L) {
+        (progress.positionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
     val sliderFraction = if (isScrubbing) scrubFraction else liveFraction
-    val displayPosMs = if (isScrubbing) (scrubFraction * state.durationMs).toLong() else state.positionMs
+    val displayPosMs = if (isScrubbing) (scrubFraction * effectiveDurationMs).toLong() else progress.positionMs
     val hasError = state.errorMessage != null
 
     // Live active lyric preview line shown inside the Lyrics Peek Card at the bottom of Now Playing
-    val livePreviewLine: String? = remember(lyricsPayload, state.positionMs) {
+    val livePreviewLine: String? = remember(lyricsPayload, progress.positionMs) {
         val payload = lyricsPayload ?: return@remember null
         if (!payload.found) return@remember null
         if (payload.syncedLines.isNotEmpty()) {
-            val effectiveMs = state.positionMs - (payload.offsetSec * 1000f).toLong()
+            val effectiveMs = progress.positionMs - (payload.offsetSec * 1000f).toLong()
             val idx = LrcParser.findActiveLyricIndex(payload.syncedLines, effectiveMs)
             payload.syncedLines.getOrNull(idx.coerceAtLeast(0))?.text?.takeIf { it.isNotBlank() }
         } else {
@@ -299,10 +323,53 @@ fun ExpandedPlayerSheet(
         )
     }
 
+    val sheetSurfaceSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(key = "mussy_player_surface"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { _, _ -> spring(dampingRatio = 0.88f, stiffness = 420f) },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    val heroCoverSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null && !onLyricsPage) {
+        with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                sharedContentState = rememberSharedContentState(key = "mussy_player_cover"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { _, _ -> spring(dampingRatio = 0.84f, stiffness = 400f) },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    val backFraction = predictiveBackProgress.coerceIn(0f, 1f)
+    val dragProgress = (dismissDragY.value / dismissThresholdPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val combinedCollapse = maxOf(backFraction, dragProgress * 0.65f).coerceIn(0f, 1f)
+    val ambientColorFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.65f) })
+    }
+
     // Solid opaque base prevents any bleed-through from Home/Search underneath even when ambient backdrop is active
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(sheetSurfaceSharedModifier)
+            .graphicsLayer {
+                val scale = 1f - (backFraction * 0.11f) - (dragProgress * 0.045f)
+                scaleX = scale.coerceAtLeast(0.86f)
+                scaleY = scale.coerceAtLeast(0.86f)
+                translationY = dismissDragY.value + (backFraction * 44.dp.toPx())
+                val radiusPx = (combinedCollapse * 28.dp.toPx())
+                if (radiusPx > 0.5f) {
+                    clip = true
+                    shape = RoundedCornerShape(radiusPx)
+                }
+            }
             .background(colors.bgCanvasSolid)
             .clickable(
                 indication = null,
@@ -310,7 +377,7 @@ fun ExpandedPlayerSheet(
                 onClick = {},
             ),
     ) {
-        // Smooth 920ms blurred album-art ambient crossfade (1:1 Desktop `animate-ambient-crossfade`)
+        // Downsampled (128x128) blurred album-art ambient crossfade (120Hz zero-jank)
         Crossfade(
             targetState = track.coverUrl,
             animationSpec = tween(durationMillis = 920),
@@ -318,12 +385,19 @@ fun ExpandedPlayerSheet(
             modifier = Modifier.fillMaxSize(),
         ) { activeCover ->
             if (!activeCover.isNullOrBlank()) {
-                val sat = remember { ColorMatrix().apply { setToSaturation(1.65f) } }
+                val ambientReq = remember(context, activeCover) {
+                    ImageRequest.Builder(context)
+                        .data(activeCover)
+                        .size(128)
+                        .precision(Precision.INEXACT)
+                        .crossfade(false)
+                        .build()
+                }
                 AsyncImage(
-                    model = activeCover,
+                    model = ambientReq,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    colorFilter = ColorFilter.colorMatrix(sat),
+                    colorFilter = ambientColorFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -333,7 +407,7 @@ fun ExpandedPlayerSheet(
                         .alpha(if (colors.isDark) 0.34f else 0.22f)
                         .then(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Modifier.blur(44.dp)
+                                Modifier.blur(40.dp)
                             } else {
                                 Modifier
                             },
@@ -365,20 +439,28 @@ fun ExpandedPlayerSheet(
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top Chrome (always draggable downward to collapse sheet)
+            // Top Chrome (always draggable downward with live sheet translation)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragStart = { headerDismissAccumY = 0f },
-                            onVerticalDrag = { _, dragAmount -> headerDismissAccumY += dragAmount },
+                            onDragStart = { scope.launch { dismissDragY.stop() } },
+                            onVerticalDrag = { _, dragAmount ->
+                                val next = (dismissDragY.value + dragAmount).coerceIn(0f, maxDismissDragPx)
+                                scope.launch { dismissDragY.snapTo(next) }
+                            },
+                            onDragCancel = {
+                                scope.launch { dismissDragY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 460f)) }
+                            },
                             onDragEnd = {
-                                if (headerDismissAccumY > 120f) {
+                                if (dismissDragY.value > dismissThresholdPx * 0.85f) {
+                                    scope.launch { dismissDragY.snapTo(0f) }
                                     onDismiss()
+                                } else {
+                                    scope.launch { dismissDragY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 460f)) }
                                 }
-                                headerDismissAccumY = 0f
                             },
                         )
                     },
@@ -532,7 +614,8 @@ fun ExpandedPlayerSheet(
                                 interactiveDragOffsetPx = artworkDragX.value,
                                 modifier = Modifier
                                     .fillMaxWidth(0.80f)
-                                    .aspectRatio(1f),
+                                    .aspectRatio(1f)
+                                    .then(heroCoverSharedModifier),
                             )
                         }
 
@@ -632,17 +715,14 @@ fun ExpandedPlayerSheet(
                                 }
                             }
 
-                            IconButton(onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleLikeCurrent()
-                            }) {
-                                Icon(
-                                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = if (isLiked) "Bỏ thích" else "Thích",
-                                    tint = if (isLiked) colors.accent else colors.textSecondary,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                            }
+                            AnimatedHeartButton(
+                                isLiked = isLiked,
+                                onToggle = viewModel::toggleLikeCurrent,
+                                activeColor = colors.accent,
+                                inactiveColor = colors.textSecondary,
+                                buttonSize = 44.dp,
+                                iconSize = 26.dp,
+                            )
                         }
 
                         Spacer(Modifier.height(12.dp))
@@ -658,8 +738,8 @@ fun ExpandedPlayerSheet(
                                 scrubFraction = f
                             },
                             onScrubFinished = { f ->
-                                if (state.durationMs > 0L) {
-                                    viewModel.seekTo((f * state.durationMs).toLong())
+                                if (effectiveDurationMs > 0L) {
+                                    viewModel.seekTo((f * effectiveDurationMs).toLong())
                                 }
                                 isScrubbing = false
                             },
@@ -675,7 +755,7 @@ fun ExpandedPlayerSheet(
                                 color = colors.textSecondary,
                             )
                             Text(
-                                text = formatDurationMs(state.durationMs),
+                                text = formatDurationMs(effectiveDurationMs),
                                 style = MussyMonoStyle,
                                 color = colors.textMuted,
                             )
@@ -1060,7 +1140,7 @@ fun ExpandedPlayerSheet(
                                 payload = lyricsPayload?.takeIf { it.trackId == animatedTrack.id },
                                 isLoading = lyricsLoading && matchesCurrent,
                                 isPlaying = state.isPlaying && matchesCurrent,
-                                positionMs = if (matchesCurrent) state.positionMs else 0L,
+                                positionMs = if (matchesCurrent) progress.positionMs else 0L,
                                 candidates = lyricsCandidates,
                                 isSearchingCandidates = lyricsSearching,
                                 onSeekTo = viewModel::seekTo,
@@ -1089,8 +1169,8 @@ fun ExpandedPlayerSheet(
                                 scrubFraction = f
                             },
                             onScrubFinished = { f ->
-                                if (state.durationMs > 0L) {
-                                    viewModel.seekTo((f * state.durationMs).toLong())
+                                if (effectiveDurationMs > 0L) {
+                                    viewModel.seekTo((f * effectiveDurationMs).toLong())
                                 }
                                 isScrubbing = false
                             },
@@ -1105,7 +1185,7 @@ fun ExpandedPlayerSheet(
                                 color = colors.textSecondary,
                             )
                             Text(
-                                text = formatDurationMs(state.durationMs),
+                                text = formatDurationMs(effectiveDurationMs),
                                 style = MussyMonoStyle.copy(fontSize = 11.sp),
                                 color = colors.textMuted,
                             )

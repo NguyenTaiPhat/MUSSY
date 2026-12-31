@@ -530,6 +530,41 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent)
+                                .border(1.dp, colors.textPrimary.copy(alpha = 0.25f), CircleShape),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.dynamicAccentTitle,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = strings.dynamicAccentDesc,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                            )
+                        }
+                        Switch(
+                            checked = appearance.dynamicAccentEnabled,
+                            onCheckedChange = viewModel::setDynamicAccentEnabled,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.accentInk,
+                                checkedTrackColor = colors.accent,
+                            ),
+                        )
+                    }
                 }
             }
 

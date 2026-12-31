@@ -25,13 +25,44 @@ data class ChangelogEntry(
 )
 
 /**
- * Curated bilingual VI/EN release ledger for Mussy Android (v0.1.0-alpha → v1.0.0).
+ * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.1.0).
  */
 object MussyChangelog {
-    const val CURRENT_VERSION = "1.0.0"
-    const val CURRENT_TAG = "v1.0.0"
+    const val CURRENT_VERSION = "1.1.0"
+    const val CURRENT_TAG = "android-v1.1.0"
 
     val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.1.0",
+            tag = "android-v1.1.0",
+            date = "2026-12-31",
+            titleVi = "Mussy Android v1.1.0 — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng",
+            titleEn = "Mussy Android v1.1.0 — 120Hz Performance, Player Morph & Dynamic Accent",
+            summaryVi = "Đại tu hiệu năng 120Hz (0 recomposition nền động, tách luồng tiến trình, Coil3 cache + Pre-resolve OPUS + ART Baseline Profile) kết hợp Shared Element Morph MiniPlayer↔Player, Dynamic Accent, cử chỉ vuốt dòng nhạc, Pull-to-Refresh và nút Thả tim trên màn hình khóa.",
+            summaryEn = "120Hz performance overhaul (zero-recomposition ambient backdrop, decoupled playback progress, Coil3 cache + OPUS pre-resolve + ART Baseline Profile) paired with Shared Element Player Morph, Dynamic Accent, track swipe gestures, Pull-to-Refresh, and lockscreen Like button.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.SYSTEM,
+                    "Tối ưu 120Hz toàn app: đưa AmbientTrackBackdrop, LiquidAuroraOverlay và MiniAudioWaveform vào pha vẽ (0 recomposition/giây), downsample ảnh nền 128px, tách PlaybackProgress flow riêng, cấu hình Coil3 RAM/Disk 128MB + Pre-resolve bài kế tiếp và nhúng ART Baseline Profile.",
+                    "App-wide 120Hz optimization: draw-phase zero-recomposition ambient/aurora/waveform, 128px downsampled ambient blur, decoupled PlaybackProgress flow, 128MB Coil3 cache + next-track OPUS pre-resolve, and embedded ART Baseline Profile.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "Hiệu ứng biến hình ảnh bìa & khung kính mượt có lò xo (SharedTransitionLayout) giữa MiniPlayer và Trình phát đầy đủ, kéo xuống theo tay trực tiếp và hỗ trợ vuốt lùi Predictive Back chuẩn Android 14–16.",
+                    "Spring Shared Element cover & surface morphing between MiniPlayer and Expanded Player, live finger-following drag-to-dismiss, and native Android 14–16 Predictive Back.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Màu nhấn thích ứng theo ảnh bìa chuẩn tương phản WCAG (bật/tắt trong Cài đặt), cử chỉ vuốt trên từng dòng bài hát (vuốt phải Phát tiếp theo, vuốt trái Thích/Bỏ thích kèm haptic), tim nảy lò xo, Pull-to-Refresh ở Trang chủ & Khám phá, và nút Thả tim ngay trên thông báo / màn hình khóa.",
+                    "WCAG contrast-safe artwork Dynamic Accent (toggleable in Settings), swipeable track rows (swipe right Play Next, swipe left Like/Unlike with haptics), spring-pop heart button, Home/Explore Pull-to-Refresh, and lockscreen/notification Like action.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FIX,
+                    "Sửa lỗi kẹt khi bấm Trang chủ từ màn Cài đặt, sửa lỗi hủy tìm kiếm hiện thông báo 'StandaloneCoroutine was cancelled' khi gõ nhanh, và sửa trình kiểm tra cập nhật tự động nhận đúng release android-v*.",
+                    "Fixed navigation getting stuck when tapping Home from Settings, eliminated 'StandaloneCoroutine was cancelled' flash on rapid search typing, and updated the in-app APK updater to target android-v* releases.",
+                ),
+            ),
+        ),
         ChangelogEntry(
             version = "1.0.0",
             tag = "v1.0.0",

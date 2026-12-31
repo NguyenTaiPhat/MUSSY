@@ -3,6 +3,7 @@ package com.nguyentaiphat.mussy.core.designsystem.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.nguyentaiphat.mussy.core.model.AppearanceSettings
 import com.nguyentaiphat.mussy.core.model.BackgroundMode
 import com.nguyentaiphat.mussy.core.model.SurfaceStyle
@@ -98,6 +99,7 @@ object MussyPalette {
         base: MussyColors,
         settings: AppearanceSettings,
         hasAmbientBackdrop: Boolean,
+        accentOverride: Color? = null,
     ): MussyColors {
         val rawOpacity = settings.surfaceOpacity.coerceIn(15, 100) / 100f
         val computedAlpha = when (settings.surfaceStyle) {
@@ -131,12 +133,21 @@ object MussyPalette {
             0.96f
         }
 
+        val resolvedAccent = accentOverride ?: base.accent
+        val resolvedAccentInk = if (accentOverride != null) {
+            ArtworkAccentExtractor.idealInkFor(accentOverride.toArgb())
+        } else {
+            base.accentInk
+        }
+
         return base.copy(
             bgCanvas = if (translucentActive) Color.Transparent else base.bgCanvasSolid,
             bgRail = base.bgRail.copy(alpha = railAlpha),
             bgCard = base.bgCardSolid.copy(alpha = effectiveCardAlpha),
             bgRaised = base.bgRaised.copy(alpha = (effectiveCardAlpha + 0.10f).coerceIn(0.28f, 0.96f)),
             borderHairline = borderBase.copy(alpha = borderAlpha),
+            accent = resolvedAccent,
+            accentInk = resolvedAccentInk,
             surfaceAlpha = computedAlpha,
             effectiveBlurDp = blurDp,
         )

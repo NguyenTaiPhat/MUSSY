@@ -14,8 +14,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import com.nguyentaiphat.mussy.core.audio.PlaybackController
 import com.nguyentaiphat.mussy.core.database.prefs.UserPreferencesStore
 import com.nguyentaiphat.mussy.core.designsystem.theme.MussyTheme
+import com.nguyentaiphat.mussy.core.designsystem.theme.rememberDynamicAccentColor
 import com.nguyentaiphat.mussy.core.model.AppearanceSettings
 import com.nguyentaiphat.mussy.core.model.BackgroundMode
 import com.nguyentaiphat.mussy.core.model.MussyThemeMode
@@ -30,6 +32,8 @@ import com.nguyentaiphat.mussy.navigation.MussyRootShell
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -70,7 +74,14 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = AppearanceSettings())
             val languageCode by userPreferencesStore.languageCode
                 .collectAsStateWithLifecycle(initialValue = "vi")
-            val playbackState by playbackController.state.collectAsStateWithLifecycle()
+            val activeCoverUrlFlow = remember(playbackController) {
+                playbackController.state
+                    .map { it.currentTrack?.coverUrl }
+                    .distinctUntilChanged()
+            }
+            val activeCoverUrl by activeCoverUrlFlow.collectAsStateWithLifecycle(
+                initialValue = playbackController.state.value.currentTrack?.coverUrl,
+            )
             val systemDark = isSystemInDarkTheme()
             val isDark = when (appearance.themeMode) {
                 MussyThemeMode.DARK, MussyThemeMode.OLED -> true
@@ -78,9 +89,14 @@ class MainActivity : ComponentActivity() {
                 MussyThemeMode.SYSTEM -> systemDark
             }
             val hasAmbientBackdrop = appearance.backgroundMode != BackgroundMode.SOLID &&
-                (appearance.auroraShaderEnabled || !playbackState.currentTrack?.coverUrl.isNullOrBlank())
+                (appearance.auroraShaderEnabled || !activeCoverUrl.isNullOrBlank())
+            val dynamicAccent = rememberDynamicAccentColor(
+                coverUrl = activeCoverUrl,
+                enabled = appearance.dynamicAccentEnabled,
+                isDark = isDark,
+            )
 
-            SideEffect {
+            LaunchedEffect(isDark) {
                 val barStyle = if (isDark) {
                     SystemBarStyle.dark(Color.TRANSPARENT)
                 } else {
@@ -102,6 +118,7 @@ class MainActivity : ComponentActivity() {
             MussyTheme(
                 appearance = appearance,
                 hasAmbientBackdrop = hasAmbientBackdrop,
+                accentOverride = if (appearance.dynamicAccentEnabled) dynamicAccent else null,
                 languageCode = languageCode,
             ) {
                 MussyRootShell(

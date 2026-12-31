@@ -22,12 +22,14 @@ import com.nguyentaiphat.mussy.core.audio.dsp.MussyDspAudioProcessor
 import com.nguyentaiphat.mussy.core.database.dao.PlaybackSessionDao
 import com.nguyentaiphat.mussy.core.database.entity.PlaybackSessionEntity
 import com.nguyentaiphat.mussy.core.database.prefs.DspPreferencesStore
+import com.nguyentaiphat.mussy.core.database.prefs.UserPreferencesStore
 import com.nguyentaiphat.mussy.core.lyrics.LrcParser
 import com.nguyentaiphat.mussy.core.lyrics.LyricsRepository
 import com.nguyentaiphat.mussy.core.model.RepeatMode
 import com.nguyentaiphat.mussy.core.model.SleepTimerMode
 import com.nguyentaiphat.mussy.core.model.SmartAudioSettings
 import com.nguyentaiphat.mussy.core.model.SponsorBlockSegment
+import com.nguyentaiphat.mussy.core.model.StreamQuality
 import com.nguyentaiphat.mussy.core.model.SyncedLyricLine
 import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.model.TrackTransitionHint
@@ -66,6 +68,7 @@ class MussyPlaybackService : MediaLibraryService() {
     @Inject lateinit var ytmStatsReporter: YtmStatsReporter
     @Inject lateinit var dspProcessor: MussyDspAudioProcessor
     @Inject lateinit var dspPreferencesStore: DspPreferencesStore
+    @Inject lateinit var userPreferencesStore: UserPreferencesStore
     @Inject lateinit var sponsorBlockClient: SponsorBlockClient
     @Inject lateinit var sleepTimerController: SleepTimerController
     @Inject lateinit var bluetoothAutoProfileManager: BluetoothAutoProfileManager
@@ -87,6 +90,13 @@ class MussyPlaybackService : MediaLibraryService() {
     private var crossfadeJob: Job? = null
     private var sponsorFetchJob: Job? = null
     private var widgetSyncJob: Job? = null
+    private var preResolveJob: Job? = null
+    private var preResolvedVideoId: String? = null
+
+    @Volatile
+    private var currentStreamQuality: StreamQuality = StreamQuality.HIGH_OPUS
+    @Volatile
+    private var likedTrackIds: Set<String> = emptySet()
 
     private var retryTrackId: String? = null
     private var retryAttempts = 0
@@ -220,7 +230,37 @@ class MussyPlaybackService : MediaLibraryService() {
         if (sessionActivity != null) {
             sessionBuilder.setSessionActivity(sessionActivity)
         }
-        mediaLibrarySession = sessionBuilder.build()
+        val builtSession = sessionBuilder.build()
+        mediaLibrarySession = builtSession
+
+        androidAutoLibraryCallback.onNotificationLikeToggled = { track, liked ->
+            serviceScope.launch {
+                val updated = if (liked) likedTrackIds + track.id else likedTrackIds - track.id
+                likedTrackIds = updated
+                refreshNotificationLikeButton()
+                playbackController.emitStatusToast(
+                    if (liked) "Đã thích ${track.title}" else "Đã bỏ thích ${track.title}",
+                )
+            }
+        }
+
+        serviceScope.launch {
+            userPreferencesStore.streamQuality.collect { quality ->
+                if (currentStreamQuality != quality) {
+                    currentStreamQuality = quality
+                    preResolvedVideoId = null
+                }
+            }
+        }
+
+        serviceScope.launch {
+            libraryRepository.observeLikedTrackIds().collect { ids ->
+                likedTrackIds = ids
+                refreshNotificationLikeButton()
+            }
+        }
+
+        refreshNotificationLikeButton()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
@@ -242,10 +282,12 @@ class MussyPlaybackService : MediaLibraryService() {
         persistSessionSnapshot()
         sleepTimerController.detachPlayerHooks()
         bluetoothAutoProfileManager.stop()
+        androidAutoLibraryCallback.onNotificationLikeToggled = null
         persistTickerJob?.cancel()
         watchtimeJob?.cancel()
         playbackMonitorJob?.cancel()
         sponsorFetchJob?.cancel()
+        preResolveJob?.cancel()
         serviceScope.cancel()
         mediaLibrarySession?.release()
         mediaLibrarySession = null
@@ -268,6 +310,7 @@ class MussyPlaybackService : MediaLibraryService() {
                     val track = MediaItemMapper.fromMediaItem(item)
                     onTrackStartedPlaying(track, activePlayer.currentPosition / 1000.0)
                     syncHomeWidgets(track, isPlaying = true, forceCoverFetch = false)
+                    schedulePreResolveNextTrack(activePlayer, delayMs = 2_500L)
                 }
             } else {
                 cancelCrossfade()
@@ -306,6 +349,8 @@ class MussyPlaybackService : MediaLibraryService() {
                 val track = MediaItemMapper.fromMediaItem(mediaItem)
                 fetchSponsorBlockForTrack(track)
                 syncHomeWidgets(track, isPlaying = player?.isPlaying == true, forceCoverFetch = true)
+                refreshNotificationLikeButton()
+                player?.let { schedulePreResolveNextTrack(it, delayMs = 2_500L) }
                 // Smooth 180ms anti-pop audio fade-in on manual skips (skip when Dual-Deck crossfade already blended in)
                 val activeP = player
                 val suppressSoftFade = skipNextSoftFadeIn
@@ -399,7 +444,12 @@ class MussyPlaybackService : MediaLibraryService() {
                     }
                 }
 
-                // 3. Dual-Deck Equal-Power Crossfade trigger check
+                // 3. Pre-resolve upcoming track OPUS stream ~20s before track end for <200ms instant switching
+                if (durMs > 15_000L && (durMs - posMs) in 1_000L..PRE_RESOLVE_LEAD_MS) {
+                    schedulePreResolveNextTrack(p, delayMs = 0L)
+                }
+
+                // 4. Dual-Deck Equal-Power Crossfade trigger check
                 val cfSec = smartAudioSettings.crossfadeDurationSec.coerceIn(0, 12)
                 if (cfSec > 0 && !crossfadeInProgress && durMs > (cfSec + 4) * 1000L) {
                     val remainingMs = durMs - posMs
@@ -698,6 +748,46 @@ class MussyPlaybackService : MediaLibraryService() {
         )
     }
 
+    private fun refreshNotificationLikeButton() {
+        val currentId = player?.currentMediaItem?.mediaId
+        val isLiked = currentId != null && currentId in likedTrackIds
+        androidAutoLibraryCallback.updateCurrentTrackLiked(isLiked)
+        mediaLibrarySession?.setCustomLayout(androidAutoLibraryCallback.buildLikeCustomLayout(isLiked))
+    }
+
+    private fun schedulePreResolveNextTrack(activePlayer: ExoPlayer, delayMs: Long) {
+        if (activePlayer.repeatMode == Player.REPEAT_MODE_ONE) return
+        val nextIdx = activePlayer.nextMediaItemIndex
+        if (nextIdx == C.INDEX_UNSET || nextIdx !in 0 until activePlayer.mediaItemCount) return
+        val nextItem = activePlayer.getMediaItemAt(nextIdx)
+        val nextTrack = MediaItemMapper.fromMediaItem(nextItem)
+        val nextVideoId = nextTrack.videoId?.takeIf { it.isNotBlank() } ?: return
+        if (!nextTrack.localUri.isNullOrBlank()) return
+        if (nextVideoId == activePlayer.currentMediaItem?.mediaId) return
+        if (preResolvedVideoId == nextVideoId) return
+
+        preResolvedVideoId = nextVideoId
+        preResolveJob?.cancel()
+        val quality = currentStreamQuality
+        preResolveJob = serviceScope.launch(Dispatchers.IO) {
+            if (delayMs > 0L) delay(delayMs)
+            val resolved = runCatching {
+                audioStreamResolver.resolve(
+                    videoId = nextVideoId,
+                    quality = quality,
+                    forceRefresh = false,
+                )
+            }.getOrNull()
+            if (resolved == null) {
+                withContext(Dispatchers.Main.immediate) {
+                    if (preResolvedVideoId == nextVideoId) {
+                        preResolvedVideoId = null
+                    }
+                }
+            }
+        }
+    }
+
     private fun categoryLabelVi(category: String): String = when (category) {
         "sponsor" -> "Tài trợ"
         "selfpromo" -> "Tự quảng cáo"
@@ -713,6 +803,7 @@ class MussyPlaybackService : MediaLibraryService() {
     companion object {
         private const val PERSIST_INTERVAL_MS = 2_000L
         private const val MONITOR_INTERVAL_MS = 300L
+        private const val PRE_RESOLVE_LEAD_MS = 20_000L
         private const val WATCHTIME_HEARTBEAT_MS = 30_000L
         private const val MAX_STREAM_RETRIES = 2
     }

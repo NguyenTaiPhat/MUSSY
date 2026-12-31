@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. android-v1.0.0)"
+        description: "Release tag (e.g. android-v1.1.0)"
         required: true
-        default: "android-v1.0.0"
+        default: "android-v1.1.0"
 
 permissions:
   contents: write
@@ -38,14 +38,14 @@ jobs:
           echo "Publishing ${TAG} with ${APK_PATH}"
 
           cat <<'EOF' | sed 's/^          //' > /tmp/android-release-notes.md
-          ### Mussy Android — Bản phát hành chính thức (APK ký số · ~4.2 MB)
+          ### Mussy Android v1.1.0 — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng (APK ký số · ~4.25 MB)
 
-          - **Chọn gu âm nhạc lần đầu:** Chọn nghệ sĩ thịnh hành, thể loại và 3–5 bài hát yêu thích để tự động sắp xếp mục **Nghe nhanh**.
-          - **Thẻ thể loại 3 ảnh bìa bay bồng đa tầng:** Đủ 12 thể loại với ảnh bìa thật chuyển động mượt trên GPU.
-          - **Hiệu ứng chuyển trang lướt ngang toàn khung:** Trượt mượt giữa 4 tab chính & trang chi tiết mà không chồng nền trong suốt.
-          - **Trình phát Media3 & Đổi thẻ cuối bài:** Nguồn phát OPUS tối ưu, nền động ambient thích ứng Sáng/Tối và hiệu ứng 2 thẻ tự trao đổi mượt ở 5 giây cuối.
-          - **Lời bài hát đồng bộ LRCLIB:** Tự cuộn mượt theo từng câu hát, chạm tua tới câu bất kỳ và chỉnh lệch ±0.5s.
-          - **Sound Studio DSP 32-bit:** Núm xoay Stereo Delay, Độ vang Reverb, Bass Boost, EQ 5 băng tần và Crossfade.
+          - **Hiệu năng 120Hz thực sự:** Khử recompose nền động `AmbientTrackBackdrop`, `LiquidAuroraOverlay` & sóng nhạc `MiniAudioWaveform` (0 recomposition/giây), downsample ảnh nền blur 128px, tách riêng luồng `PlaybackProgress`, cấu hình Coil3 cache 128 MB + pre-resolve sẵn nguồn phát OPUS cho bài tiếp theo và nhúng **ART Baseline Profile**.
+          - **Biến hình Trình phát (Shared Element Morph) & Predictive Back:** Ảnh bìa & thanh MiniPlayer giãn nở có lò xo lên trình phát đầy đủ, kéo xuống theo tay trực tiếp và hỗ trợ vuốt cạnh lùi Android 14–16.
+          - **Màu nhấn thích ứng theo ảnh bìa (Dynamic Accent):** Tự trích màu chủ đạo chuẩn tương phản WCAG từ bài đang phát (bật/tắt tùy chọn trong Cài đặt).
+          - **Cử chỉ vuốt dòng nhạc, Tim nảy lò xo & Pull-to-Refresh:** Vuốt phải → **Phát tiếp theo**, vuốt trái → **Thích / Bỏ thích** kèm rung haptic nhẹ trên Khám phá, Tìm kiếm, Thư viện & Playlist; kéo để làm mới trên Trang chủ & Khám phá.
+          - **Nút Thả tim trên Thông báo & Màn hình khóa:** Bấm thích/bỏ thích trực tiếp ngay trong trình phát hệ thống Android Media3.
+          - **Sửa lỗi quan trọng:** Sửa kẹt điều hướng khi bấm `Trang chủ` từ `Cài đặt`, vá lỗi hủy tìm kiếm khi gõ nhanh và cập nhật trình kiểm tra bản mới tự động nhận đúng tag `android-v*`.
 
           Tải tệp `.apk` bên dưới để cài trực tiếp trên Android 8.0+ (API 26+).
           EOF

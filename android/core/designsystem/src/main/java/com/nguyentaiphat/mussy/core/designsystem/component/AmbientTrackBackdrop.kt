@@ -12,18 +12,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyAppearance
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
 import com.nguyentaiphat.mussy.core.model.BackgroundIntensity
@@ -31,7 +36,10 @@ import com.nguyentaiphat.mussy.core.model.BackgroundMode
 
 /**
  * Full-app ambient cover wash matching Mussy Desktop `AmbientTrackBackdrop.tsx`.
- * Works seamlessly in BOTH Dark/OLED and Light themes so translucent glass surfaces glow with album color.
+ * Zero-recomposition 120Hz design:
+ *  - Downsamples cover artwork to 128x128 before GPU RenderEffect blur (matching Desktop `ambient-bake.ts`).
+ *  - Defers infinite drift animation reads strictly into `graphicsLayer` (draw phase only).
+ *  - Memoizes `ColorFilter` and vertical readability veil brushes.
  */
 @Composable
 fun AmbientTrackBackdrop(
@@ -85,12 +93,14 @@ fun AmbientTrackBackdrop(
             BackgroundIntensity.BALANCED -> 1.75f
             BackgroundIntensity.VIVID -> 2.10f
         }
-        val colorMatrix = ColorMatrix().apply { setToSaturation(saturation) }
+        val colorFilter = remember(saturation) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
+        }
 
         val shouldDrift = appearance.backgroundMode == BackgroundMode.DYNAMIC && isPlaying
-        val driftProgress = if (shouldDrift) {
+        val driftState: State<Float> = if (shouldDrift) {
             val transition = rememberInfiniteTransition(label = "ambient_drift")
-            val anim by transition.animateFloat(
+            transition.animateFloat(
                 initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
@@ -99,58 +109,70 @@ fun AmbientTrackBackdrop(
                 ),
                 label = "ambient_offset",
             )
-            anim
         } else {
-            0.5f
+            remember { mutableFloatStateOf(0.5f) }
         }
 
         val blurRadius = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (appearance.surfaceBlur.coerceAtLeast(12) * 2.2f).dp
+            (appearance.surfaceBlur.coerceAtLeast(12) * 1.9f).dp
         } else {
             0.dp
         }
+
+        val context = LocalContext.current
 
         Crossfade(
             targetState = coverUrl,
             animationSpec = tween(durationMillis = 700),
             label = "ambient_cover_crossfade",
         ) { activeUrl ->
+            val downsampledRequest = remember(context, activeUrl) {
+                ImageRequest.Builder(context)
+                    .data(activeUrl)
+                    .size(128)
+                    .precision(Precision.INEXACT)
+                    .crossfade(false)
+                    .build()
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(layerAlpha),
             ) {
                 AsyncImage(
-                    model = activeUrl,
+                    model = downsampledRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    colorFilter = ColorFilter.colorMatrix(colorMatrix),
+                    colorFilter = colorFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            val d = driftState.value
                             scaleX = 1.35f
                             scaleY = 1.35f
-                            translationX = (driftProgress - 0.5f) * 60f
-                            translationY = (0.5f - driftProgress) * 44f
+                            translationX = (d - 0.5f) * 60f
+                            translationY = (0.5f - d) * 44f
                         }
                         .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
                 )
             }
         }
 
+        val veilBrush = remember(colors.bgCanvasSolid, colors.isDark) {
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.42f else 0.56f),
+                    0.45f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.58f else 0.66f),
+                    1.0f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.80f else 0.82f),
+                ),
+            )
+        }
+
         // Balanced readability veil over ambient wash for both Light & Dark themes
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.42f else 0.56f),
-                            0.45f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.58f else 0.66f),
-                            1.0f to colors.bgCanvasSolid.copy(alpha = if (colors.isDark) 0.80f else 0.82f),
-                        ),
-                    ),
-                ),
+                .background(veilBrush),
         )
     }
 }

@@ -8,6 +8,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.nguyentaiphat.mussy.core.database.dao.PlaybackSessionDao
+import com.nguyentaiphat.mussy.core.model.PlaybackProgress
 import com.nguyentaiphat.mussy.core.model.PlaybackUiState
 import com.nguyentaiphat.mussy.core.model.RepeatMode
 import com.nguyentaiphat.mussy.core.model.Track
@@ -44,6 +45,13 @@ class PlaybackController @Inject constructor(
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
+    /**
+     * High-frequency playback clock & crossfade channel decoupled from [state] so non-player screens
+     * (MainActivity, NavHost, Home, Explore, Search, Library) never recompose on 120ms position ticks.
+     */
+    private val _progress = MutableStateFlow(PlaybackProgress())
+    val progress: StateFlow<PlaybackProgress> = _progress.asStateFlow()
+
     private val _statusToast = MutableStateFlow<String?>(null)
     val statusToast: StateFlow<String?> = _statusToast.asStateFlow()
 
@@ -78,13 +86,14 @@ class PlaybackController @Inject constructor(
 
     fun updateCrossfadeState(progress: Float, targetIndex: Int) {
         val clamped = progress.coerceIn(0f, 1f)
-        _state.update { prev ->
-            if (prev.crossfadeProgress == clamped && prev.crossfadeTargetIndex == targetIndex) {
+        val normalizedTarget = if (clamped > 0f) targetIndex else -1
+        _progress.update { prev ->
+            if (prev.crossfadeProgress == clamped && prev.crossfadeTargetIndex == normalizedTarget) {
                 prev
             } else {
                 prev.copy(
                     crossfadeProgress = clamped,
-                    crossfadeTargetIndex = if (clamped > 0f) targetIndex else -1,
+                    crossfadeTargetIndex = normalizedTarget,
                 )
             }
         }
@@ -283,7 +292,7 @@ class PlaybackController @Inject constructor(
             val ctrl = runCatching { ensureController() }.getOrNull() ?: return@launch
             val clamped = positionMs.coerceAtLeast(0L)
             ctrl.seekTo(clamped)
-            _state.update { it.copy(positionMs = clamped) }
+            _progress.update { it.copy(positionMs = clamped) }
         }
     }
 
@@ -375,6 +384,20 @@ class PlaybackController @Inject constructor(
         }
         val isPlaying = player.isPlaying
         val isBuffering = player.playbackState == Player.STATE_BUFFERING
+        val currentPosMs = player.currentPosition.coerceAtLeast(0L)
+        val prevTrackId = _state.value.currentTrack?.id
+        val trackChangedNow = currentTrack?.id != null &&
+            prevTrackId != null &&
+            currentTrack.id != prevTrackId
+
+        _progress.update { prev ->
+            prev.copy(
+                positionMs = currentPosMs,
+                durationMs = durationMs,
+                crossfadeProgress = if (trackChangedNow) 0f else prev.crossfadeProgress,
+                crossfadeTargetIndex = if (trackChangedNow) -1 else prev.crossfadeTargetIndex,
+            )
+        }
 
         _state.update { prev ->
             val trackChanged = currentTrack?.id != null &&
@@ -404,14 +427,11 @@ class PlaybackController @Inject constructor(
                 nextIndex = nextIdx,
                 isPlaying = isPlaying,
                 isBuffering = isBuffering,
-                positionMs = player.currentPosition.coerceAtLeast(0L),
                 durationMs = durationMs,
                 shuffleEnabled = player.shuffleModeEnabled,
                 repeatMode = repeat,
                 activeCodecLabel = activeCodec ?: if (prev.currentTrack?.id == currentTrack?.id) prev.activeCodecLabel else null,
                 errorMessage = if (isPlaying || isBuffering) null else prev.errorMessage,
-                crossfadeProgress = if (trackChanged) 0f else prev.crossfadeProgress,
-                crossfadeTargetIndex = if (trackChanged) -1 else prev.crossfadeTargetIndex,
                 transitionSeq = if (trackChanged) prev.transitionSeq + 1L else prev.transitionSeq,
                 transitionHint = resolvedHint,
             )
@@ -432,11 +452,16 @@ class PlaybackController @Inject constructor(
                 if (ctrl == null || !ctrl.isPlaying) break
                 val pos = ctrl.currentPosition.coerceAtLeast(0L)
                 val dur = ctrl.duration.takeIf { it > 0L }
-                _state.update { prev ->
-                    prev.copy(
-                        positionMs = pos,
-                        durationMs = dur ?: prev.durationMs,
-                    )
+                _progress.update { prev ->
+                    val nextDur = dur ?: prev.durationMs
+                    if (prev.positionMs == pos && prev.durationMs == nextDur) {
+                        prev
+                    } else {
+                        prev.copy(
+                            positionMs = pos,
+                            durationMs = nextDur,
+                        )
+                    }
                 }
                 delay(120L)
             }

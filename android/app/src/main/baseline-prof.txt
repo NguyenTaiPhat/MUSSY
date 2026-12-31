@@ -1,0 +1,23 @@
+# Mussy Android ART Baseline Profile (compiled via AGP + androidx.profileinstaller)
+# Pre-compiles cold startup, Compose navigation, home/explore/player screens, Coil3, and Media3 playback paths.
+HSPLcom/nguyentaiphat/mussy/MussyApplication;->**(**)**
+HSPLcom/nguyentaiphat/mussy/MainActivity;->**(**)**
+HSPLcom/nguyentaiphat/mussy/navigation/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/core/designsystem/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/core/model/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/core/audio/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/core/ytmusic/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/feature/home/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/feature/explore/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/feature/player/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/feature/search/**;->**(**)**
+HSPLcom/nguyentaiphat/mussy/feature/library/**;->**(**)**
+Lcom/nguyentaiphat/mussy/MussyApplication;
+Lcom/nguyentaiphat/mussy/MainActivity;
+Lcom/nguyentaiphat/mussy/navigation/**;
+Lcom/nguyentaiphat/mussy/core/designsystem/**;
+Lcom/nguyentaiphat/mussy/core/model/**;
+Lcom/nguyentaiphat/mussy/core/audio/**;
+Lcom/nguyentaiphat/mussy/feature/home/**;
+Lcom/nguyentaiphat/mussy/feature/explore/**;
+Lcom/nguyentaiphat/mussy/feature/player/**;

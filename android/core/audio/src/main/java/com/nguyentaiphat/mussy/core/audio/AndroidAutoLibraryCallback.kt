@@ -1,13 +1,17 @@
 package com.nguyentaiphat.mussy.core.audio
 
 import android.net.Uri
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -19,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,6 +43,67 @@ class AndroidAutoLibraryCallback @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val trackCache = ConcurrentHashMap<String, Track>()
     private val searchCache = ConcurrentHashMap<String, List<MediaItem>>()
+
+    @Volatile
+    private var currentTrackLiked: Boolean = false
+
+    @Volatile
+    var onNotificationLikeToggled: ((Track, Boolean) -> Unit)? = null
+
+    fun updateCurrentTrackLiked(liked: Boolean) {
+        currentTrackLiked = liked
+    }
+
+    fun buildLikeCustomLayout(liked: Boolean = currentTrackLiked): ImmutableList<CommandButton> {
+        val button = CommandButton.Builder(
+            if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED,
+        )
+            .setCustomIconResId(
+                if (liked) R.drawable.ic_mussy_notif_heart_filled else R.drawable.ic_mussy_notif_heart_outline,
+            )
+            .setDisplayName(if (liked) "Bỏ thích" else "Thích")
+            .setSessionCommand(toggleLikeCommand())
+            .setEnabled(true)
+            .build()
+        return ImmutableList.of(button)
+    }
+
+    override fun onConnect(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+    ): MediaSession.ConnectionResult {
+        val base = super.onConnect(session, controller)
+        val sessionCommands = base.availableSessionCommands
+            .buildUpon()
+            .add(toggleLikeCommand())
+            .build()
+        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailableSessionCommands(sessionCommands)
+            .setAvailablePlayerCommands(base.availablePlayerCommands)
+            .setCustomLayout(buildLikeCustomLayout())
+            .build()
+    }
+
+    override fun onCustomCommand(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        customCommand: SessionCommand,
+        args: Bundle,
+    ): ListenableFuture<SessionResult> {
+        if (customCommand.customAction == ACTION_TOGGLE_LIKE) {
+            val item = session.player.currentMediaItem
+            if (item != null) {
+                val track = MediaItemMapper.fromMediaItem(item)
+                scope.launch {
+                    val liked = runCatching { libraryRepository.toggleLike(track) }.getOrNull() ?: return@launch
+                    currentTrackLiked = liked
+                    onNotificationLikeToggled?.invoke(track, liked)
+                }
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+        return super.onCustomCommand(session, controller, customCommand, args)
+    }
 
     override fun onGetLibraryRoot(
         session: MediaLibraryService.MediaLibrarySession,
@@ -202,7 +268,11 @@ class AndroidAutoLibraryCallback @Inject constructor(
     }
 
     companion object {
+        const val ACTION_TOGGLE_LIKE = "com.nguyentaiphat.mussy.action.TOGGLE_LIKE"
         const val ROOT_ID = "mussy_root"
+
+        private fun toggleLikeCommand(): SessionCommand =
+            SessionCommand(ACTION_TOGGLE_LIKE, Bundle.EMPTY)
         const val NODE_HOME = "mussy_node_home"
         const val NODE_OFFLINE = "mussy_node_offline"
         const val NODE_LIKED = "mussy_node_liked"

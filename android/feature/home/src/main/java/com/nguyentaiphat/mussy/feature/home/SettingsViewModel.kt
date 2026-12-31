@@ -129,6 +129,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { userPreferencesStore.setAuroraShaderEnabled(enabled) }
     }
 
+    fun setDynamicAccentEnabled(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesStore.setDynamicAccentEnabled(enabled) }
+    }
+
     fun setSurfaceStyle(style: SurfaceStyle) {
         viewModelScope.launch { userPreferencesStore.setSurfaceStyle(style) }
     }

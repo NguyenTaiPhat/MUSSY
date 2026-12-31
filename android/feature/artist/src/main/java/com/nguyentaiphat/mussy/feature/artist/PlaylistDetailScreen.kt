@@ -307,7 +307,10 @@ fun PlaylistDetailScreen(
                             TrackRowItem(
                                 track = track,
                                 isActive = playback.currentTrack?.id == track.id,
+                                isLiked = track.id in likedIds,
                                 onClick = { viewModel.playAll(idx) },
+                                onSwipePlayNext = if (!editMode) ({ viewModel.playNext(track) }) else null,
+                                onSwipeToggleLike = if (!editMode) ({ viewModel.toggleLike(track) }) else null,
                                 modifier = Modifier.padding(horizontal = 8.dp),
                                 trailingContent = {
                                     if (ui.isLocal && editMode) {

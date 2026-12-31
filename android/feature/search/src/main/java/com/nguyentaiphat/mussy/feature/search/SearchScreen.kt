@@ -394,7 +394,10 @@ fun SearchScreen(
                         TrackRowItem(
                             track = track,
                             isActive = playback.currentTrack?.id == track.id,
+                            isLiked = track.id in likedIds,
                             onClick = { viewModel.playResultAt(idx) },
+                            onSwipePlayNext = { viewModel.playNext(track) },
+                            onSwipeToggleLike = { viewModel.toggleLike(track) },
                             trailingContent = {
                                 IconButton(
                                     onClick = { actionTrack = track },

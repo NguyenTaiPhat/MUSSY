@@ -35,10 +35,14 @@ import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +78,7 @@ import com.nguyentaiphat.mussy.core.model.GenreItem
 import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.ytmusic.CuratedFallbackCatalog
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreScreen(
     onOpenGenreSearch: (String) -> Unit,
@@ -112,10 +117,26 @@ fun ExploreScreen(
         )
     }
 
-    LazyColumn(
+    val pullRefreshState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = ui.isRefreshing,
+        onRefresh = { viewModel.refresh(isPullRefresh = true) },
+        state = pullRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullRefreshState,
+                isRefreshing = ui.isRefreshing,
+                containerColor = colors.bgCardSolid,
+                color = colors.accent,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bgCanvas),
+    ) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = contentBottomPadding + 20.dp),
     ) {
         // Header
@@ -139,7 +160,7 @@ fun ExploreScreen(
                         color = colors.textSecondary,
                     )
                 }
-                IconButton(onClick = viewModel::refresh) {
+                IconButton(onClick = { viewModel.refresh(isPullRefresh = true) }) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Làm mới",
@@ -354,7 +375,10 @@ fun ExploreScreen(
                 TrackRowItem(
                     track = track,
                     isActive = playback.currentTrack?.id == track.id,
+                    isLiked = track.id in likedIds,
                     onClick = { viewModel.playTrack(section.tracks, idx) },
+                    onSwipePlayNext = { viewModel.playNext(track) },
+                    onSwipeToggleLike = { viewModel.toggleLike(track) },
                     modifier = Modifier.padding(horizontal = 8.dp),
                     trailingContent = {
                         IconButton(
@@ -375,6 +399,7 @@ fun ExploreScreen(
                 Spacer(Modifier.height(14.dp))
             }
         }
+    }
     }
 }
 

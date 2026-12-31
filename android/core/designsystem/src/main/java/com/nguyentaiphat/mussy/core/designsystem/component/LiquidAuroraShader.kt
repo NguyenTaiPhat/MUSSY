@@ -7,10 +7,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -72,7 +70,7 @@ half4 main(float2 fragCoord) {
 /**
  * Hardware-accelerated AGSL Liquid Aurora background on Android 13+ (API 33+),
  * with a clean multi-lobe radial gradient fallback on Android 8–12 (API 26–32).
- * Freezes frame progression automatically when paused to preserve battery.
+ * Reads `timeSec` strictly inside the Canvas draw phase so frame updates trigger ZERO recompositions.
  */
 @Composable
 fun LiquidAuroraOverlay(
@@ -81,7 +79,7 @@ fun LiquidAuroraOverlay(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalMussyColors.current
-    var timeSec by remember { mutableFloatStateOf(0f) }
+    val timeSecState = remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(animate) {
         if (!animate) return@LaunchedEffect
@@ -90,7 +88,7 @@ fun LiquidAuroraOverlay(
             withFrameNanos { frameNanos ->
                 if (lastNanos != 0L) {
                     val dt = ((frameNanos - lastNanos).coerceIn(0L, 50_000_000L)) / 1_000_000_000f
-                    timeSec = (timeSec + dt) % 3_600f
+                    timeSecState.floatValue = (timeSecState.floatValue + dt) % 3_600f
                 }
                 lastNanos = frameNanos
             }
@@ -111,16 +109,18 @@ fun LiquidAuroraOverlay(
         }
     }
 
+    val timeSecProvider = remember { { timeSecState.floatValue } }
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         AgslLiquidAuroraCanvas(
-            timeSec = timeSec,
+            timeSecProvider = timeSecProvider,
             intensityAlpha = intensityAlpha,
             isDark = colors.isDark,
             modifier = modifier,
         )
     } else {
         LegacyAuroraCanvas(
-            timeSec = timeSec,
+            timeSecProvider = timeSecProvider,
             intensityAlpha = intensityAlpha,
             isDark = colors.isDark,
             modifier = modifier,
@@ -131,7 +131,7 @@ fun LiquidAuroraOverlay(
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun AgslLiquidAuroraCanvas(
-    timeSec: Float,
+    timeSecProvider: () -> Float,
     intensityAlpha: Float,
     isDark: Boolean,
     modifier: Modifier,
@@ -142,7 +142,7 @@ private fun AgslLiquidAuroraCanvas(
     Canvas(modifier = modifier.fillMaxSize()) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
         shader.setFloatUniform("uResolution", size.width, size.height)
-        shader.setFloatUniform("uTime", timeSec)
+        shader.setFloatUniform("uTime", timeSecProvider())
         shader.setFloatUniform("uIntensity", intensityAlpha)
         shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
         drawRect(brush = brush)
@@ -151,7 +151,7 @@ private fun AgslLiquidAuroraCanvas(
 
 @Composable
 private fun LegacyAuroraCanvas(
-    timeSec: Float,
+    timeSecProvider: () -> Float,
     intensityAlpha: Float,
     isDark: Boolean,
     modifier: Modifier,
@@ -160,7 +160,7 @@ private fun LegacyAuroraCanvas(
         val w = size.width
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
-        val t = timeSec * 0.35f
+        val t = timeSecProvider() * 0.35f
         val radius = maxOf(w, h) * 0.65f
 
         val c1 = Offset(w * (0.38f + sin(t * 0.8f) * 0.18f), h * (0.28f + cos(t * 0.6f) * 0.12f))

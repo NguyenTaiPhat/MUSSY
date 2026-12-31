@@ -72,6 +72,7 @@ fun CarModeScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.playbackState.collectAsStateWithLifecycle()
+    val progressState by viewModel.playbackProgress.collectAsStateWithLifecycle()
     val likedIds by viewModel.likedTrackIds.collectAsStateWithLifecycle()
     val lyricsPayload by viewModel.lyricsPayload.collectAsStateWithLifecycle()
     val colors = LocalMussyColors.current
@@ -91,14 +92,15 @@ fun CarModeScreen(
 
     val track = state.currentTrack
     val isLiked = track != null && track.id in likedIds
-    val progress = if (state.durationMs > 0L) {
-        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+    val effectiveDurationMs = progressState.durationMs.takeIf { it > 0L } ?: state.durationMs
+    val progress = if (effectiveDurationMs > 0L) {
+        (progressState.positionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
 
     val activeLyricLine = if (lyricsPayload?.found == true && lyricsPayload!!.syncedLines.isNotEmpty()) {
-        val effMs = state.positionMs - (lyricsPayload!!.offsetSec * 1000f).toLong()
+        val effMs = progressState.positionMs - (lyricsPayload!!.offsetSec * 1000f).toLong()
         val idx = LrcParser.findActiveLyricIndex(lyricsPayload!!.syncedLines, effMs)
         lyricsPayload!!.syncedLines.getOrNull(idx)?.text.orEmpty()
     } else {
@@ -264,8 +266,8 @@ fun CarModeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(formatDurationMs(state.positionMs), style = MussyMonoStyle.copy(fontSize = 14.sp), color = Color.White.copy(alpha = 0.8f))
-                Text(formatDurationMs(state.durationMs), style = MussyMonoStyle.copy(fontSize = 14.sp), color = Color.White.copy(alpha = 0.55f))
+                Text(formatDurationMs(progressState.positionMs), style = MussyMonoStyle.copy(fontSize = 14.sp), color = Color.White.copy(alpha = 0.8f))
+                Text(formatDurationMs(effectiveDurationMs), style = MussyMonoStyle.copy(fontSize = 14.sp), color = Color.White.copy(alpha = 0.55f))
             }
 
             Spacer(Modifier.height(26.dp))

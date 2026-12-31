@@ -44,6 +44,8 @@ class M6CoreSyncTest {
         assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "0.5.0-rc") > 0)
         assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "1.0.0-rc") > 0)
         assertTrue(MussyApkUpdater.compareSemVer("v1.10.0", "1.2.0") > 0)
+        assertTrue(MussyApkUpdater.compareSemVer("android-v1.1.0", "1.0.0") > 0)
+        assertEquals(0, MussyApkUpdater.compareSemVer("android-v1.1.0", "1.1.0"))
         assertEquals(0, MussyApkUpdater.compareSemVer("v1.0.0", "1.0.0"))
         assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "1.0.1") < 0)
     }

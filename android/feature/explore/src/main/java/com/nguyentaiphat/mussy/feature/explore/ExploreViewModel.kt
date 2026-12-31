@@ -25,6 +25,7 @@ data class ExploreUiState(
     val trendingTracks: List<Track> = emptyList(),
     val featuredSections: List<YtmHomeSection> = emptyList(),
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
 )
 
 @HiltViewModel
@@ -47,9 +48,14 @@ class ExploreViewModel @Inject constructor(
         refresh()
     }
 
-    fun refresh() {
+    fun refresh(isPullRefresh: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            _uiState.update {
+                it.copy(
+                    isLoading = !isPullRefresh && it.trendingTracks.isEmpty(),
+                    isRefreshing = isPullRefresh,
+                )
+            }
             val data = ytmRepository.getExploreCatalog()
             _uiState.update {
                 it.copy(
@@ -57,6 +63,7 @@ class ExploreViewModel @Inject constructor(
                     trendingTracks = data.trendingTracks,
                     featuredSections = data.featuredSections,
                     isLoading = false,
+                    isRefreshing = false,
                 )
             }
         }

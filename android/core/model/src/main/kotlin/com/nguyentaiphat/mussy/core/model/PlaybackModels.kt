@@ -34,6 +34,14 @@ data class AppearanceSettings(
     val surfaceOpacity: Int = 56, // 15..100
     val surfaceBlur: Int = 16,    // 0..32 dp
     val auroraShaderEnabled: Boolean = true,
+    val dynamicAccentEnabled: Boolean = false,
+)
+
+data class PlaybackProgress(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val crossfadeProgress: Float = 0f,
+    val crossfadeTargetIndex: Int = -1,
 )
 
 data class PlaybackUiState(
@@ -67,11 +75,15 @@ object TrackHandoffCalculator {
     const val DEFAULT_LEAD_WINDOW_MS = 5_000L
     const val MIN_HANDOFF_DURATION_MS = 12_000L
 
-    fun resolveUpcomingTrack(state: PlaybackUiState): Track? {
+    fun resolveUpcomingTrack(
+        state: PlaybackUiState,
+        crossfadeProgress: Float = state.crossfadeProgress,
+        crossfadeTargetIndex: Int = state.crossfadeTargetIndex,
+    ): Track? {
         if (state.repeatMode == RepeatMode.ONE) return null
         val active = state.currentTrack ?: return null
-        val cfTarget = state.crossfadeTargetIndex
-        if (state.crossfadeProgress > 0.001f && cfTarget in state.queue.indices) {
+        val cfTarget = crossfadeTargetIndex
+        if (crossfadeProgress > 0.001f && cfTarget in state.queue.indices) {
             return state.queue[cfTarget].takeIf { it.id != active.id }
         }
         val nextIdx = when {
@@ -88,18 +100,40 @@ object TrackHandoffCalculator {
         state: PlaybackUiState,
         crossfadeDurationSec: Int,
         sleepEndOfTrack: Boolean,
+    ): TrackHandoffPreview? = compute(
+        state = state,
+        progress = PlaybackProgress(
+            positionMs = state.positionMs,
+            durationMs = state.durationMs,
+            crossfadeProgress = state.crossfadeProgress,
+            crossfadeTargetIndex = state.crossfadeTargetIndex,
+        ),
+        crossfadeDurationSec = crossfadeDurationSec,
+        sleepEndOfTrack = sleepEndOfTrack,
+    )
+
+    fun compute(
+        state: PlaybackUiState,
+        progress: PlaybackProgress,
+        crossfadeDurationSec: Int,
+        sleepEndOfTrack: Boolean,
     ): TrackHandoffPreview? {
         val current = state.currentTrack ?: return null
         if (!state.isPlaying || state.repeatMode == RepeatMode.ONE || sleepEndOfTrack) return null
-        val next = resolveUpcomingTrack(state) ?: return null
+        val next = resolveUpcomingTrack(
+            state = state,
+            crossfadeProgress = progress.crossfadeProgress,
+            crossfadeTargetIndex = progress.crossfadeTargetIndex,
+        ) ?: return null
 
-        val liveCf = state.crossfadeProgress.coerceIn(0f, 1f)
+        val liveCf = progress.crossfadeProgress.coerceIn(0f, 1f)
         val effectiveDurationMs = when {
+            progress.durationMs > 0L -> progress.durationMs
             state.durationMs > 0L -> state.durationMs
             current.durationSec > 0 -> current.durationSec * 1000L
             else -> 0L
         }
-        val remainingMs = (effectiveDurationMs - state.positionMs).coerceAtLeast(0L)
+        val remainingMs = (effectiveDurationMs - progress.positionMs).coerceAtLeast(0L)
 
         if (liveCf > 0.001f) {
             val cfWindowMs = (crossfadeDurationSec.coerceIn(1, 12) * 1000L).coerceAtLeast(1_000L)
@@ -108,18 +142,18 @@ object TrackHandoffCalculator {
             } else {
                 1f
             }
-            val progress = maxOf(liveCf, timeBased).coerceIn(0f, 1f)
-            val remainingSec = ceil(((1f - progress) * cfWindowMs) / 1000.0).toInt().coerceAtLeast(1)
+            val handoffProgress = maxOf(liveCf, timeBased).coerceIn(0f, 1f)
+            val remainingSec = ceil(((1f - handoffProgress) * cfWindowMs) / 1000.0).toInt().coerceAtLeast(1)
             return TrackHandoffPreview(
                 currentTrack = current,
                 nextTrack = next,
-                progress = progress,
+                progress = handoffProgress,
                 secondsUntilSwitch = remainingSec,
                 isCrossfading = true,
             )
         }
 
-        if (effectiveDurationMs <= MIN_HANDOFF_DURATION_MS || state.positionMs <= 0L) return null
+        if (effectiveDurationMs <= MIN_HANDOFF_DURATION_MS || progress.positionMs <= 0L) return null
 
         val leadWindowMs = maxOf(
             DEFAULT_LEAD_WINDOW_MS,
@@ -128,12 +162,12 @@ object TrackHandoffCalculator {
 
         if (remainingMs !in 1L..leadWindowMs) return null
 
-        val progress = (1f - remainingMs.toFloat() / leadWindowMs.toFloat()).coerceIn(0f, 1f)
+        val handoffProgress = (1f - remainingMs.toFloat() / leadWindowMs.toFloat()).coerceIn(0f, 1f)
         val secondsUntilSwitch = ceil(remainingMs / 1000.0).toInt().coerceAtLeast(1)
         return TrackHandoffPreview(
             currentTrack = current,
             nextTrack = next,
-            progress = progress,
+            progress = handoffProgress,
             secondsUntilSwitch = secondsUntilSwitch,
             isCrossfading = false,
         )

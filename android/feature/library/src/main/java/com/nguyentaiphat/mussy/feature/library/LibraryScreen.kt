@@ -438,7 +438,10 @@ fun LibraryScreen(
                             TrackRowItem(
                                 track = track,
                                 isActive = playback.currentTrack?.id == track.id,
+                                isLiked = true,
                                 onClick = { viewModel.playTracks(likedTracks, idx) },
+                                onSwipePlayNext = { viewModel.playNext(track) },
+                                onSwipeToggleLike = { viewModel.toggleLike(track) },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                                 trailingContent = {
                                     IconButton(onClick = { actionTrack = track }, modifier = Modifier.size(32.dp)) {
@@ -724,7 +727,10 @@ fun LibraryScreen(
                             TrackRowItem(
                                 track = track,
                                 isActive = playback.currentTrack?.id == track.id,
+                                isLiked = track.id in likedIds,
                                 onClick = { viewModel.playTracks(recentHistory, idx) },
+                                onSwipePlayNext = { viewModel.playNext(track) },
+                                onSwipeToggleLike = { viewModel.toggleLike(track) },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                                 trailingContent = {
                                     IconButton(onClick = { actionTrack = track }, modifier = Modifier.size(32.dp)) {
@@ -747,7 +753,10 @@ fun LibraryScreen(
                                 TrackRowItem(
                                     track = track,
                                     isActive = playback.currentTrack?.id == track.id,
+                                    isLiked = track.id in likedIds,
                                     onClick = { viewModel.playTracks(ytmHistory, idx) },
+                                    onSwipePlayNext = { viewModel.playNext(track) },
+                                    onSwipeToggleLike = { viewModel.toggleLike(track) },
                                     modifier = Modifier.padding(horizontal = 8.dp),
                                     trailingContent = {
                                         IconButton(onClick = { actionTrack = track }, modifier = Modifier.size(32.dp)) {
@@ -791,7 +800,10 @@ fun LibraryScreen(
                             TrackRowItem(
                                 track = track,
                                 isActive = playback.currentTrack?.id == track.id,
+                                isLiked = track.id in likedIds,
                                 onClick = { viewModel.playTracks(importedTracks, idx) },
+                                onSwipePlayNext = { viewModel.playNext(track) },
+                                onSwipeToggleLike = { viewModel.toggleLike(track) },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                                 trailingContent = {
                                     IconButton(
@@ -902,7 +914,10 @@ fun LibraryScreen(
                                     artistName = "${info.track.artistName} · ${info.qualityLabel} · ${OfflineDownloadManager.formatBytes(info.fileSizeBytes)}",
                                 ),
                                 isActive = playback.currentTrack?.id == info.trackId,
+                                isLiked = info.track.id in likedIds,
                                 onClick = { viewModel.playTracks(dlTrackList, idx) },
+                                onSwipePlayNext = { viewModel.playNext(info.track) },
+                                onSwipeToggleLike = { viewModel.toggleLike(info.track) },
                                 modifier = Modifier.padding(horizontal = 8.dp),
                                 trailingContent = {
                                     IconButton(
@@ -1014,7 +1029,10 @@ fun LibraryScreen(
                                 TrackRowItem(
                                     track = track,
                                     isActive = playback.currentTrack?.id == track.id,
+                                    isLiked = track.id in likedIds,
                                     onClick = { viewModel.playTracks(localTracks, idx) },
+                                    onSwipePlayNext = { viewModel.playNext(track) },
+                                    onSwipeToggleLike = { viewModel.toggleLike(track) },
                                     modifier = Modifier.padding(horizontal = 8.dp),
                                     trailingContent = {
                                         IconButton(onClick = { actionTrack = track }, modifier = Modifier.size(32.dp)) {

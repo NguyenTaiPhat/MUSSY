@@ -12,6 +12,7 @@ import com.nguyentaiphat.mussy.core.model.ActiveDownloadProgress
 import com.nguyentaiphat.mussy.core.model.DspSettings
 import com.nguyentaiphat.mussy.core.model.LyricsCandidate
 import com.nguyentaiphat.mussy.core.model.LyricsPayload
+import com.nguyentaiphat.mussy.core.model.PlaybackProgress
 import com.nguyentaiphat.mussy.core.model.PlaybackUiState
 import com.nguyentaiphat.mussy.core.model.SleepTimerState
 import com.nguyentaiphat.mussy.core.model.SmartAudioSettings
@@ -41,6 +42,7 @@ class PlayerViewModel @Inject constructor(
     sleepTimerController: SleepTimerController,
 ) : ViewModel() {
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
+    val playbackProgress: StateFlow<PlaybackProgress> = playbackController.progress
 
     val dspSettings: StateFlow<DspSettings> = dspPreferencesStore.dspSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DspSettings())

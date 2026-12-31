@@ -48,6 +48,7 @@ private data class GitHubReleaseDto(
     @SerialName("tag_name") val tagName: String = "",
     val name: String? = null,
     val body: String? = null,
+    val draft: Boolean = false,
     @SerialName("html_url") val htmlUrl: String = "",
     val assets: List<GitHubAssetDto> = emptyList(),
 )
@@ -77,7 +78,7 @@ class MussyApkUpdater @Inject constructor(
         _state.value = ApkUpdateState.Checking
         val result = runCatching {
             val req = Request.Builder()
-                .url(RELEASES_LATEST_URL)
+                .url(RELEASES_LIST_URL)
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "Mussy-Android/$currentVersion")
                 .build()
@@ -86,18 +87,33 @@ class MussyApkUpdater @Inject constructor(
                     error("GitHub API HTTP ${resp.code}")
                 }
                 val body = resp.body?.string().orEmpty()
-                val dto = json.decodeFromString<GitHubReleaseDto>(body)
-                val apkAsset = dto.assets.firstOrNull { asset ->
+                val releases = json.decodeFromString<List<GitHubReleaseDto>>(body)
+                val androidRelease = releases.firstOrNull { rel ->
+                    !rel.draft &&
+                        (rel.tagName.startsWith("android-", ignoreCase = true) ||
+                            rel.assets.any { it.name.endsWith(".apk", ignoreCase = true) }) &&
+                        rel.assets.any { it.name.endsWith(".apk", ignoreCase = true) }
+                } ?: return@use UpdateReleaseInfo(
+                    tagName = "android-v$currentVersion",
+                    versionName = currentVersion,
+                    releaseName = "Mussy Android v$currentVersion",
+                    notes = "",
+                    htmlUrl = REPO_RELEASES_WEB_URL,
+                    apkDownloadUrl = null,
+                    apkSizeBytes = 0L,
+                    isNewerThanCurrent = false,
+                )
+                val apkAsset = androidRelease.assets.firstOrNull { asset ->
                     asset.name.endsWith(".apk", ignoreCase = true)
                 }
-                val cleanRemoteVer = dto.tagName.trim().removePrefix("v").removePrefix("V")
+                val cleanRemoteVer = stripVersionPrefix(androidRelease.tagName)
                 val newer = compareSemVer(cleanRemoteVer, currentVersion) > 0 && apkAsset != null
                 UpdateReleaseInfo(
-                    tagName = dto.tagName.ifBlank { "v$cleanRemoteVer" },
-                    versionName = cleanRemoteVer.ifBlank { dto.tagName },
-                    releaseName = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
-                    notes = dto.body.orEmpty().trim(),
-                    htmlUrl = dto.htmlUrl.ifBlank { REPO_RELEASES_WEB_URL },
+                    tagName = androidRelease.tagName.ifBlank { "android-v$cleanRemoteVer" },
+                    versionName = cleanRemoteVer.ifBlank { androidRelease.tagName },
+                    releaseName = androidRelease.name?.takeIf { it.isNotBlank() } ?: androidRelease.tagName,
+                    notes = androidRelease.body.orEmpty().trim(),
+                    htmlUrl = androidRelease.htmlUrl.ifBlank { REPO_RELEASES_WEB_URL },
                     apkDownloadUrl = apkAsset?.downloadUrl,
                     apkSizeBytes = apkAsset?.size ?: 0L,
                     isNewerThanCurrent = newer,
@@ -188,15 +204,22 @@ class MussyApkUpdater @Inject constructor(
 
     companion object {
         const val REPO_RELEASES_WEB_URL = "https://github.com/NguyenTaiPhat/MUSSY/releases"
-        const val RELEASES_LATEST_URL = "https://api.github.com/repos/NguyenTaiPhat/MUSSY/releases/latest"
+        const val RELEASES_LIST_URL = "https://api.github.com/repos/NguyenTaiPhat/MUSSY/releases?per_page=20"
+
+        fun stripVersionPrefix(raw: String): String =
+            raw.trim()
+                .removePrefix("android-")
+                .removePrefix("ANDROID-")
+                .removePrefix("v")
+                .removePrefix("V")
 
         /**
-         * Compares two SemVer strings (e.g. "1.0.0" vs "0.5.0-rc" or "v1.10.0" vs "1.2.0").
+         * Compares two SemVer strings (e.g. "android-v1.1.0" vs "1.0.0" or "v1.10.0" vs "1.2.0").
          * Returns >0 if [a] > [b], <0 if [a] < [b], 0 if equal.
          */
         fun compareSemVer(a: String, b: String): Int {
             fun parse(raw: String): Pair<List<Int>, Boolean> {
-                val clean = raw.trim().removePrefix("v").removePrefix("V")
+                val clean = stripVersionPrefix(raw)
                 val hasPre = clean.contains('-')
                 val core = clean.substringBefore('-').substringBefore('+')
                 val nums = core.split('.').map { it.toIntOrNull() ?: 0 }

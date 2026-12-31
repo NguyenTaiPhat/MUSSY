@@ -57,6 +57,7 @@ class UserPreferencesStore @Inject constructor(
             surfaceOpacity = (prefs[KEY_SURFACE_OPACITY] ?: 56).coerceIn(15, 100),
             surfaceBlur = (prefs[KEY_SURFACE_BLUR] ?: 16).coerceIn(0, 32),
             auroraShaderEnabled = prefs[KEY_AURORA_SHADER] ?: true,
+            dynamicAccentEnabled = prefs[KEY_DYNAMIC_ACCENT] ?: false,
         )
     }
 
@@ -127,11 +128,16 @@ class UserPreferencesStore @Inject constructor(
             prefs[KEY_SURFACE_OPACITY] = 56
             prefs[KEY_SURFACE_BLUR] = 16
             prefs[KEY_AURORA_SHADER] = true
+            prefs[KEY_DYNAMIC_ACCENT] = false
         }
     }
 
     suspend fun setAuroraShaderEnabled(enabled: Boolean) {
         dataStore.edit { it[KEY_AURORA_SHADER] = enabled }
+    }
+
+    suspend fun setDynamicAccentEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_DYNAMIC_ACCENT] = enabled }
     }
 
     suspend fun setStreamCacheLimitMb(mb: Int) {
@@ -179,6 +185,7 @@ class UserPreferencesStore @Inject constructor(
         private val KEY_SURFACE_OPACITY = intPreferencesKey("surface_opacity")
         private val KEY_SURFACE_BLUR = intPreferencesKey("surface_blur")
         private val KEY_AURORA_SHADER = booleanPreferencesKey("aurora_shader_enabled")
+        private val KEY_DYNAMIC_ACCENT = booleanPreferencesKey("dynamic_accent_enabled")
         private val KEY_STREAM_CACHE_MB = intPreferencesKey("stream_cache_limit_mb")
         private val KEY_KARAOKE_ENABLED = booleanPreferencesKey("karaoke_enabled")
         private val KEY_VOLUME_KEY_SKIP = booleanPreferencesKey("volume_key_skip_enabled")
