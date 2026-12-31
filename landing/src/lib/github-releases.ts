@@ -298,6 +298,8 @@ export function parseGitHubReleases(
 
   for (const raw of rawReleases) {
     if (raw.draft || raw.prerelease || !raw.tag_name) continue;
+    // Ignore platform-prefixed release tags (e.g. android-v1.0.0) in the Windows desktop release feed
+    if (!/^v?\d+\.\d+\.\d+/i.test(raw.tag_name.trim())) continue;
     const tag = normalizeTag(raw.tag_name);
     const key = tag.toLowerCase();
     const version = stripVersionPrefix(tag);

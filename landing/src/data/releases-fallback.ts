@@ -11,9 +11,10 @@ export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHU
 export const ANDROID_LATEST_RELEASE = {
   version: "1.0.0",
   tag: "v1.0.0",
+  releaseTag: "android-v1.0.0",
   versionCode: 7,
   publishedAt: "2026-12-31T10:10:00Z",
-  htmlUrl: `${GITHUB_REPO_URL}/tree/main/android`,
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
   asset: {
     name: "Mussy-v1.0.0-release.apk",
     url: "./downloads/Mussy-v1.0.0-release.apk",

@@ -1,36 +1,44 @@
-# Mussy — Ứng dụng nghe nhạc Windows siêu nhẹ
+# Mussy — Ứng dụng nghe nhạc siêu nhẹ cho Windows & Android
 
-**Mussy** là ứng dụng nghe nhạc mã nguồn mở cho **Windows 10/11**, được xây dựng bằng **Tauri v2 (Rust + WebView2) + React 19 + Tailwind CSS v4** với mục tiêu tối ưu dung lượng cài đặt, tiết kiệm RAM và mang lại trải nghiệm nghe nhạc hiện đại, mượt mà.
+**Mussy** là ứng dụng nghe nhạc mã nguồn mở cho **Windows 10/11** (`Tauri v2 + Rust WASAPI + React 19 + Tailwind CSS v4`) và **Android 8.0+** (`Kotlin + Jetpack Compose + Media3`), tối ưu dung lượng, tiết kiệm RAM/pin và đồng bộ trực tiếp YouTube Music.
+
+Trang giới thiệu & tải trực tiếp: **[mussy-vn.vercel.app](https://mussy-vn.vercel.app)**
 
 ## Tính năng nổi bật
 
-- **Đồng bộ trực tiếp YouTube Music:** Đăng nhập tài khoản Google an toàn để đồng bộ Trang chủ đề xuất, Bài hát đã thích, Playlist, Lịch sử nghe, Trang nghệ sĩ và đồng bộ nút Thích 2 chiều.
-- **Tối ưu dung lượng & RAM:** Sử dụng WebView2 có sẵn trên Windows và lõi Rust biên dịch tối ưu (`LTO`, `strip`), thu gọn xuống **System Tray** khi đóng cửa sổ để nghe nhạc nền tiết kiệm tài nguyên.
-- **Desktop Widget nổi (3 kiểu giao diện):**
-  - Chuyển đổi nhanh giữa **Thẻ đầy đủ**, **Thanh gọn** và **Đĩa xoay (Vinyl)**.
-  - Tự đồng bộ chế độ **Sáng / Tối**, tự kéo chỉnh kích thước, ghim luôn nổi (`Always on Top`), hiển thị lời bài hát ngay dưới widget và bấm vào bài hát để mở lại app.
-- **Mini Lyrics nổi trên màn hình:** Hiển thị lời bài hát đồng bộ thời gian thực, tự ẩn hoàn toàn khi bài không có lời, hỗ trợ **Xuyên chuột (Click-through)**, chỉnh cỡ chữ & độ mờ.
-- **Nền màu động theo bài hát (Dynamic Ambient Backdrop):** Toàn bộ giao diện ứng dụng tự đổi tông màu mượt mà theo ảnh bìa bài đang phát ở cả Dark Mode và Light Mode.
-- **Phím tắt toàn cục (Global Hotkeys) & Khởi động cùng Windows:** Điều khiển nhạc mọi lúc bằng phím Media hoặc tổ hợp phím tùy chỉnh (`Ctrl+Alt+Space/Right/Left/W/L`).
-- **Tự động cập nhật (Auto-Updater):** Tự kiểm tra và cài đặt bản cập nhật mới có chữ ký số từ GitHub Releases (có nút bật/tắt trong Cài đặt).
+- **Đồng bộ trực tiếp YouTube Music:** Đăng nhập tài khoản Google an toàn để đồng bộ Trang chủ đề xuất, Bài hát đã thích, Playlist, Lịch sử nghe, Trang nghệ sĩ và nút Thích 2 chiều.
+- **Mussy Desktop (Windows v1.0.34):**
+  - Lõi âm thanh Rust WASAPI + Sound Studio DSP, 5s Crossfade và tối ưu RAM khi thu gọn xuống **System Tray**.
+  - **4 kiểu Desktop Widget ảnh bìa tràn viền** (Tràn viền, Ngang, Lời nhạc, Thanh gọn), tự đồng bộ Sáng/Tối và ghim luôn nổi (`Always on Top`).
+  - **Mini Lyrics xuyên chuột (Click-through)**, **Nền động cực quang (Liquid Aurora)** chạy trên GPU, Global Hotkeys và tự động cập nhật ký số.
+- **Mussy Android (APK v1.0.0 · 4.2 MB):**
+  - Chọn gu nghệ sĩ, thể loại & 3–5 bài hát yêu thích lần đầu để tự sắp xếp mục **Nghe nhanh**.
+  - **Thẻ thể loại 3 ảnh bìa bay bồng đa tầng** chạy trên GPU, **hiệu ứng chuyển trang lướt ngang toàn khung** mượt mà không chồng nền, và đổi 2 thẻ bài hát mượt ở 5 giây cuối.
+  - Lời bài hát đồng bộ `LRCLIB` tự cuộn từng câu, **Sound Studio DSP 32-bit** (Stereo Delay, Reverb, Bass Boost, EQ 5 băng tần), nguồn phát `OPUS` và phát nền mượt qua Media3.
 
-## Tải về & Cài đặt (Windows)
+## Tải về & Cài đặt
 
-Tải file cài đặt mới nhất (`.exe` hoặc `.msi`) tại trang [**Releases**](https://github.com/NguyenTaiPhat/MUSSY/releases/latest).
+- **Windows (`.exe` / `.msi`):** Tải bản mới nhất tại [**GitHub Releases**](https://github.com/NguyenTaiPhat/MUSSY/releases/latest) hoặc [mussy-vn.vercel.app](https://mussy-vn.vercel.app).
+- **Android (`.apk` đã ký số · 4.2 MB):** Tải trực tiếp tại [mussy-vn.vercel.app/downloads/Mussy-v1.0.0-release.apk](https://mussy-vn.vercel.app/downloads/Mussy-v1.0.0-release.apk) hoặc [**GitHub Release `android-v1.0.0`**](https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.0).
 
 ## Phát triển & Đóng gói từ mã nguồn
 
+### Windows Desktop
 Yêu cầu: **Node.js 20+**, **Rust (stable)** và **Visual Studio Build Tools (MSVC)** trên Windows.
 
 ```powershell
-# Cài thư viện
 npm install
-
-# Chạy chế độ phát triển
 npm run tauri:dev
-
-# Đóng gói bản cài đặt Windows (.exe / .msi)
 npm run tauri:build
+```
+
+### Android Native (`android/`)
+Yêu cầu: **JDK 17** và **Android SDK (API 35)**.
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleRelease
 ```
 
 ## Ủng hộ tác giả

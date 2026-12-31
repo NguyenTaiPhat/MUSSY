@@ -1,0 +1,61 @@
+name: Release Mussy Android APK
+
+on:
+  push:
+    tags:
+      - "android-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. android-v1.0.0)"
+        required: true
+        default: "android-v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Publish GitHub Release for Android APK (preserving Windows /releases/latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          fi
+          VERSION="${TAG#android-}"
+          APK_PATH="android/Mussy-${VERSION}-release.apk"
+          if [ ! -f "${APK_PATH}" ]; then
+            APK_PATH="$(ls android/Mussy-*-release.apk | head -n 1)"
+          fi
+          echo "Publishing ${TAG} with ${APK_PATH}"
+
+          cat <<'EOF' | sed 's/^          //' > /tmp/android-release-notes.md
+          ### Mussy Android — Bản phát hành chính thức (APK ký số · ~4.2 MB)
+
+          - **Chọn gu âm nhạc lần đầu:** Chọn nghệ sĩ thịnh hành, thể loại và 3–5 bài hát yêu thích để tự động sắp xếp mục **Nghe nhanh**.
+          - **Thẻ thể loại 3 ảnh bìa bay bồng đa tầng:** Đủ 12 thể loại với ảnh bìa thật chuyển động mượt trên GPU.
+          - **Hiệu ứng chuyển trang lướt ngang toàn khung:** Trượt mượt giữa 4 tab chính & trang chi tiết mà không chồng nền trong suốt.
+          - **Trình phát Media3 & Đổi thẻ cuối bài:** Nguồn phát OPUS tối ưu, nền động ambient thích ứng Sáng/Tối và hiệu ứng 2 thẻ tự trao đổi mượt ở 5 giây cuối.
+          - **Lời bài hát đồng bộ LRCLIB:** Tự cuộn mượt theo từng câu hát, chạm tua tới câu bất kỳ và chỉnh lệch ±0.5s.
+          - **Sound Studio DSP 32-bit:** Núm xoay Stereo Delay, Độ vang Reverb, Bass Boost, EQ 5 băng tần và Crossfade.
+
+          Tải tệp `.apk` bên dưới để cài trực tiếp trên Android 8.0+ (API 26+).
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${APK_PATH}" --clobber
+            gh release edit "${TAG}" --title "Mussy Android ${VERSION}" --notes-file /tmp/android-release-notes.md --latest=false
+          else
+            gh release create "${TAG}" "${APK_PATH}" \
+              --title "Mussy Android ${VERSION}" \
+              --notes-file /tmp/android-release-notes.md \
+              --latest=false
+          fi

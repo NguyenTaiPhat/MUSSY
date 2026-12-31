@@ -317,6 +317,32 @@ describe("github-releases parser & fetcher", () => {
     );
   });
 
+  it("ignores platform-prefixed Android release tags in Windows desktop release list", () => {
+    const merged = parseGitHubReleases([
+      {
+        tag_name: "android-v1.0.0",
+        name: "Mussy Android v1.0.0",
+        body: "### Mussy Android APK",
+        html_url: "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.0",
+        published_at: "2026-12-31T10:30:00Z",
+        draft: false,
+        prerelease: false,
+        assets: [
+          {
+            name: "Mussy-v1.0.0-release.apk",
+            browser_download_url:
+              "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.0/Mussy-v1.0.0-release.apk",
+            size: 4408804,
+            download_count: 1,
+          },
+        ],
+      },
+    ]);
+
+    expect(merged.some((r) => r.tag.includes("android"))).toBe(false);
+    expect(merged[0]?.tag).toBe("v1.0.34");
+  });
+
   it("falls back cleanly to curated releases when GitHub API returns 403 or network fails", async () => {
     const failingFetch = vi.fn().mockRejectedValue(new Error("Network offline"));
 
