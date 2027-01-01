@@ -25,13 +25,39 @@ data class ChangelogEntry(
 )
 
 /**
- * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.1).
+ * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.2).
  */
 object MussyChangelog {
-    const val CURRENT_VERSION = "1.0.1"
-    const val CURRENT_TAG = "android-v1.0.1"
+    const val CURRENT_VERSION = "1.0.2"
+    const val CURRENT_TAG = "android-v1.0.2"
 
     val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.0.2",
+            tag = "android-v1.0.2",
+            date = "2027-01-01",
+            titleVi = "Mussy Android v1.0.2 — Mussy Connect (PIN 6 số + Quét QR + Phát tiếp) & Nâng cấp Tìm kiếm",
+            titleEn = "Mussy Android v1.0.2 — Mussy Connect (6-Digit PIN, QR Scanner & Handoff) + Rich Search Hub",
+            summaryVi = "Ra mắt Mussy Connect kết nối siêu nhanh với Mussy Desktop qua mã PIN 6 số (tự tìm trong LAN không cần gõ IP) hoặc quét QR trực tiếp bằng camera trong app, tự động phát tiếp bài đang nghe đúng mili-giây theo thời gian thực; đồng thời làm mới hoàn toàn trang Tìm kiếm với gợi ý trực tiếp và nội dung khám phá phong phú.",
+            summaryEn = "Introduces Mussy Connect for instant pairing with Mussy Desktop via 6-digit PIN (zero-config LAN discovery) or built-in Camera2 QR scanner with real-time millisecond playback handoff, plus a completely redesigned Search Hub with live YouTube Music suggestions and rich discovery shelves.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Mussy Connect kết nối tức thời với PC (Desktop v1.0.36): tự dò máy tính cùng mạng Wi-Fi qua UDP (cổng 45679), chỉ cần nhập mã PIN 6 số hoặc mở máy quét QR tích hợp ngay trong app (Camera2 + ZXing) là ghép đôi liền — thêm nút truy cập nhanh ngay thanh trên cùng Trang chủ.",
+                    "Mussy Connect instant PC pairing (Desktop v1.0.36): zero-config UDP LAN discovery (port 45679) lets you pair with just a 6-digit PIN or the built-in Camera2 + ZXing QR scanner, plus a live quick-access Connect button on the Home header.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Phát tiếp & đồng bộ nhạc trực tiếp 2 chiều (PC ↔ Điện thoại): ghép đôi xong tự đồng bộ bài đang phát đúng vị trí thời gian, tự bám theo đổi bài/tạm dừng/tua ở mọi màn hình (không còn ngắt kết nối khi rời Cài đặt), có nút 1 chạm chuyển loa và cơ chế chống phát đè 2 máy.",
+                    "Real-time two-way playback continuity (PC ↔ Phone): automatically picks up the active track and millisecond position across screens via global MussyConnectCoordinator (no longer drops when leaving Settings), with 1-tap speaker handoff and echo-loop protection.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "Đại tu màn hình Tìm kiếm: không còn khoảng trống khi chưa gõ — bổ sung gợi ý từ khóa autocomplete trực tiếp từ YouTube Music, Xu hướng tìm kiếm 1 chạm, Nghe lại gần đây, Nghệ sĩ đang theo dõi & nổi bật, lưới 12 thẻ thể loại ảnh bay và danh sách Gợi ý phát ngay.",
+                    "Redesigned Search Discovery Hub: eliminates the blank idle screen with live YouTube Music autocomplete pills, 1-tap trending search keywords, Jump Back In recent plays, followed & featured artists, 12 floating mood/genre cards, and instant Quick Play tracks.",
+                ),
+            ),
+        ),
         ChangelogEntry(
             version = "1.0.1",
             tag = "android-v1.0.1",

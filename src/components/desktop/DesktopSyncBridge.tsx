@@ -2,11 +2,17 @@ import { useEffect, useRef } from "react";
 import {
   clearNativeMediaState,
   emitPlaybackSync,
+  getLanConnectState,
   isTauriRuntime,
   listenEvent,
+  pushLanPlayback,
+  updateLanPlaybackSnapshot,
   updateLanSyncSnapshot,
   updateNativeMediaState,
   updateTrayTooltip,
+  type LanPlaybackSyncPayload,
+  type LanSyncServerStatus,
+  type PairedLanPeer,
   type PlaybackSyncPayload,
   type RemoteCommandPayload,
 } from "@/lib/desktop/tauri-bridge";
@@ -15,10 +21,18 @@ import {
   exportMussySyncBundleJson,
   importMussySyncBundleJson,
 } from "@/lib/sync/mussy-sync-bundle";
+import { LanSyncModal } from "@/components/settings/LanSyncModal";
 import { useOptionalToast } from "@/components/ui/ToastProvider";
 import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
+import {
+  acknowledgePeerPauseIfNeeded,
+  applyIncomingLanPlayback,
+  buildDesktopPlaybackPayload,
+  isApplyingRemoteLanPlayback,
+  useLanConnectStore,
+} from "@/stores/lan-connect-store";
 import {
   usePlaybackProgressStore,
   usePlayerStore,
@@ -173,9 +187,16 @@ export function DesktopSyncBridge() {
   const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
   const discordRpcEnabled = useDesktopStore((s) => s.discordRpcEnabled);
   const nativeAudioActive = useAudioDspStore((s) => s.nativeAudioActive);
+  const lanModalOpen = useLanConnectStore((s) => s.modalOpen);
+  const lanServerStatus = useLanConnectStore((s) => s.serverStatus);
+  const lanPairedPeer = useLanConnectStore((s) => s.pairedPeer);
+  const liveFollowEnabled = useLanConnectStore((s) => s.liveFollowEnabled);
+  const setLanServerStatus = useLanConnectStore((s) => s.setServerStatus);
+  const closeLanModal = useLanConnectStore((s) => s.closeModal);
   const toastCtx = useOptionalToast();
   const toastRef = useRef(toastCtx?.toast);
   toastRef.current = toastCtx?.toast;
+  const lastPushedSigRef = useRef<string>("");
 
   // Hydrate desktop settings, check YT Music status, pre-warm WebPO resolver, and silently check for updates on boot
   useEffect(() => {
@@ -248,6 +269,19 @@ export function DesktopSyncBridge() {
     let unlistenWinState: (() => void) | null = null;
     let unlistenPin: (() => void) | null = null;
     let unlistenLanSync: (() => void) | null = null;
+    let unlistenLanStatus: (() => void) | null = null;
+    let unlistenLanPaired: (() => void) | null = null;
+    let unlistenLanUnpaired: (() => void) | null = null;
+    let unlistenLanPlayback: (() => void) | null = null;
+    let unlistenLanControl: (() => void) | null = null;
+
+    void getLanConnectState().then((st) => {
+      if (disposed || !st) return;
+      useLanConnectStore.setState({
+        serverStatus: st.server,
+        pairedPeer: st.pairedPeer,
+      });
+    });
 
     void listenEvent<RemoteCommandPayload>("mussy:remote-command", (cmd) => {
       const store = usePlayerStore.getState();
@@ -369,6 +403,77 @@ export function DesktopSyncBridge() {
       else unlistenLanSync = fn;
     });
 
+    void listenEvent<LanSyncServerStatus>("mussy:lan-sync-status", (next) => {
+      if (next) useLanConnectStore.getState().setServerStatus(next);
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenLanStatus = fn;
+    });
+
+    void listenEvent<PairedLanPeer>("mussy:lan-peer-paired", (peer) => {
+      if (!peer) return;
+      useLanConnectStore.getState().setPairedPeer(peer);
+      toastRef.current?.({
+        title: `Đã kết nối tức thời với ${peer.deviceName}`,
+        tone: "positive",
+      });
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenLanPaired = fn;
+    });
+
+    void listenEvent("mussy:lan-peer-unpaired", () => {
+      const prev = useLanConnectStore.getState().pairedPeer;
+      useLanConnectStore.getState().setPairedPeer(null);
+      if (prev) {
+        toastRef.current?.({
+          title: `Đã ngắt kết nối với ${prev.deviceName}`,
+        });
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenLanUnpaired = fn;
+    });
+
+    void listenEvent<string>("mussy:lan-playback-sync", (rawJson) => {
+      if (typeof rawJson !== "string" || !rawJson.trim()) return;
+      try {
+        const payload = JSON.parse(rawJson) as LanPlaybackSyncPayload;
+        const result = applyIncomingLanPlayback(payload, {
+          forceApply: payload.action === "handoff",
+        });
+        if (result.applied) {
+          void acknowledgePeerPauseIfNeeded(result.shouldPausePeer);
+          if (result.trackTitle) {
+            toastRef.current?.({
+              title: `Đang phát tiếp "${result.trackTitle}"${result.originName ? ` từ ${result.originName}` : ""}`,
+              tone: "positive",
+            });
+          }
+        }
+      } catch {
+        // ignore malformed remote playback frame
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenLanPlayback = fn;
+    });
+
+    void listenEvent<string>("mussy:lan-remote-control", (command) => {
+      const store = usePlayerStore.getState();
+      if (
+        command === "pause" &&
+        (store.status === "playing" ||
+          store.status === "loading" ||
+          store.status === "buffering")
+      ) {
+        store.togglePlayPause();
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenLanControl = fn;
+    });
+
     return () => {
       disposed = true;
       unlistenCmd?.();
@@ -376,8 +481,57 @@ export function DesktopSyncBridge() {
       unlistenWinState?.();
       unlistenPin?.();
       unlistenLanSync?.();
+      unlistenLanStatus?.();
+      unlistenLanPaired?.();
+      unlistenLanUnpaired?.();
+      unlistenLanPlayback?.();
+      unlistenLanControl?.();
     };
   }, []);
 
-  return widgetOpen || miniLyricsOpen ? <FloatingWindowSync /> : null;
+  // Keep Rust's live playback snapshot warm (for instant handoff on /pair) and push
+  // real-time track / seek / play-pause changes to the paired phone.
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    if (!lanServerStatus.running && !lanPairedPeer) return;
+
+    const timer = setTimeout(() => {
+      const snapshot = buildDesktopPlaybackPayload("sync");
+      if (lanServerStatus.running) {
+        void updateLanPlaybackSnapshot(snapshot ? JSON.stringify(snapshot) : null);
+      }
+
+      if (!lanPairedPeer || !liveFollowEnabled || !snapshot) return;
+      if (isApplyingRemoteLanPlayback()) return;
+
+      const sig = `${snapshot.track?.videoId ?? ""}|${snapshot.isPlaying ? "1" : "0"}|${seekRequestSeq}`;
+      if (sig === lastPushedSigRef.current) return;
+      lastPushedSigRef.current = sig;
+
+      const action: LanPlaybackSyncPayload["action"] =
+        status === "paused" ? "pause" : "sync";
+      void pushLanPlayback(JSON.stringify({ ...snapshot, action }));
+    }, 180);
+
+    return () => clearTimeout(timer);
+  }, [
+    currentTrack?.id,
+    status,
+    seekRequestSeq,
+    lanServerStatus.running,
+    lanPairedPeer,
+    liveFollowEnabled,
+  ]);
+
+  return (
+    <>
+      {widgetOpen || miniLyricsOpen ? <FloatingWindowSync /> : null}
+      <LanSyncModal
+        open={lanModalOpen}
+        status={lanServerStatus}
+        onStatusChange={setLanServerStatus}
+        onClose={closeLanModal}
+      />
+    </>
+  );
 }

@@ -76,6 +76,18 @@ class InnerTubeClient @Inject constructor(
         executePost(url, payload)
     }
 
+    suspend fun postSearchSuggestions(
+        input: String,
+        hl: String = "vi",
+        gl: String = "VN",
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("context", buildWebRemixContext(hl, gl))
+            put("input", input)
+        }
+        executePost("$BASE_URL/music/get_search_suggestions?prettyPrint=false", payload)
+    }
+
     suspend fun postNext(
         videoId: String,
         playlistId: String? = null,

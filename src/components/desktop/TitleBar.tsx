@@ -3,6 +3,7 @@ import {
   Minus,
   PictureInPicture2,
   RefreshCw,
+  Smartphone,
   X,
 } from "lucide-react";
 import { MussyLogo } from "@/components/brand/MussyLogo";
@@ -16,6 +17,7 @@ import {
 import { Link } from "@/lib/router";
 import { cn } from "@/lib/utils/cn";
 import { useDesktopStore } from "@/stores/desktop-store";
+import { useLanConnectStore } from "@/stores/lan-connect-store";
 import { useTranslation } from "@/stores/language-store";
 import { useYtMusicStore } from "@/stores/ytmusic-store";
 
@@ -32,6 +34,8 @@ export function TitleBar() {
   const ytmSyncing = useYtMusicStore((s) => s.syncing);
   const openLogin = useYtMusicStore((s) => s.openLogin);
   const syncAll = useYtMusicStore((s) => s.syncAll);
+  const lanPairedPeer = useLanConnectStore((s) => s.pairedPeer);
+  const openLanModal = useLanConnectStore((s) => s.openModal);
 
   const inTauri = isTauriRuntime();
 
@@ -99,6 +103,41 @@ export function TitleBar() {
             <span>{language === "vi" ? "Đồng bộ YT Music" : "Sync YT Music"}</span>
           </button>
         )}
+
+        {/* Mussy Connect (Phone ↔ PC Instant Sync & Playback Handoff) */}
+        <button
+          type="button"
+          onClick={openLanModal}
+          title={
+            lanPairedPeer
+              ? language === "vi"
+                ? `Đang kết nối với ${lanPairedPeer.deviceName} — Bấm để phát tiếp / đồng bộ`
+                : `Live linked with ${lanPairedPeer.deviceName}`
+              : language === "vi"
+                ? "Kết nối nhanh với điện thoại bằng mã 6 số hoặc QR"
+                : "Quick pair with phone via 6-digit PIN or QR"
+          }
+          className={cn(
+            "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors",
+            lanPairedPeer
+              ? "border border-emerald-500/35 bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/22"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
+          )}
+        >
+          <Smartphone size={12} />
+          {lanPairedPeer ? (
+            <>
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              <span className="max-w-[96px] truncate">
+                {lanPairedPeer.deviceName}
+              </span>
+            </>
+          ) : (
+            <span className="hidden sm:inline">
+              {language === "vi" ? "Kết nối ĐT" : "Connect"}
+            </span>
+          )}
+        </button>
 
         {/* Toggle Desktop Floating Widget */}
         <button

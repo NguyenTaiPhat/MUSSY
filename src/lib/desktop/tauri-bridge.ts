@@ -471,7 +471,61 @@ export interface LanSyncServerStatus {
   pin: string;
   shareUrl: string;
   syncEndpointUrl: string;
+  deviceId?: string;
+  deviceName?: string;
   lastEventMessage: string | null;
+}
+
+export interface DiscoveredLanPeer {
+  deviceId: string;
+  deviceName: string;
+  platform: string;
+  ip: string;
+  port: number;
+}
+
+export interface PairedLanPeer {
+  deviceId: string;
+  deviceName: string;
+  platform: string;
+  ip: string;
+  port: number;
+  pin: string;
+  connectedAtMs: number;
+}
+
+export interface LanConnectState {
+  server: LanSyncServerStatus;
+  pairedPeer: PairedLanPeer | null;
+}
+
+export interface LanPlaybackTrackPayload {
+  id: string;
+  videoId: string;
+  title: string;
+  artistName: string;
+  albumTitle?: string | null;
+  coverUrl?: string | null;
+  durationSec: number;
+}
+
+export interface LanPlaybackSyncPayload {
+  eventId: string;
+  originDeviceId: string;
+  originName: string;
+  sentAtMs: number;
+  action: "handoff" | "sync" | "pause" | "resume" | "seek";
+  track: LanPlaybackTrackPayload | null;
+  queue: LanPlaybackTrackPayload[];
+  queueIndex: number;
+  positionMs: number;
+  isPlaying: boolean;
+  autoPlay: boolean;
+}
+
+export interface LanPairResult {
+  pairedPeer: PairedLanPeer;
+  remotePlayback: LanPlaybackSyncPayload | null;
 }
 
 export async function startLanSyncServer(
@@ -492,8 +546,57 @@ export async function getLanSyncStatus(): Promise<LanSyncServerStatus | null> {
   return safeInvoke<LanSyncServerStatus>("lan_sync_status");
 }
 
+export async function getLanConnectState(): Promise<LanConnectState | null> {
+  return safeInvoke<LanConnectState>("lan_sync_get_connect_state");
+}
+
 export async function updateLanSyncSnapshot(bundleJson: string): Promise<void> {
   await safeInvoke("lan_sync_update_snapshot", { bundleJson });
+}
+
+export async function updateLanPlaybackSnapshot(
+  playbackJson: string | null,
+): Promise<void> {
+  await safeInvoke("lan_sync_update_playback_snapshot", { playbackJson });
+}
+
+export async function discoverLanPeers(): Promise<DiscoveredLanPeer[]> {
+  const res = await safeInvoke<DiscoveredLanPeer[]>("lan_sync_discover_peers");
+  return Array.isArray(res) ? res : [];
+}
+
+export async function pairLanByPin(params: {
+  pin: string;
+  hostOrUrl?: string | null;
+  bundleJson: string;
+  playbackJson?: string | null;
+}): Promise<LanPairResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Kết nối LAN yêu cầu ứng dụng Mussy Desktop.");
+  }
+  return invoke<LanPairResult>("lan_sync_pair_by_pin", {
+    pin: params.pin,
+    hostOrUrl: params.hostOrUrl ?? null,
+    bundleJson: params.bundleJson,
+    playbackJson: params.playbackJson ?? null,
+  });
+}
+
+export async function unpairLanPeer(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await safeInvoke("lan_sync_unpair");
+}
+
+export async function pushLanPlayback(playbackJson: string): Promise<boolean> {
+  const ok = await safeInvoke<boolean>("lan_sync_push_playback", {
+    playbackJson,
+  });
+  return ok ?? false;
+}
+
+export async function sendLanRemoteControl(command: string): Promise<boolean> {
+  const ok = await safeInvoke<boolean>("lan_sync_send_control", { command });
+  return ok ?? false;
 }
 
 export async function pullFromLanPeer(

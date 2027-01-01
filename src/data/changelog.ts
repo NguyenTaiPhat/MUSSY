@@ -40,6 +40,56 @@ export {
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: "1.0.36",
+    tag: "v1.0.36",
+    date: "2027-01-01",
+    title: {
+      vi: "Mussy Connect — Nhập mã PIN 6 số không cần IP & Phát tiếp nhạc tức thời 2 chiều với Android",
+      en: "Mussy Connect — Zero-IP 6-Digit PIN Pairing & Instant Two-Way Playback Handoff with Android",
+    },
+    summary: {
+      vi: "Nâng cấp hoàn toàn kết nối PC ↔ Điện thoại thành Mussy Connect: tự động tìm thiết bị Mussy trong mạng Wi-Fi để ghép đôi chỉ bằng mã PIN 6 số hoặc quét QR trên Android, tự động phát tiếp đúng bài và vị trí mili-giây đang nghe trên điện thoại theo thời gian thực, đồng thời sửa lỗi nút xám tàng hình trên hộp thoại LAN.",
+      en: "Upgrades PC ↔ Phone connectivity into Mussy Connect: zero-config LAN discovery lets you pair using only a 6-digit PIN or Android's built-in QR scanner, picks up whatever your phone is playing at the exact millisecond with live sync and 1-tap speaker handoff, plus fixes the blank gray button in the LAN modal.",
+    },
+    highlights: [
+      {
+        vi: "Nhập mã PIN 6 số là nối, không cần gõ IP:Port — tự quét thiết bị Mussy cùng Wi-Fi qua UDP (cổng 45679), hỗ trợ chọn nhanh thiết bị tìm thấy hoặc quét QR trực tiếp từ Mussy Android v1.0.2",
+        en: "Zero-IP 6-digit PIN pairing: automatically discovers Mussy devices on your Wi-Fi via UDP (port 45679), with instant device chips and direct QR scanning from Mussy Android v1.0.2",
+      },
+      {
+        vi: "Phát tiếp & đồng bộ nhạc tức thời 2 chiều: điện thoại đang nghe bài gì thì máy tính tự nhận bài và phát tiếp đúng giây đang dở (có bù độ trễ mạng), tự tạm dừng loa bên kia tránh phát đè, kèm nút 1 chạm chuyển loa và nút kết nối nhanh ngay trên thanh tiêu đề",
+        en: "Real-time two-way playback continuity: PC picks up your phone's current track and position with latency compensation, auto-pauses the other speaker to prevent echo, plus 1-tap Handoff and a live Connect pill in the TitleBar",
+      },
+      {
+        vi: "Sửa dứt điểm lỗi nút xám mất chữ trong hộp thoại LAN Sync (đổi sang đúng token --bg-canvas / --cta-primary-bg / --cta-primary-ink) và tự động mở cổng LAN ngay khi mở cửa sổ kết nối",
+        en: "Fixed the invisible gray CTA button in the LAN Sync modal (migrated off missing --canvas-rgb to valid --cta-primary-bg / --cta-primary-ink tokens) and auto-starts LAN discovery when opening the modal",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung giao thức Mussy Connect trong lõi Rust (lan_sync.rs): UDP discovery cổng 45679 (không phát PIN ra mạng), các endpoint ghép đôi 2 chiều /info, /pair, /unpair, /playback, /control cùng 7 lệnh Tauri mới để ghép PIN 6 số và đồng bộ trạng thái phát tức thời.",
+          en: "Implemented Mussy Connect in Rust (lan_sync.rs): UDP port 45679 discovery (PIN never broadcast), mutual HTTP /info, /pair, /unpair, /playback, and /control endpoints, plus 7 Tauri commands for 6-digit PIN pairing and live playback continuity.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm kho trạng thái toàn cục (lan-connect-store.ts), cầu đồng bộ phát nhạc (DesktopSyncBridge.tsx) và nút truy cập nhanh Mussy Connect kèm chấm xanh trạng thái ngay trên thanh tiêu đề (TitleBar.tsx) với chế độ tự bám theo & chống phát đè 2 loa.",
+          en: "Added global Mussy Connect store (lan-connect-store.ts), continuous playback bridge (DesktopSyncBridge.tsx), and a live-status Connect button in the TitleBar with follow mode, 1-tap Handoff, and single-speaker auto-pause.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa lỗi nút chính bị xám tàng hình chữ trong LanSyncModal.tsx do dùng biến màu --canvas-rgb không tồn tại; thiết kế lại giao diện hộp thoại gọn gàng với ô nhập 6 số lớn, danh sách máy tự tìm thấy và phần nhập IP/QR thủ công gập gọn.",
+          en: "Fixed the invisible gray button in LanSyncModal.tsx caused by an undefined --canvas-rgb token; streamlined the modal with an oversized 6-digit PIN input, live discovered-device chips, and collapsible manual IP/QR fallback.",
+        },
+      },
+    ],
+  },
+  {
     version: "1.0.35",
     tag: "v1.0.35",
     date: "2027-01-01",

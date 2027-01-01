@@ -1,10 +1,14 @@
 package com.nguyentaiphat.mussy.feature.home
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,18 +30,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
@@ -55,6 +67,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,9 +83,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.nguyentaiphat.mussy.core.designsystem.component.MussyLogoMark
 import com.nguyentaiphat.mussy.core.designsystem.component.MussyPulseLoader
 import com.nguyentaiphat.mussy.core.designsystem.component.MussySheetSystemBars
@@ -81,9 +97,11 @@ import com.nguyentaiphat.mussy.core.designsystem.theme.MussyBadgeStyle
 import com.nguyentaiphat.mussy.core.designsystem.theme.MussyMonoStyle
 import com.nguyentaiphat.mussy.core.sync.ApkUpdateState
 import com.nguyentaiphat.mussy.core.sync.ChangelogCategory
+import com.nguyentaiphat.mussy.core.sync.DiscoveredLanPeer
 import com.nguyentaiphat.mussy.core.sync.LanSyncServerState
 import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
 import com.nguyentaiphat.mussy.core.sync.MussyChangelog
+import com.nguyentaiphat.mussy.core.sync.PairedLanPeer
 import com.nguyentaiphat.mussy.core.sync.QrMatrix
 import com.nguyentaiphat.mussy.core.sync.UpdateReleaseInfo
 import com.nguyentaiphat.mussy.core.sync.VietQrGenerator
@@ -153,6 +171,7 @@ internal fun SettingsSyncBackupCard(
     isEn: Boolean,
     syncBusy: Boolean,
     lanRunning: Boolean,
+    pairedPeerName: String? = null,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
     onOpenLanSync: () -> Unit,
@@ -244,35 +263,52 @@ internal fun SettingsSyncBackupCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (lanRunning) colors.statusPositive.copy(alpha = 0.14f) else colors.accent.copy(alpha = 0.12f))
+                .background(if (pairedPeerName != null || lanRunning) colors.statusPositive.copy(alpha = 0.14f) else colors.accent.copy(alpha = 0.12f))
                 .clickable(onClick = onOpenLanSync)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.QrCode2,
+                imageVector = Icons.Rounded.QrCodeScanner,
                 contentDescription = null,
-                tint = if (lanRunning) colors.statusPositive else colors.accent,
+                tint = if (pairedPeerName != null || lanRunning) colors.statusPositive else colors.accent,
                 modifier = Modifier.size(21.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isEn) "Wi-Fi LAN QR Sync" else "Đồng bộ Wi-Fi LAN (Mã QR & Web)",
+                    text = if (isEn) "Mussy Connect · Quick Pair & Handoff" else "Mussy Connect · Quét QR / Mã 6 số & Phát tiếp",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (lanRunning) colors.statusPositive else colors.accent,
+                    color = if (pairedPeerName != null || lanRunning) colors.statusPositive else colors.accent,
                 )
                 Text(
-                    text = if (lanRunning) {
-                        if (isEn) "LAN server active · Tap to view QR & PIN" else "Máy chủ LAN đang mở · Chạm để xem QR & mã PIN"
-                    } else {
-                        if (isEn) "Sync directly with Windows PC or phone on same Wi-Fi" else "Đồng bộ trực tiếp với máy tính Windows hoặc điện thoại cùng Wi-Fi"
+                    text = when {
+                        pairedPeerName != null -> if (isEn) {
+                            "Live linked with $pairedPeerName · Tap to hand off or sync"
+                        } else {
+                            "Đang kết nối trực tiếp với $pairedPeerName · Chạm để quản lý"
+                        }
+                        lanRunning -> if (isEn) {
+                            "LAN portal active · Tap to scan QR or enter 6-digit PIN"
+                        } else {
+                            "Cổng LAN đang mở · Chạm để quét QR hoặc nhập mã 6 số"
+                        }
+                        else -> if (isEn) {
+                            "Scan PC QR or enter 6-digit PIN — music continues instantly"
+                        } else {
+                            "Quét QR hoặc nhập mã 6 số — nhạc đang nghe tự phát tiếp trên PC"
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary,
                 )
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.accent, modifier = Modifier.size(20.dp))
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                null,
+                tint = if (pairedPeerName != null || lanRunning) colors.statusPositive else colors.accent,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -648,16 +684,47 @@ internal fun SettingsAboutUpdaterSupportCard(
 internal fun LanSyncBottomSheet(
     isEn: Boolean,
     lanState: LanSyncServerState,
+    pairedPeer: PairedLanPeer?,
+    discoveredPeers: List<DiscoveredLanPeer>,
+    liveFollowEnabled: Boolean,
     syncBusy: Boolean,
+    onAutoStartAndDiscover: () -> Unit,
+    onDiscoverPeers: () -> Unit,
     onStartServer: () -> Unit,
     onStopServer: () -> Unit,
-    onPullFromPeer: (hostOrUrl: String, pin: String) -> Unit,
+    onPairByPin: (pin: String, explicitHostOrUrl: String?) -> Unit,
+    onUnpair: () -> Unit,
+    onHandoffToPeer: () -> Unit,
+    onTwoWaySyncPaired: () -> Unit,
+    onToggleLiveFollow: (Boolean) -> Unit,
     onCopyUrl: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalMussyColors.current
-    var peerAddress by remember { mutableStateOf("") }
-    var peerPin by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var pinInput by remember { mutableStateOf("") }
+    var manualAddress by remember { mutableStateOf("") }
+    var showManualIp by remember { mutableStateOf(false) }
+    var selectedPeer by remember { mutableStateOf<DiscoveredLanPeer?>(null) }
+    var showScanner by remember { mutableStateOf(false) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            showScanner = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        onAutoStartAndDiscover()
+    }
+
+    LaunchedEffect(discoveredPeers) {
+        if (discoveredPeers.size == 1 && selectedPeer == null) {
+            selectedPeer = discoveredPeers.first()
+        }
+    }
 
     val qrMatrix = remember(lanState.shareUrl) {
         if (lanState.shareUrl.isNotBlank()) {
@@ -665,57 +732,419 @@ internal fun LanSyncBottomSheet(
         } else null
     }
 
+    if (showScanner) {
+        QrScannerDialog(
+            isEn = isEn,
+            onQrDetected = { rawQr ->
+                showScanner = false
+                onPairByPin("", rawQr)
+            },
+            onDismiss = { showScanner = false },
+        )
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.bgCardSolid,
         contentColor = colors.textPrimary,
-        scrimColor = Color.Black.copy(alpha = 0.65f),
+        scrimColor = Color.Black.copy(alpha = 0.68f),
     ) {
         MussySheetSystemBars()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Wifi, null, tint = colors.accent, modifier = Modifier.size(22.dp))
-                    Text(
-                        text = if (isEn) "Wi-Fi LAN Sync" else "Đồng bộ Wi-Fi LAN",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary,
+                    Icon(
+                        imageVector = Icons.Rounded.Wifi,
+                        contentDescription = null,
+                        tint = if (pairedPeer != null) colors.statusPositive else colors.accent,
+                        modifier = Modifier.size(22.dp),
                     )
+                    Column {
+                        Text(
+                            text = if (isEn) "Mussy Connect" else "Mussy Connect",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = if (isEn) "6-digit PIN / QR · Instant Playback Handoff" else "Quét QR / Mã 6 số · Phát tiếp tức thời",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary,
+                        )
+                    }
                 }
+                if (syncBusy) {
+                    MussyPulseLoader(color = colors.accent, barWidth = 2.5.dp, maxHeight = 16.dp)
+                }
+            }
+
+            // Active Paired Session Card
+            if (pairedPeer != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.statusPositive.copy(alpha = 0.11f))
+                        .border(1.dp, colors.statusPositive.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(colors.statusPositive.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Computer,
+                                contentDescription = null,
+                                tint = colors.statusPositive,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = pairedPeer.deviceName,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${if (isEn) "Live linked" else "Đã kết nối trực tiếp"} · ${pairedPeer.ip}:${pairedPeer.port}",
+                                style = MussyMonoStyle.copy(fontSize = 11.sp),
+                                color = colors.statusPositive,
+                            )
+                        }
+                    }
+
+                    // Primary 1-tap Handoff to PC button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accent)
+                            .clickable(enabled = !syncBusy, onClick = onHandoffToPeer)
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = colors.accentInk, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isEn) "Continue Playback on ${pairedPeer.deviceName}" else "Phát tiếp nhạc đang nghe trên ${pairedPeer.deviceName}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.accentInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    // Live Follow toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(colors.bgCard.copy(alpha = 0.7f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Instant Live Sync" else "Tự động đồng bộ phát tức thời",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = if (isEn) "Songs played here continue on PC automatically" else "Bấm bài nào trên máy này, PC tự phát tiếp đúng giây",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        Switch(
+                            checked = liveFollowEnabled,
+                            onCheckedChange = onToggleLiveFollow,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = colors.accentInk,
+                                checkedTrackColor = colors.accent,
+                            ),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.bgRaised)
+                                .border(1.dp, colors.borderHairline, RoundedCornerShape(10.dp))
+                                .clickable(enabled = !syncBusy, onClick = onTwoWaySyncPaired)
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Sync, null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (isEn) "Sync Library" else "Đồng bộ thư viện",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.statusNegative.copy(alpha = 0.14f))
+                                .clickable(enabled = !syncBusy, onClick = onUnpair)
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.LinkOff, null, tint = colors.statusNegative, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (isEn) "Disconnect" else "Ngắt kết nối",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.statusNegative,
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Fast Connect Actions: 1) Scan PC QR via Camera
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (lanState.running) colors.statusNegative.copy(alpha = 0.16f) else colors.accent)
-                        .clickable { if (lanState.running) onStopServer() else onStartServer() }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.accent)
+                        .clickable(enabled = !syncBusy) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                showScanner = true
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        }
+                        .padding(vertical = 13.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.QrCodeScanner, null, tint = colors.accentInk, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isEn) "Scan QR on Mussy PC" else "Quét mã QR trên máy tính",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accentInk,
+                    )
+                }
+
+                // 2) Enter 6-Digit PIN (Zero IP!) + auto-discovered PCs
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(colors.bgRaised)
+                        .border(1.dp, colors.borderHairline, RoundedCornerShape(15.dp))
+                        .padding(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (isEn) "Or enter 6-digit PIN from PC" else "Hoặc nhập mã 6 số từ máy tính",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.bgCard)
+                                .clickable(onClick = onDiscoverPeers)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, tint = colors.accent, modifier = Modifier.size(13.dp))
+                            Text(
+                                text = if (isEn) "Scan Wi-Fi" else "Quét Wi-Fi",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.accent,
+                            )
+                        }
+                    }
+
+                    if (discoveredPeers.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(discoveredPeers, key = { it.deviceId }) { peer ->
+                                val active = selectedPeer?.deviceId == peer.deviceId
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (active) colors.accent.copy(alpha = 0.18f) else colors.bgCard)
+                                        .border(
+                                            1.dp,
+                                            if (active) colors.accent else colors.borderHairline,
+                                            CircleShape,
+                                        )
+                                        .clickable { selectedPeer = if (active) null else peer }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Computer,
+                                        null,
+                                        tint = if (active) colors.accent else colors.textSecondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "${peer.deviceName} · ${peer.ip}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = if (active) colors.accent else colors.textPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { raw -> pinInput = raw.filter { it.isDigit() }.take(6) },
+                        placeholder = {
+                            Text(
+                                text = "• • • • • •",
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                                style = MussyMonoStyle.copy(fontSize = 18.sp),
+                            )
+                        },
+                        textStyle = MussyMonoStyle.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            letterSpacing = 6.sp,
+                            color = colors.textPrimary,
+                        ),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    val canPair = !syncBusy && (pinInput.length == 6 || manualAddress.contains("token="))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (canPair) colors.ctaPrimaryBg else colors.bgCard)
+                            .clickable(enabled = canPair) {
+                                val target = manualAddress.trim().takeIf { it.isNotEmpty() }
+                                    ?: selectedPeer?.let { "${it.ip}:${it.port}" }
+                                onPairByPin(pinInput, target)
+                            }
+                            .padding(vertical = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Link,
+                            null,
+                            tint = if (canPair) colors.ctaPrimaryInk else colors.textMuted,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isEn) "Pair & Continue Playback" else "Kết nối nhanh & Phát tiếp",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (canPair) colors.ctaPrimaryInk else colors.textMuted,
+                        )
+                    }
+
+                    Text(
+                        text = if (showManualIp) {
+                            if (isEn) "Hide manual IP:Port" else "Ẩn nhập IP:Cổng thủ công"
+                        } else {
+                            if (isEn) "Router blocking scan? Enter IP:Port manually" else "Wi-Fi chặn tự dò? Nhập IP:Cổng thủ công"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        modifier = Modifier.clickable { showManualIp = !showManualIp },
+                    )
+                    if (showManualIp) {
+                        OutlinedTextField(
+                            value = manualAddress,
+                            onValueChange = { manualAddress = it },
+                            placeholder = { Text("192.168.1.17:64101") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
+
+            // This phone's own 6-digit PIN + QR (so PC can type phone's 6 digits!)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (isEn) "This phone's pairing code" else "Mã ghép đôi của điện thoại này",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (lanState.running) colors.statusNegative.copy(alpha = 0.14f) else colors.accent.copy(alpha = 0.15f))
+                        .clickable { if (lanState.running) onStopServer() else onStartServer() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
                         imageVector = if (lanState.running) Icons.Rounded.Stop else Icons.Rounded.Sync,
                         contentDescription = null,
-                        tint = if (lanState.running) colors.statusNegative else colors.accentInk,
-                        modifier = Modifier.size(16.dp),
+                        tint = if (lanState.running) colors.statusNegative else colors.accent,
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = if (lanState.running) {
-                            if (isEn) "Stop" else "Dừng phát"
+                            if (isEn) "Stop" else "Tắt cổng"
                         } else {
-                            if (isEn) "Start Share" else "Mở cổng LAN"
+                            if (isEn) "Start" else "Bật cổng"
                         },
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (lanState.running) colors.statusNegative else colors.accentInk,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (lanState.running) colors.statusNegative else colors.accent,
                     )
                 }
             }
@@ -724,9 +1153,9 @@ internal fun LanSyncBottomSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(15.dp))
                         .background(colors.bgRaised)
-                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        .border(1.dp, colors.borderHairline, RoundedCornerShape(15.dp))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -734,41 +1163,41 @@ internal fun LanSyncBottomSheet(
                     StyledQrCodeCanvas(
                         matrix = qrMatrix,
                         showMussyBadge = false,
-                        modifier = Modifier.size(132.dp),
+                        modifier = Modifier.size(108.dp),
                     )
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
-                            text = if (isEn) "Open on PC / Phone Browser:" else "Mở trên trình duyệt PC / máy khác:",
+                            text = if (isEn) "Enter this 6-digit PIN on PC:" else "Nhập 6 số này trên Mussy PC:",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textMuted,
                         )
                         Text(
-                            text = "${lanState.localIp}:${lanState.port}",
-                            style = MussyMonoStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary,
+                            text = lanState.pin,
+                            style = MussyMonoStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
+                            color = colors.accent,
                         )
                         Text(
-                            text = "PIN: ${lanState.pin}",
-                            style = MussyMonoStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                            color = colors.accent,
+                            text = "${lanState.localIp}:${lanState.port}",
+                            style = MussyMonoStyle.copy(fontSize = 11.5.sp),
+                            color = colors.textSecondary,
                         )
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(colors.accent.copy(alpha = 0.15f))
+                                .background(colors.bgCard)
                                 .clickable { onCopyUrl(lanState.shareUrl) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.ContentCopy, null, tint = colors.accent, modifier = Modifier.size(13.dp))
                             Text(
-                                text = if (isEn) "Copy LAN URL" else "Chép link đồng bộ",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.accent,
+                                text = if (isEn) "Copy LAN link" else "Chép link LAN",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textPrimary,
                             )
                         }
                     }
@@ -776,62 +1205,8 @@ internal fun LanSyncBottomSheet(
                 lanState.lastEventMessage?.let { ev ->
                     Text(ev, style = MaterialTheme.typography.bodySmall, color = colors.statusPositive)
                 }
-            } else {
-                Text(
-                    text = if (isEn) {
-                        "Tap 'Start Share' to open a local Wi-Fi portal with QR + PIN so Windows PC or another phone can push/pull .mussy-sync.json directly."
-                    } else {
-                        "Bấm 'Mở cổng LAN' để tạo mã QR & cổng web Wi-Fi nội bộ, giúp máy tính Windows hoặc điện thoại khác tải/gửi trực tiếp .mussy-sync.json."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                )
             }
 
-            HorizontalDivider(thickness = 1.dp, color = colors.borderHairline)
-
-            Text(
-                text = if (isEn) "Or pull from another Mussy device" else "Hoặc nhận từ thiết bị Mussy khác",
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.textPrimary,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = peerAddress,
-                    onValueChange = { peerAddress = it },
-                    placeholder = { Text("192.168.1.x:port") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.5f),
-                )
-                OutlinedTextField(
-                    value = peerPin,
-                    onValueChange = { peerPin = it },
-                    placeholder = { Text("PIN") },
-                    singleLine = true,
-                    modifier = Modifier.weight(0.9f),
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (peerAddress.isNotBlank() && !syncBusy) colors.ctaPrimaryBg else colors.bgRaised)
-                    .clickable(enabled = peerAddress.isNotBlank() && !syncBusy) {
-                        onPullFromPeer(peerAddress, peerPin)
-                    }
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (isEn) "Pull & Merge from LAN Peer" else "Nhận & Gộp dữ liệu qua LAN",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (peerAddress.isNotBlank() && !syncBusy) colors.ctaPrimaryInk else colors.textMuted,
-                )
-            }
             Spacer(Modifier.height(8.dp))
         }
     }

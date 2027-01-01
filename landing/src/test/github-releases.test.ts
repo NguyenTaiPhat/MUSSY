@@ -13,17 +13,17 @@ describe("github-releases parser & fetcher", () => {
     window.sessionStorage.clear();
   });
 
-  it("includes curated bilingual changelogs for v1.0.5 through v1.0.35 without boilerplate", () => {
-    for (let patch = 5; patch <= 35; patch += 1) {
+  it("includes curated bilingual changelogs for v1.0.5 through v1.0.36 without boilerplate", () => {
+    for (let patch = 5; patch <= 36; patch += 1) {
       const tag = `v1.0.${patch}`;
       const entry = CURATED_RELEASES.find((r) => r.tag === tag);
       expect(entry, `Missing curated release ${tag}`).toBeDefined();
       expect(entry!.changes.length).toBeGreaterThanOrEqual(2);
       expect(isGenericReleaseBody(entry!.summary.vi)).toBe(false);
     }
-    expect(CURATED_RELEASES[0]?.tag).toBe("v1.0.35");
+    expect(CURATED_RELEASES[0]?.tag).toBe("v1.0.36");
     expect(CURATED_RELEASES[0]?.isLatest).toBe(true);
-    expect(CURATED_RELEASES[1]?.tag).toBe("v1.0.34");
+    expect(CURATED_RELEASES[1]?.tag).toBe("v1.0.35");
     expect(CURATED_RELEASES[1]?.isLatest).toBe(false);
   });
 
@@ -126,7 +126,7 @@ describe("github-releases parser & fetcher", () => {
     expect(parsed[0]?.changes[0]?.text.vi).toBe("Added 10-band studio equalizer");
     expect(parsed[0]?.changes[1]?.category).toBe("fix");
     expect(parsed[0]?.changes[1]?.text.vi).toBe("Fixed tray icon tooltip on Windows 11");
-    expect(parsed[1]?.tag).toBe("v1.0.35");
+    expect(parsed[1]?.tag).toBe("v1.0.36");
     expect(parsed[1]?.isLatest).toBe(false);
   });
 
@@ -165,7 +165,7 @@ describe("github-releases parser & fetcher", () => {
           json: async () => mockReleasesApi,
         } as Response;
       }
-      if (url.includes("/compare/v1.0.35...v1.0.99")) {
+      if (url.includes("/compare/v1.0.36...v1.0.99")) {
         return {
           ok: true,
           json: async () => ({
@@ -239,11 +239,11 @@ describe("github-releases parser & fetcher", () => {
   it("falls through from HTML/404 /api/releases response to direct GitHub Releases API", async () => {
     const directApiReleases: GitHubReleaseApiItem[] = [
       {
-        tag_name: "v1.0.35",
-        name: "Mussy v1.0.35",
+        tag_name: "v1.0.36",
+        name: "Mussy v1.0.36",
         body: "- feat(ui): improved glass blur curve",
-        html_url: "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/v1.0.35",
-        published_at: "2027-01-01T10:25:00Z",
+        html_url: "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/v1.0.36",
+        published_at: "2027-01-01T11:30:00Z",
         draft: false,
         prerelease: false,
         assets: [],
@@ -276,7 +276,7 @@ describe("github-releases parser & fetcher", () => {
     });
 
     expect(result.source).toBe("live");
-    expect(result.releases[0]?.tag).toBe("v1.0.35");
+    expect(result.releases[0]?.tag).toBe("v1.0.36");
   });
 
   it("parses GitHub releases.atom XML and enriches installer URLs from latest.json", () => {
@@ -340,7 +340,7 @@ describe("github-releases parser & fetcher", () => {
     ]);
 
     expect(merged.some((r) => r.tag.includes("android"))).toBe(false);
-    expect(merged[0]?.tag).toBe("v1.0.35");
+    expect(merged[0]?.tag).toBe("v1.0.36");
   });
 
   it("falls back cleanly to curated releases when GitHub API returns 403 or network fails", async () => {
@@ -353,6 +353,6 @@ describe("github-releases parser & fetcher", () => {
 
     expect(result.source).toBe("fallback");
     expect(result.releases).toHaveLength(CURATED_RELEASES.length);
-    expect(result.releases[0]?.tag).toBe("v1.0.35");
+    expect(result.releases[0]?.tag).toBe("v1.0.36");
   });
 });

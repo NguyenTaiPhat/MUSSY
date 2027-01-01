@@ -35,12 +35,12 @@ export const COPY = {
       headingLead: "Giao diện thật,",
       headingAccent: "trên cả máy tính & điện thoại.",
       subtitle:
-        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.35 (Windows) và Mussy Android v1.0.1 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
-      authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.35 (1280×820)",
-      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.0.1 trên máy thật",
+        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.36 (Windows) và Mussy Android v1.0.2 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
+      authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.36 (1280×820)",
+      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.0.2 trên máy thật",
       platformDesktop: "Máy tính",
       platformMobile: "Điện thoại",
-      mobilePeekBadge: "Android v1.0.1 · Xem demo điện thoại",
+      mobilePeekBadge: "Android v1.0.2 · Xem demo điện thoại",
       zoomLabel: "Phóng to",
       clickToExpand: "Bấm để xem toàn màn hình",
       previewLight: "Xem bản Sáng",
@@ -71,14 +71,14 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Chính thức · Native Android APK v1.0.1",
-        title: "Mussy cho Android — Siêu mượt 120Hz, Phát nhạc tức thì & Tự cập nhật OTA",
+        badge: "Chính thức · Native Android APK v1.0.2",
+        title: "Mussy cho Android — Mussy Connect 6 số, Tìm kiếm thông minh & Siêu mượt 120Hz",
         description:
-          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: tải & phát nhạc tức thì (~0.3s, tự hồi phục ngầm không còn Source error), tự động thông báo & cập nhật 1 chạm trong app (OTA + SHA-256), tối ưu 120Hz, lời bài hát đa nguồn, đồng bộ 2 chiều LAN QR với máy tính và Sound Studio DSP 32-bit.",
+          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: Mussy Connect ghép đôi tức thì qua PIN 6 số (không cần IP) hoặc quét QR trực tiếp trong app để phát tiếp nhạc 2 chiều với PC, màn hình Tìm kiếm mới giàu nội dung & gợi ý trực tiếp, phát nhạc ~0.3s không còn Source error và tự cập nhật OTA 1 chạm.",
         bullets: [
-          "Phát nhạc tức thì (~0.3s) & tự hồi phục chunk ngầm khi gặp HTTP 403/410 giữa bài — loại bỏ hoàn toàn Source error",
-          "Tự động thông báo & cập nhật 1 chạm trong app (OTA + kiểm tra nền 12h + xác thực SHA-256) và Đồng bộ LAN 2 chiều với máy tính",
-          "Lời bài hát đua song song đa nguồn (YouTube Music Timed, LRCLIB, NetEase, YouTube CC) + bù MV, Slowed & Bluetooth",
+          "Mussy Connect kết nối siêu nhanh với PC (nhập mã PIN 6 số hoặc quét QR ngay trong app) & phát tiếp nhạc tức thời 2 chiều",
+          "Trang Tìm kiếm hoàn toàn mới: gợi ý trực tiếp YouTube Music, xu hướng 1 chạm, nghe lại gần đây, nghệ sĩ & 12 thẻ thể loại ảnh bay",
+          "Phát nhạc tức thì (~0.3s) không còn Source error, tự cập nhật OTA 1 chạm (SHA-256) & lời bài hát đa nguồn chuẩn nhịp",
           "Tối ưu 120Hz thực sự: biến hình MiniPlayer↔Player, Dynamic Accent WCAG, ART Baseline Profile & Sound Studio DSP 32-bit",
         ],
         downloadCta: "Tải ngay Android APK",
@@ -157,7 +157,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Tệp APK độc lập đã ký số",
         status: "Sẵn sàng",
         description:
-          "Bản v1.0.1 viết bằng Jetpack Compose & Media3: phát nhạc tức thì (~0.3s, hết Source error), tự động thông báo & cập nhật OTA trong app, đồng bộ Wi-Fi LAN 2 chiều với máy tính, siêu mượt 120Hz, lời bài hát đa nguồn và Sound Studio DSP 32-bit.",
+          "Bản v1.0.2 viết bằng Jetpack Compose & Media3: Mussy Connect ghép đôi PIN 6 số + quét QR phát tiếp nhạc tức thời 2 chiều với PC, trang Tìm kiếm khám phá mới kèm gợi ý trực tiếp, phát nhạc ~0.3s hết Source error và cập nhật OTA 1 chạm.",
         downloadCta: "Tải trực tiếp (.APK)",
         downloadingCta: "Đang tải tệp APK...",
         sourceCta: "Xem mã nguồn Android",
@@ -177,7 +177,7 @@ export const COPY = {
         step1: "Mở tệp cài đặt vừa tải xuống ở góc trình duyệt.",
         step2:
           "Nếu Windows SmartScreen hiện cảnh báo cho phần mềm mã nguồn mở mới, chọn \"More info\" → \"Run anyway\".",
-        apkStep1: "Mở tệp Mussy-v1.0.1-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
+        apkStep1: "Mở tệp Mussy-v1.0.2-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
         apkStep2:
           "Nếu Android hỏi quyền cài ứng dụng không xác định, bật \"Cho phép từ nguồn này\" rồi bấm Cài đặt.",
         fallbackLink: "Tải lại hoặc mở trang GitHub Release",
@@ -195,11 +195,11 @@ export const COPY = {
       roadmapTitle: "Lộ trình cập nhật đang triển khai",
       roadmapItems: [
         {
-          title: "Android APK chính thức (v1.0.1) & Đồng bộ LAN 2 chiều",
+          title: "Android APK chính thức (v1.0.2) & Mussy Connect 2 chiều",
           status: "Đã phát hành",
           tone: "ready" as const,
           detail:
-            "Bản v1.0.1 tối ưu phát nhạc tức thì (~0.3s, tự hồi phục ngầm hết Source error), tự động cập nhật OTA 1 chạm trong app, đồng bộ Wi-Fi LAN QR / .mussy-sync.json 1:1 với Desktop v1.0.35, siêu mượt 120Hz, lời đa nguồn & Sound Studio DSP.",
+            "Bản v1.0.2 ra mắt Mussy Connect (nhập PIN 6 số không cần IP + quét QR trong app + phát tiếp nhạc tức thời PC ↔ Điện thoại cùng Desktop v1.0.36), đại tu màn hình Tìm kiếm với gợi ý trực tiếp, phát nhạc ~0.3s & cập nhật OTA 1 chạm.",
         },
         {
           title: "Sound Studio DSP & 4 Desktop Widget tràn viền",
@@ -307,12 +307,12 @@ export const COPY = {
       headingLead: "The real interface,",
       headingAccent: "across desktop & mobile.",
       subtitle:
-        "Every preview below is captured straight from Mussy Desktop v1.0.35 on Windows and Mussy Android v1.0.1 on a real device — unified frosted glass and artwork-reactive ambient motion.",
-      authenticNote: "Real capture directly from Mussy Desktop v1.0.35 (1280×820)",
-      authenticMobileNote: "Real capture directly from Mussy Android v1.0.1 on physical hardware",
+        "Every preview below is captured straight from Mussy Desktop v1.0.36 on Windows and Mussy Android v1.0.2 on a real device — unified frosted glass and artwork-reactive ambient motion.",
+      authenticNote: "Real capture directly from Mussy Desktop v1.0.36 (1280×820)",
+      authenticMobileNote: "Real capture directly from Mussy Android v1.0.2 on physical hardware",
       platformDesktop: "Desktop",
       platformMobile: "Mobile",
-      mobilePeekBadge: "Android v1.0.1 · View mobile demo",
+      mobilePeekBadge: "Android v1.0.2 · View mobile demo",
       zoomLabel: "Inspect full size",
       clickToExpand: "Click to view fullscreen",
       previewLight: "Preview Light",
@@ -343,14 +343,14 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Official · Native Android APK v1.0.1",
-        title: "Mussy for Android — Silky 120Hz, Instant Playback & In-App OTA",
+        badge: "Official · Native Android APK v1.0.2",
+        title: "Mussy for Android — Mussy Connect Handoff, Smart Search & Silky 120Hz",
         description:
-          "Built natively in Kotlin, Jetpack Compose & Media3: instant ~0.3s playback with silent mid-stream recovery (zero Source error), 1-tap in-app OTA auto-updates (SHA-256 verified), two-way Wi-Fi LAN QR sync with Desktop, 120Hz smoothness, parallel multi-source lyrics, and 32-bit Sound Studio DSP.",
+          "Built natively in Kotlin, Jetpack Compose & Media3: Mussy Connect zero-IP 6-digit PIN & built-in QR scanner for instant two-way playback handoff with PC, redesigned Search Hub with live YouTube Music suggestions, ~0.3s zero-Source-error playback, and 1-tap in-app OTA updates.",
         bullets: [
-          "Instant ~0.3s track loading & automatic mid-stream 403/410 chunk recovery — eliminating ExoPlayer Source errors",
-          "1-tap in-app OTA auto-updates (SHA-256 + 12h alerts) & two-way Wi-Fi LAN QR / .mussy-sync.json sync with Desktop",
-          "Parallel multi-source lyrics (YouTube Music Timed, LRCLIB, NetEase, YouTube CC) + MV, Slowed & Bluetooth sync",
+          "Mussy Connect instant PC pairing (6-digit PIN or built-in Camera2 QR scanner) & real-time two-way playback handoff",
+          "Redesigned Search Hub: live YouTube Music autocomplete pills, trending keywords, Jump Back In, artists & 12 floating genre cards",
+          "Instant ~0.3s playback with silent mid-stream recovery, 1-tap SHA-256 OTA updates & multi-source synced lyrics",
           "True 120Hz optimization: spring MiniPlayer↔Player morph, WCAG Dynamic Accent, ART Baseline Profile & 32-bit DSP",
         ],
         downloadCta: "Download Android APK",
@@ -429,7 +429,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Signed standalone APK",
         status: "Available",
         description:
-          "v1.0.1 native Android app built with Jetpack Compose & Media3: instant ~0.3s playback (zero Source error), 1-tap in-app OTA auto-updates, two-way Wi-Fi LAN sync with Desktop, 120Hz smoothness, multi-source Ultra-Sync lyrics & 32-bit Sound Studio DSP.",
+          "v1.0.2 native Android app built with Jetpack Compose & Media3: Mussy Connect zero-IP 6-digit PIN + built-in QR scanner for instant PC↔Phone playback handoff, redesigned Search Hub with live suggestions, ~0.3s playback & 1-tap OTA updates.",
         downloadCta: "Download directly (.APK)",
         downloadingCta: "Starting APK download...",
         sourceCta: "Browse Android source",
@@ -449,7 +449,7 @@ export const COPY = {
         step1: "Open the downloaded installer from your browser downloads bar.",
         step2:
           "If Windows SmartScreen prompts for a new open-source binary, choose \"More info\" → \"Run anyway\".",
-        apkStep1: "Open Mussy-v1.0.1-release.apk from your Android notification bar or Files app.",
+        apkStep1: "Open Mussy-v1.0.2-release.apk from your Android notification bar or Files app.",
         apkStep2:
           "If Android asks for install permission, enable \"Allow from this source\" and tap Install.",
         fallbackLink: "Retry or open GitHub Release page",
@@ -467,11 +467,11 @@ export const COPY = {
       roadmapTitle: "Active release roadmap",
       roadmapItems: [
         {
-          title: "Official Android APK (v1.0.1) & Two-Way LAN Sync",
+          title: "Official Android APK (v1.0.2) & Mussy Connect Handoff",
           status: "Shipped",
           tone: "ready" as const,
           detail:
-            "v1.0.1 native APK delivering instant ~0.3s playback with silent mid-stream recovery (zero Source error), 1-tap in-app OTA auto-updates, 1:1 Wi-Fi LAN QR / .mussy-sync.json sync with Desktop v1.0.35, 120Hz smoothness, multi-source lyrics & 32-bit DSP.",
+            "v1.0.2 native APK shipping Mussy Connect (zero-IP 6-digit PIN, built-in QR scanner & real-time PC↔Phone playback handoff with Desktop v1.0.36), redesigned Search Discovery Hub with live suggestions, ~0.3s playback & 1-tap OTA updates.",
         },
         {
           title: "Sound Studio DSP & 4 Full-Bleed Desktop Widgets",

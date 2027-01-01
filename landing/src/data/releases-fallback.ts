@@ -9,22 +9,80 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 export const ANDROID_LATEST_RELEASE = {
-  version: "1.0.1",
-  tag: "v1.0.1",
-  releaseTag: "android-v1.0.1",
-  versionCode: 12,
-  publishedAt: "2027-01-01T10:25:00Z",
-  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.1`,
+  version: "1.0.2",
+  tag: "v1.0.2",
+  releaseTag: "android-v1.0.2",
+  versionCode: 13,
+  publishedAt: "2027-01-01T11:36:00Z",
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.2`,
   asset: {
-    name: "Mussy-v1.0.1-release.apk",
-    url: "./downloads/Mussy-v1.0.1-release.apk",
-    sizeBytes: 4_535_375,
+    name: "Mussy-v1.0.2-release.apk",
+    url: "./downloads/Mussy-v1.0.2-release.apk",
+    sizeBytes: 4_666_603,
     downloadCount: 0,
     format: "apk" as const,
   },
 } as const;
 
 export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.0.2",
+    tag: "android-v1.0.2",
+    publishedAt: "2027-01-01T11:36:00Z",
+    title: {
+      vi: "Mussy Android v1.0.2 — Mussy Connect (PIN 6 số + Quét QR + Phát tiếp) & Nâng cấp Tìm kiếm",
+      en: "Mussy Android v1.0.2 — Mussy Connect (6-Digit PIN, QR Scanner & Handoff) + Rich Search Hub",
+    },
+    summary: {
+      vi: "Ra mắt Mussy Connect kết nối siêu nhanh với Mussy Desktop v1.0.36 qua mã PIN 6 số (tự tìm trong LAN không cần IP) hoặc quét QR trực tiếp trong app để phát tiếp bài đang nghe đúng mili-giây theo thời gian thực; đồng thời đại tu toàn bộ màn hình Tìm kiếm với gợi ý trực tiếp và các mục khám phá phong phú.",
+      en: "Introduces Mussy Connect for instant pairing with Mussy Desktop v1.0.36 via zero-IP 6-digit PIN or built-in Camera2 QR scanner with real-time millisecond playback handoff, plus a completely redesigned Search Hub with live YouTube Music suggestions and rich discovery shelves.",
+    },
+    highlights: [
+      {
+        vi: "Mussy Connect kết nối 1 chạm: nhập PIN 6 số không cần IP (UDP discovery cổng 45679) hoặc mở Camera quét QR trực tiếp trong app + nút kết nối nhanh trên Trang chủ",
+        en: "Zero-config Mussy Connect: pair via 6-digit PIN without typing an IP (UDP discovery port 45679) or scan QR directly with the built-in Camera2 scanner + Home quick button",
+      },
+      {
+        vi: "Phát tiếp & đồng bộ nhạc tức thời 2 chiều (PC ↔ Điện thoại): điện thoại đang nghe gì thì máy tính tự nhận bài và phát tiếp đúng giây, giữ phiên liên tục mọi màn hình & 1 chạm chuyển loa",
+        en: "Real-time two-way playback handoff (PC ↔ Phone): picks up your active track & position across screens with global background coordination, 1-tap speaker handoff & echo guard",
+      },
+      {
+        vi: "Đại tu màn hình Tìm kiếm hết trống: gợi ý autocomplete trực tiếp từ YouTube Music, Xu hướng tìm kiếm, Nghe lại gần đây, Nghệ sĩ nổi bật, 12 thẻ thể loại ảnh bay & Gợi ý phát ngay",
+        en: "Redesigned Search Hub: live YouTube Music autocomplete pills, 1-tap trending searches, Jump Back In, followed & featured artists, 12 floating genre cards & Quick Play tracks",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Ra mắt Mussy Connect (MussyLanSyncBridge + MussyConnectCoordinator + QrScannerDialog): tự phát hiện máy tính trong mạng Wi-Fi qua UDP 45679, ghép đôi chỉ bằng mã PIN 6 số hoặc máy quét QR Camera2 + ZXing tích hợp sẵn, và giữ đồng bộ trạng thái phát 2 chiều xuyên suốt mọi màn hình.",
+          en: "Shipped Mussy Connect (MussyLanSyncBridge + MussyConnectCoordinator + QrScannerDialog): UDP 45679 LAN auto-discovery, zero-IP 6-digit PIN pairing, built-in Camera2 + ZXing QR scanner, and global two-way real-time playback continuity across all screens.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Nâng cấp toàn diện trang Tìm kiếm (SearchScreen + SearchViewModel): bổ sung gợi ý từ khóa trực tiếp từ YouTube Music (music/get_search_suggestions) khi gõ, và trung tâm khám phá khi chưa nhập gồm Xu hướng tìm kiếm 1 chạm, Nghe lại gần đây, Nghệ sĩ theo dõi/nổi bật, 12 thẻ thể loại ảnh bay và Gợi ý phát ngay.",
+          en: "Overhauled SearchScreen & SearchViewModel: adds live YouTube Music autocomplete pills while typing (music/get_search_suggestions) plus a full idle discovery hub with trending search chips, Jump Back In recent plays, followed & featured artists, 12 floating genre cards, and Quick Play tracks.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Giữ kết nối Mussy Connect luôn ổn định khi rời màn hình Cài đặt (gỡ stopServer khỏi SettingsViewModel.onCleared) và bổ sung tự đóng bàn phím khi chọn gợi ý/nghệ sĩ/thể loại trên màn hình Tìm kiếm.",
+          en: "Fixed Mussy Connect dropping when navigating away from Settings (removed stopServer from SettingsViewModel.onCleared) and added clean keyboard dismissal when tapping Search chips, genres, artists, or tracks.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.2`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: ANDROID_LATEST_RELEASE.asset,
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
   {
     version: "1.0.1",
     tag: "android-v1.0.1",
@@ -78,10 +136,16 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     assets: {
       exe: null,
       msi: null,
-      apk: ANDROID_LATEST_RELEASE.asset,
+      apk: {
+        name: "Mussy-v1.0.1-release.apk",
+        url: `${GITHUB_RELEASES_URL}/download/android-v1.0.1/Mussy-v1.0.1-release.apk`,
+        sizeBytes: 4_535_375,
+        downloadCount: 0,
+        format: "apk" as const,
+      },
     },
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.0",
@@ -373,6 +437,60 @@ function buildDefaultAssets(version: string) {
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
   {
+    version: "1.0.36",
+    tag: "v1.0.36",
+    publishedAt: "2027-01-01T11:36:00Z",
+    title: {
+      vi: "Mussy Connect — Nhập mã PIN 6 số không cần IP & Phát tiếp nhạc tức thời 2 chiều với Android",
+      en: "Mussy Connect — Zero-IP 6-Digit PIN Pairing & Instant Two-Way Playback Handoff with Android",
+    },
+    summary: {
+      vi: "Nâng cấp kết nối PC ↔ Điện thoại thành Mussy Connect: tự tìm thiết bị Mussy trong mạng Wi-Fi qua UDP để ghép đôi chỉ bằng mã PIN 6 số hoặc quét QR trên Android, tự động phát tiếp bài đang nghe đúng mili-giây theo thời gian thực kèm nút chuyển loa 1 chạm, đồng thời sửa lỗi nút xám tàng hình trên hộp thoại LAN.",
+      en: "Upgrades PC ↔ Phone connectivity into Mussy Connect: zero-config UDP LAN discovery lets you pair using only a 6-digit PIN or Android's built-in QR scanner, picks up active phone playback at the exact millisecond with 1-tap speaker handoff, and fixes the invisible gray button in the LAN modal.",
+    },
+    highlights: [
+      {
+        vi: "Nhập mã PIN 6 số là nối, không cần gõ IP:Port — tự quét thiết bị Mussy cùng Wi-Fi qua UDP (cổng 45679), hỗ trợ chọn nhanh thiết bị hoặc quét QR trực tiếp từ Mussy Android v1.0.2",
+        en: "Zero-IP 6-digit PIN pairing: automatically discovers Mussy devices on your Wi-Fi via UDP (port 45679) with quick device chips and direct QR scanning from Mussy Android v1.0.2",
+      },
+      {
+        vi: "Phát tiếp & đồng bộ nhạc tức thời 2 chiều: điện thoại đang nghe bài gì thì máy tính tự nhận và phát tiếp đúng giây đang dở (bù độ trễ mạng), tự tạm dừng loa bên kia tránh phát đè & nút kết nối nhanh trên thanh tiêu đề",
+        en: "Real-time two-way playback handoff: PC picks up your phone's current track & position with latency compensation, auto-pauses the other speaker to avoid dual-playback echo & adds a live Connect pill in the TitleBar",
+      },
+      {
+        vi: "Sửa dứt điểm lỗi nút xám mất chữ trong hộp thoại LAN Sync (đổi sang đúng token --bg-canvas / --cta-primary-bg / --cta-primary-ink) và tự bật cổng LAN khi mở cửa sổ",
+        en: "Fixed the invisible gray CTA button in the LAN Sync modal (migrated to valid --cta-primary-bg / --cta-primary-ink tokens) and auto-starts LAN discovery on open",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung giao thức Mussy Connect trong lõi Rust (lan_sync.rs): UDP discovery cổng 45679 (không phát PIN ra mạng), các endpoint ghép đôi 2 chiều /info, /pair, /unpair, /playback, /control cùng 7 lệnh Tauri mới để ghép PIN 6 số và phát tiếp nhạc tức thời.",
+          en: "Implemented Mussy Connect in Rust (lan_sync.rs): UDP port 45679 discovery (PIN never broadcast), mutual HTTP /info, /pair, /unpair, /playback, and /control endpoints, plus 7 Tauri commands for 6-digit PIN pairing and live playback continuity.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm kho trạng thái toàn cục (lan-connect-store.ts), cầu đồng bộ phát nhạc (DesktopSyncBridge.tsx) và nút truy cập nhanh Mussy Connect kèm chấm xanh trạng thái ngay trên thanh tiêu đề (TitleBar.tsx) với chế độ tự bám theo & chống phát đè 2 loa.",
+          en: "Added global Mussy Connect store (lan-connect-store.ts), continuous playback bridge (DesktopSyncBridge.tsx), and a live-status Connect button in the TitleBar with follow mode, 1-tap Handoff, and single-speaker auto-pause.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa lỗi nút chính bị xám tàng hình chữ trong LanSyncModal.tsx do dùng biến màu --canvas-rgb không tồn tại; thiết kế lại giao diện hộp thoại gọn gàng với ô nhập 6 số lớn, danh sách máy tự tìm thấy và phần nhập IP/QR thủ công gập gọn.",
+          en: "Fixed the invisible gray button in LanSyncModal.tsx caused by an undefined --canvas-rgb token; streamlined the modal with an oversized 6-digit PIN input, live discovered-device chips, and collapsible manual IP/QR fallback.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.36`,
+    assets: buildDefaultAssets("1.0.36"),
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
     version: "1.0.35",
     tag: "v1.0.35",
     publishedAt: "2027-01-01T10:25:00Z",
@@ -424,7 +542,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.35`,
     assets: buildDefaultAssets("1.0.35"),
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.34",

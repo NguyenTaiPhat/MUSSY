@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. android-v1.0.1)"
+        description: "Release tag (e.g. android-v1.0.2)"
         required: true
-        default: "android-v1.0.1"
+        default: "android-v1.0.2"
 
 permissions:
   contents: write
@@ -37,17 +37,29 @@ jobs:
           fi
           echo "Publishing ${TAG} with ${APK_PATH}"
 
-          cat <<EOF | sed 's/^          //' > /tmp/android-release-notes.md
-          ### Mussy Android ${VERSION} — Vá triệt để Source error & Tăng tốc phát nhạc tức thì
-
-          Bản cập nhật tối ưu tốc độ tải và độ ổn định phát nhạc cho Mussy Android (hỗ trợ tự động cập nhật 1 chạm OTA cho người dùng đang ở v1.0.0):
-
-          - **Phát nhạc gần như tức thì (~0.3 giây):** Khởi động sẵn WebPO ngầm ngay sau khi mở app (`MussyApplication`), cắt bỏ chuỗi 50–60+ request HTTP tuần tự và vòng lặp thử lại 3 lần (từng gây treo tải tới 66 giây); kiểm tra byte cuối `EOF` ngay lượt đầu (~120ms), gộp request trùng bằng `singleflight` và đua song song `ANDROID_VR 1.65.10` / `IOS 20.14.2`.
-          - **Sửa triệt để lỗi đỏ `Source error` giữa bài:** Nâng cấp WebPO lấy `visitorData` thật từ `/sw.js_data` kèm `serviceIntegrityDimensions.poToken` + dự phòng 2 loại `pot` trên cùng URL giải mã, đồng thời bổ sung tự làm mới luồng ngầm ngay trong trình đọc chunk `512 KB` khi gặp `HTTP 403/410` hoặc rớt mạng `5xx` giữa chừng.
-          - **Tương thích Đồng bộ 2 chiều với Desktop `v1.0.35`:** Đồng bộ mượt qua Wi-Fi LAN QR / PIN 6 số và tệp sao lưu `.mussy-sync.json`.
-
-          Tải tệp \`Mussy-${VERSION}-release.apk\` bên dưới (Android 8.0+ / API 26+) hoặc cập nhật 1 chạm ngay trong ứng dụng Mussy.
-          EOF
+          python3 - "${TAG}" "${VERSION}" <<'PY' > /tmp/android-release-notes.md
+          import json, sys
+          tag, version = sys.argv[1], sys.argv[2]
+          title = f"Mussy Android {version}"
+          bullets = []
+          try:
+              with open("landing/public/android-latest.json", "r", encoding="utf-8") as f:
+                  manifest = json.load(f)
+              if manifest.get("tag") == tag or manifest.get("version") == version.lstrip("v"):
+                  title = manifest.get("titleVi") or title
+                  for line in (manifest.get("notesVi") or "").splitlines():
+                      s = line.strip().lstrip("•-*").strip()
+                      if s:
+                          bullets.append(f"- {s}")
+          except Exception:
+              pass
+          print(f"### {title}\n")
+          if bullets:
+              print("\n".join(bullets))
+          else:
+              print(f"- Bản cập nhật Mussy Android {version}.")
+          print(f"\nTải tệp `Mussy-{version}-release.apk` bên dưới (Android 8.0+ / API 26+) hoặc cập nhật 1 chạm ngay trong ứng dụng Mussy.")
+          PY
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "${APK_PATH}" --clobber

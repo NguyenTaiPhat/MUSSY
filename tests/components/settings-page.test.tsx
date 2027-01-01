@@ -6,8 +6,10 @@ import { ThemeSync } from "@/components/theme/ThemeSync";
 import { DEFAULT_HOTKEYS } from "@/lib/desktop/tauri-bridge";
 import { isArtworkLowResCapEnabled, setArtworkLowResCap } from "@/lib/utils/artwork";
 import { DesktopSettingsPage } from "@/pages/DesktopSettingsPage";
+import { LanSyncModal } from "@/components/settings/LanSyncModal";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
+import { useLanConnectStore } from "@/stores/lan-connect-store";
 import { useLanguageStore } from "@/stores/language-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
@@ -300,21 +302,44 @@ describe("DesktopSettingsPage redesigned layout & features", () => {
     });
   });
 
-  it("shows Sync & Backup (Desktop <-> Android) in Account & System and opens Wi-Fi LAN QR modal with URL PIN extraction", async () => {
+  it("shows Sync & Backup (Desktop <-> Android) in Account & System and opens Mussy Connect modal with 6-digit PIN & QR URL extraction", async () => {
+    useLanConnectStore.setState({ modalOpen: false, pairedPeer: null });
+    function LanModalHarness() {
+      const open = useLanConnectStore((s) => s.modalOpen);
+      const status = useLanConnectStore((s) => s.serverStatus);
+      const setStatus = useLanConnectStore((s) => s.setServerStatus);
+      const close = useLanConnectStore((s) => s.closeModal);
+      return (
+        <LanSyncModal
+          open={open}
+          status={status}
+          onStatusChange={setStatus}
+          onClose={close}
+        />
+      );
+    }
+
     renderSettingsShell("/settings?tab=system");
+    render(<LanModalHarness />);
 
     expect(screen.getByText(/Sync & Backup \(Desktop ↔ Android\)/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Export JSON/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Import JSON/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Open LAN Sync/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Quick Connect/i }));
     const dialog = await screen.findByRole("dialog", {
-      name: /Wi-Fi LAN Sync \(Desktop ↔ Android\)/i,
+      name: /Mussy Connect/i,
     });
     expect(dialog).toBeInTheDocument();
 
-    const addressInput = within(dialog).getByLabelText(/IP:Port address or pasted QR URL/i);
-    const pinInput = within(dialog).getByLabelText(/6-Digit PIN/i) as HTMLInputElement;
+    // Expand manual IP/QR URL fallback and verify QR URL auto-extracts 6-digit PIN
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: /Or enter IP:Port \/ QR URL manually/i,
+      }),
+    );
+    const addressInput = within(dialog).getByPlaceholderText("192.168.1.25:43210");
+    const pinInput = within(dialog).getByLabelText(/6-Digit Pairing PIN/i) as HTMLInputElement;
     fireEvent.change(addressInput, {
       target: { value: "http://192.168.1.25:43210/?token=654321" },
     });

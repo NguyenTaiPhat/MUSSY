@@ -8,7 +8,14 @@ import {
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
 import { useLanguageStore } from "@/stores/language-store";
-import { usePlayerStore } from "@/stores/player-store";
+import {
+  applyIncomingLanPlayback,
+  buildDesktopPlaybackPayload,
+  isApplyingRemoteLanPlayback,
+  resetLanConnectGuardsForTests,
+  useLanConnectStore,
+} from "@/stores/lan-connect-store";
+import { usePlaybackProgressStore, usePlayerStore } from "@/stores/player-store";
 import { useUIStore } from "@/stores/ui-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
@@ -269,5 +276,89 @@ describe("Mussy Desktop ↔ Android Sync & Backup (.mussy-sync.json)", () => {
     expect(() => importMussySyncBundleJson(JSON.stringify({ hello: "world" }))).toThrow();
     expect(useUserLibraryStore.getState().likedTracks).toHaveLength(1);
     expect(exportMussySyncBundleJson()).toContain("33333333333");
+  });
+
+  it("applies incoming Android live playback handoff on Desktop with echo guard & latency compensation", () => {
+    resetLanConnectGuardsForTests();
+    usePlayerStore.getState().clearQueue();
+    usePlaybackProgressStore.getState().resetProgress(0, null);
+    useLanConnectStore.setState({
+      liveFollowEnabled: true,
+      autoPausePeerOnReceive: true,
+      serverStatus: {
+        running: true,
+        localIp: "192.168.1.17",
+        port: 64101,
+        pin: "202094",
+        shareUrl: "http://192.168.1.17:64101/?token=202094",
+        syncEndpointUrl: "http://192.168.1.17:64101/sync?token=202094",
+        deviceId: "mussy-pc-1",
+        deviceName: "PC (DESKTOP)",
+        lastEventMessage: null,
+      },
+    });
+
+    const incoming = {
+      eventId: "adr-1001",
+      originDeviceId: "mussy-android-1",
+      originName: "Samsung SM-M536B",
+      sentAtMs: Date.now() - 250,
+      action: "handoff" as const,
+      track: {
+        id: "ytm-abPmZCZZrFA",
+        videoId: "abPmZCZZrFA",
+        title: "nếu lúc đó",
+        artistName: "tlinh",
+        albumTitle: "ái",
+        coverUrl: "https://i.ytimg.com/vi/abPmZCZZrFA/hqdefault.jpg",
+        durationSec: 264,
+      },
+      queue: [
+        {
+          id: "ytm-abPmZCZZrFA",
+          videoId: "abPmZCZZrFA",
+          title: "nếu lúc đó",
+          artistName: "tlinh",
+          durationSec: 264,
+        },
+        {
+          id: "ytm-FN7ALfpGxiI",
+          videoId: "FN7ALfpGxiI",
+          title: "Lạ Lùng",
+          artistName: "Vũ.",
+          durationSec: 261,
+        },
+      ],
+      queueIndex: 0,
+      positionMs: 84_000,
+      isPlaying: true,
+      autoPlay: true,
+    };
+
+    const res = applyIncomingLanPlayback(incoming);
+    expect(res.applied).toBe(true);
+    expect(res.trackTitle).toBe("nếu lúc đó");
+    expect(res.shouldPausePeer).toBe(true);
+    expect(isApplyingRemoteLanPlayback()).toBe(true);
+
+    const player = usePlayerStore.getState();
+    expect(player.currentTrack?.externalVideoId).toBe("abPmZCZZrFA");
+    expect(player.queue).toHaveLength(2);
+    expect(player.seekTargetSec).toBeGreaterThanOrEqual(84);
+    expect(player.seekTargetSec).toBeLessThan(86);
+
+    // Duplicate eventId must be ignored
+    expect(applyIncomingLanPlayback(incoming).applied).toBe(false);
+
+    // Exported Desktop payload matches Android wire format
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: player.currentTrack!.id,
+      currentTimeSec: 84.5,
+    });
+    const outgoing = buildDesktopPlaybackPayload("handoff");
+    expect(outgoing?.track?.videoId).toBe("abPmZCZZrFA");
+    expect(outgoing?.track?.id).toBe("ytm-abPmZCZZrFA");
+    expect(outgoing?.queue).toHaveLength(2);
+    expect(outgoing?.positionMs).toBe(84500);
   });
 });

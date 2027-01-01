@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,11 +90,43 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playback by viewModel.playbackState.collectAsStateWithLifecycle()
+    val lanSyncState by viewModel.lanSyncState.collectAsStateWithLifecycle()
+    val pairedPeer by viewModel.pairedPeer.collectAsStateWithLifecycle()
+    val discoveredPeers by viewModel.discoveredPeers.collectAsStateWithLifecycle()
+    val liveFollowEnabled by viewModel.liveFollowEnabled.collectAsStateWithLifecycle()
+    val lanBusy by viewModel.lanBusy.collectAsStateWithLifecycle()
     val colors = LocalMussyColors.current
     val strings = LocalMussyStrings.current
+    val context = LocalContext.current
     val isEn = strings.langCode == "en"
     var showAccountDialog by remember { mutableStateOf(false) }
+    var showConnectSheet by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(HomeFilter.ALL) }
+
+    if (showConnectSheet) {
+        LanSyncBottomSheet(
+            isEn = isEn,
+            lanState = lanSyncState,
+            pairedPeer = pairedPeer,
+            discoveredPeers = discoveredPeers,
+            liveFollowEnabled = liveFollowEnabled,
+            syncBusy = lanBusy,
+            onAutoStartAndDiscover = viewModel::ensureLanSyncStartedAndDiscover,
+            onDiscoverPeers = viewModel::discoverLanPeers,
+            onStartServer = viewModel::startLanSyncServer,
+            onStopServer = viewModel::stopLanSyncServer,
+            onPairByPin = viewModel::pairLanByPin,
+            onUnpair = viewModel::unpairLanPeer,
+            onHandoffToPeer = viewModel::handoffPlaybackToPeer,
+            onTwoWaySyncPaired = viewModel::twoWaySyncWithPairedPeer,
+            onToggleLiveFollow = viewModel::setLiveFollowEnabled,
+            onCopyUrl = { url ->
+                copyToClipboard(context, "Mussy Connect", url)
+                viewModel.emitToast(if (isEn) "Copied LAN URL" else "Đã sao chép đường dẫn LAN")
+            },
+            onDismiss = { showConnectSheet = false },
+        )
+    }
 
     if (showAccountDialog) {
         AlertDialog(
@@ -190,8 +224,34 @@ fun HomeScreen(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                // Quick Mussy Connect shortcut (QR scan / 6-digit PIN / Live PC Handoff)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { showConnectSheet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Devices,
+                        contentDescription = if (isEn) "Mussy Connect" else "Kết nối nhanh PC",
+                        tint = if (pairedPeer != null) colors.statusPositive else colors.textPrimary.copy(alpha = 0.86f),
+                        modifier = Modifier.size(21.dp),
+                    )
+                    if (pairedPeer != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(colors.statusPositive),
+                        )
+                    }
+                }
+
                 // Frameless Recap Studio shortcut (Sound DNA & Listening Stats)
                 Box(
                     modifier = Modifier

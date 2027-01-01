@@ -141,17 +141,41 @@ class PlaybackController @Inject constructor(
     }
 
     fun playQueue(tracks: List<Track>, startIndex: Int = 0) {
+        playQueueAtPosition(tracks, startIndex, startPositionMs = 0L, autoPlay = true)
+    }
+
+    fun playQueueAtPosition(
+        tracks: List<Track>,
+        startIndex: Int = 0,
+        startPositionMs: Long = 0L,
+        autoPlay: Boolean = true,
+    ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        val safePos = startPositionMs.coerceAtLeast(0L)
         scope.launch {
             val ctrl = runCatching { ensureController() }.getOrNull() ?: return@launch
             val items = tracks.map(MediaItemMapper::toMediaItem)
             pendingTransitionHint = TrackTransitionHint.CHANGE
             _state.update { it.copy(errorMessage = null, activeCodecLabel = null) }
-            ctrl.setMediaItems(items, safeIndex, 0L)
+            ctrl.setMediaItems(items, safeIndex, safePos)
             ctrl.prepare()
-            ctrl.play()
+            if (autoPlay) {
+                ctrl.play()
+            } else {
+                ctrl.pause()
+            }
             syncFromPlayer(ctrl)
+        }
+    }
+
+    fun pauseIfPlaying() {
+        scope.launch {
+            val ctrl = runCatching { ensureController() }.getOrNull() ?: return@launch
+            if (ctrl.isPlaying) {
+                ctrl.pause()
+                syncFromPlayer(ctrl)
+            }
         }
     }
 

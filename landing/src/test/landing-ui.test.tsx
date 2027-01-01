@@ -104,8 +104,8 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     fireEvent.click(apkBtn);
 
     expect(downloadSpy).toHaveBeenCalledWith(
-      "./downloads/Mussy-v1.0.1-release.apk",
-      "Mussy-v1.0.1-release.apk",
+      "./downloads/Mussy-v1.0.2-release.apk",
+      "Mussy-v1.0.2-release.apk",
     );
     expect(await screen.findByText(/Cho phép từ nguồn này/i)).toBeInTheDocument();
   });
@@ -123,16 +123,17 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     expect(within(changelogSection).getByText("v1.0.11")).toBeInTheDocument();
     expect(within(changelogSection).queryByText("v1.0.2")).not.toBeInTheDocument();
 
-    // Switch Changelog to Android mobile release history (v1.0.1 + v1.0.0 + archived betas)
+    // Switch Changelog to Android mobile release history (v1.0.2 + v1.0.1 + v1.0.0 + archived betas)
     const androidChangelogBtn = within(changelogSection).getByRole("button", { name: /^Android$/i });
     fireEvent.click(androidChangelogBtn);
     expect(androidChangelogBtn).toHaveAttribute("aria-pressed", "true");
+    expect(within(changelogSection).getByText("android-v1.0.2")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.0.1")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.0.0")).toBeInTheDocument();
     expect(within(changelogSection).getByText("v0.9.0-beta")).toBeInTheDocument();
     expect(within(changelogSection).getByText("v0.8.0-beta")).toBeInTheDocument();
     expect(within(changelogSection).getByText("v0.7.0-beta")).toBeInTheDocument();
-    expect(within(changelogSection).getAllByRole("button", { name: /Tải \.apk/i })).toHaveLength(2);
+    expect(within(changelogSection).getAllByRole("button", { name: /Tải \.apk/i })).toHaveLength(3);
 
     const enBtn = screen.getByRole("button", { name: /^en$/i });
     fireEvent.click(enBtn);

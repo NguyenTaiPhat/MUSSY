@@ -9,6 +9,7 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.nguyentaiphat.mussy.connect.MussyConnectCoordinator
 import com.nguyentaiphat.mussy.core.sync.MussyUpdateCheckWorker
 import com.nguyentaiphat.mussy.core.ytmusic.AudioStreamResolver
 import dagger.hilt.android.HiltAndroidApp
@@ -25,12 +26,16 @@ class MussyApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var okHttpClient: OkHttpClient
     @Inject lateinit var audioStreamResolver: AudioStreamResolver
+    @Inject lateinit var connectCoordinator: MussyConnectCoordinator
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         MussyUpdateCheckWorker.schedulePeriodic(this)
+        if (::connectCoordinator.isInitialized) {
+            connectCoordinator.start()
+        }
         // Warm Chromium WebView + BotGuard WebPO + Innertube JS player shortly after first paint
         // so the user's first track tap plays immediately without a 8-15s cold-init pause.
         appScope.launch {

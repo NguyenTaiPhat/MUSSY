@@ -1,15 +1,15 @@
 {
-  "version": "1.0.1",
-  "versionCode": 12,
-  "tag": "android-v1.0.1",
-  "publishedAt": "2027-01-01T10:25:00Z",
-  "titleVi": "Mussy Android v1.0.1 — Hết lỗi Source error & Phát nhạc tức thì (~0.3s)",
-  "titleEn": "Mussy Android v1.0.1 — Zero Source Error & Instant Track Loading (~0.3s)",
-  "notesVi": "• Xóa sổ chuỗi 50–60+ yêu cầu HTTP tuần tự & vòng lặp thử lại 3 lần: kiểm tra byte cuối EOF ngay request đầu (~120ms), dừng ngay profile bị chặn 403, đua song song ANDROID_VR 1.65.10 / IOS 20.14.2 và gộp request trùng (singleflight)\n• Tự khởi động sẵn WebPO ngầm ngay khi mở app (MussyApplication), lấy visitorData thật qua /sw.js_data + gửi serviceIntegrityDimensions.poToken + dự phòng 2 loại pot trên cùng URL — chuyển bài chỉ ~0.3 giây\n• Tự động làm mới luồng ngầm ngay trong trình đọc chunk 512 KB khi gặp HTTP 403/410 hoặc rớt mạng 5xx giữa bài — loại bỏ triệt để lỗi đỏ Source error\n• Đồng bộ 2 chiều Wi-Fi LAN QR / .mussy-sync.json tương thích 1:1 với Mussy Desktop v1.0.35",
-  "notesEn": "• Eliminated 50–60+ sequential HTTP probes & triple retry waterfall: 1-request EOF-first preflight (~120ms), instant profile abort on 403, parallel ANDROID_VR 1.65.10 / IOS 20.14.2 & singleflight deduplication\n• Silent startup WebPO pre-warming (MussyApplication), real /sw.js_data visitorData + serviceIntegrityDimensions.poToken + dual pot fallback on the same deciphered URL (~0.3s warm resolve)\n• Seamless mid-stream recovery inside the 512 KB chunk reader on HTTP 403/410 or transient 5xx drops — eliminating red ExoPlayer Source errors\n• Full 1:1 two-way Wi-Fi LAN QR & .mussy-sync.json sync parity with Mussy Desktop v1.0.35",
-  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.1-release.apk",
-  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.1/Mussy-v1.0.1-release.apk",
-  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.1",
-  "sizeBytes": 4535375,
-  "sha256": "6d7610fd874e5d5b9c188613b3956e94c030b7913355558e227b5cdd953bae28"
+  "version": "1.0.2",
+  "versionCode": 13,
+  "tag": "android-v1.0.2",
+  "publishedAt": "2027-01-01T11:36:00Z",
+  "titleVi": "Mussy Android v1.0.2 — Mussy Connect (PIN 6 số + Quét QR + Phát tiếp) & Nâng cấp Tìm kiếm",
+  "titleEn": "Mussy Android v1.0.2 — Mussy Connect (6-Digit PIN, QR Scanner & Handoff) + Rich Search Hub",
+  "notesVi": "• Ra mắt Mussy Connect kết nối siêu nhanh với Mussy Desktop v1.0.36: tự tìm máy tính cùng Wi-Fi qua UDP (cổng 45679), chỉ cần nhập mã PIN 6 số không cần IP hoặc quét QR trực tiếp bằng camera tích hợp trong app\n• Phát tiếp & đồng bộ nhạc tức thời 2 chiều (PC ↔ Điện thoại): điện thoại đang nghe gì thì máy tính tự nhận bài và phát tiếp đúng mili-giây, giữ kết nối liên tục ở mọi màn hình, kèm nút 1 chạm chuyển loa và chống phát đè\n• Nâng cấp mạnh màn hình Tìm kiếm: gợi ý autocomplete trực tiếp từ YouTube Music khi gõ, Xu hướng tìm kiếm 1 chạm, Nghe lại gần đây, Nghệ sĩ đang theo dõi & nổi bật, 12 thẻ thể loại ảnh bay và Gợi ý phát ngay\n• Thêm nút kết nối nhanh Mussy Connect kèm chấm xanh trạng thái ngay thanh trên cùng Trang chủ",
+  "notesEn": "• Introduces Mussy Connect for instant pairing with Mussy Desktop v1.0.36: zero-config UDP LAN discovery (port 45679) with 6-digit PIN pairing (no IP needed) and built-in Camera2 + ZXing QR scanner\n• Real-time two-way playback handoff (PC ↔ Phone): picks up active playback at the exact millisecond across every screen, with 1-tap speaker handoff and echo-loop protection\n• Redesigned Search Discovery Hub: live YouTube Music autocomplete pills while typing, 1-tap trending keywords, Jump Back In recent plays, followed & featured artists, 12 floating mood/genre cards, and instant Quick Play tracks\n• Added quick-access Mussy Connect icon with live paired indicator directly on the Home header",
+  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.2-release.apk",
+  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.2/Mussy-v1.0.2-release.apk",
+  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.2",
+  "sizeBytes": 4666603,
+  "sha256": "b79b508ad8fce293f374c6d743ad07c803813b37984cc5c8e4c1c550cd4cb7f9"
 }

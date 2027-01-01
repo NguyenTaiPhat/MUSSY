@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Download, QrCode, Upload, Wifi } from "lucide-react";
-import { LanSyncModal } from "@/components/settings/LanSyncModal";
 import {
   SettingsControlRow,
   SettingsGroup,
@@ -8,30 +7,18 @@ import {
 import { useOptionalToast } from "@/components/ui/ToastProvider";
 import {
   exportSyncBundleFileNative,
-  getLanSyncStatus,
   importSyncBundleFileNative,
   isTauriRuntime,
-  listenEvent,
   updateLanSyncSnapshot,
-  type LanSyncServerStatus,
 } from "@/lib/desktop/tauri-bridge";
 import {
   exportMussySyncBundle,
   exportMussySyncBundleJson,
   importMussySyncBundleJson,
 } from "@/lib/sync/mussy-sync-bundle";
+import { useLanConnectStore } from "@/stores/lan-connect-store";
 import { useTranslation } from "@/stores/language-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
-
-const EMPTY_LAN_STATUS: LanSyncServerStatus = {
-  running: false,
-  localIp: "",
-  port: 0,
-  pin: "",
-  shareUrl: "",
-  syncEndpointUrl: "",
-  lastEventMessage: null,
-};
 
 export function SettingsSyncBackupSection() {
   const { language } = useTranslation();
@@ -42,32 +29,12 @@ export function SettingsSyncBackupSection() {
   const playlistCount = useUserLibraryStore((s) => s.playlists.length);
   const albumCount = useUserLibraryStore((s) => s.savedAlbums.length);
 
+  const lanStatus = useLanConnectStore((s) => s.serverStatus);
+  const pairedPeer = useLanConnectStore((s) => s.pairedPeer);
+  const openLanModal = useLanConnectStore((s) => s.openModal);
+
   const [syncBusy, setSyncBusy] = useState(false);
-  const [lanOpen, setLanOpen] = useState(false);
-  const [lanStatus, setLanStatus] = useState<LanSyncServerStatus>(EMPTY_LAN_STATUS);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!isTauriRuntime()) return;
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-
-    void getLanSyncStatus().then((st) => {
-      if (!disposed && st) setLanStatus(st);
-    });
-
-    void listenEvent<LanSyncServerStatus>("mussy:lan-sync-status", (next) => {
-      if (!disposed && next) setLanStatus(next);
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    });
-
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
 
   const handleExportJson = async () => {
     if (syncBusy) return;
@@ -190,11 +157,16 @@ export function SettingsSyncBackupSection() {
             : "Backup or merge Liked Songs, Playlists, Albums, Sound Studio DSP, Appearance & custom lyrics via .mussy-sync.json or Wi-Fi LAN."
         }
         headerAction={
-          lanStatus.running ? (
+          pairedPeer ? (
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-500">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span>{pairedPeer.deviceName}</span>
+            </span>
+          ) : lanStatus.running ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-500">
               <Wifi size={13} strokeWidth={2.1} />
               <span>
-                {lanStatus.localIp}:{lanStatus.port}
+                PIN {lanStatus.pin}
               </span>
             </span>
           ) : (
@@ -251,44 +223,45 @@ export function SettingsSyncBackupSection() {
           stackOnMobile
           label={
             isVi
-              ? "Đồng bộ Wi-Fi LAN (Mã QR & Web)"
-              : "Wi-Fi LAN Sync (QR & Web)"
+              ? "Mussy Connect · Ghép đôi nhanh & Phát tiếp"
+              : "Mussy Connect · Quick Pair & Live Handoff"
           }
           description={
-            lanStatus.running
+            pairedPeer
               ? isVi
-                ? `Cổng LAN đang mở tại ${lanStatus.localIp}:${lanStatus.port} · Mã PIN: ${lanStatus.pin}`
-                : `LAN portal active at ${lanStatus.localIp}:${lanStatus.port} · PIN: ${lanStatus.pin}`
-              : isVi
-                ? "Đồng bộ trực tiếp 2 chiều với Mussy Android hoặc máy tính khác trên cùng Wi-Fi không cần dây cáp."
-                : "Sync directly two-way with Mussy Android or another PC on the same Wi-Fi without cables."
+                ? `Đang kết nối trực tiếp với ${pairedPeer.deviceName} — nhạc phát trên điện thoại tự phát tiếp trên PC.`
+                : `Live linked with ${pairedPeer.deviceName} — phone playback continues automatically on PC.`
+              : lanStatus.running
+                ? isVi
+                  ? `Cổng LAN đang mở · Mã ghép đôi 6 số: ${lanStatus.pin}`
+                  : `LAN portal active · 6-digit pairing PIN: ${lanStatus.pin}`
+                : isVi
+                  ? "Nhập mã 6 số hoặc quét QR trên điện thoại — không cần gõ IP, tự động phát tiếp tức thời 2 chiều."
+                  : "Enter a 6-digit PIN or scan QR on your phone — zero IP typing, instant two-way playback handoff."
           }
         >
           <button
             type="button"
-            onClick={() => setLanOpen(true)}
+            onClick={openLanModal}
             className="mussy-focus-ring inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12.5px] font-medium text-white transition-opacity duration-150 hover:opacity-90"
           >
             <QrCode size={14} strokeWidth={1.9} />
             <span>
-              {lanStatus.running
+              {pairedPeer
                 ? isVi
-                  ? "Xem QR & PIN"
-                  : "View QR & PIN"
-                : isVi
-                  ? "Mở đồng bộ LAN"
-                  : "Open LAN Sync"}
+                  ? "Quản lý kết nối"
+                  : "Manage Link"
+                : lanStatus.running
+                  ? isVi
+                    ? "Xem QR & PIN"
+                    : "View QR & PIN"
+                  : isVi
+                    ? "Kết nối nhanh"
+                    : "Quick Connect"}
             </span>
           </button>
         </SettingsControlRow>
       </SettingsGroup>
-
-      <LanSyncModal
-        open={lanOpen}
-        status={lanStatus}
-        onStatusChange={setLanStatus}
-        onClose={() => setLanOpen(false)}
-      />
     </>
   );
 }

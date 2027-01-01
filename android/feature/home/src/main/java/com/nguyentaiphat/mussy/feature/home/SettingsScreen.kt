@@ -91,6 +91,9 @@ fun SettingsScreen(
     val smart by viewModel.smartAudio.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val lanSyncState by viewModel.lanSyncState.collectAsStateWithLifecycle()
+    val pairedPeer by viewModel.pairedPeer.collectAsStateWithLifecycle()
+    val discoveredPeers by viewModel.discoveredPeers.collectAsStateWithLifecycle()
+    val liveFollowEnabled by viewModel.liveFollowEnabled.collectAsStateWithLifecycle()
     val apkUpdateState by viewModel.apkUpdateState.collectAsStateWithLifecycle()
     val syncBusy by viewModel.syncBusy.collectAsStateWithLifecycle()
     val colors = LocalMussyColors.current
@@ -118,10 +121,19 @@ fun SettingsScreen(
         LanSyncBottomSheet(
             isEn = isEn,
             lanState = lanSyncState,
+            pairedPeer = pairedPeer,
+            discoveredPeers = discoveredPeers,
+            liveFollowEnabled = liveFollowEnabled,
             syncBusy = syncBusy,
+            onAutoStartAndDiscover = viewModel::ensureLanSyncStartedAndDiscover,
+            onDiscoverPeers = viewModel::discoverLanPeers,
             onStartServer = viewModel::startLanSyncServer,
             onStopServer = viewModel::stopLanSyncServer,
-            onPullFromPeer = viewModel::pullFromLanPeer,
+            onPairByPin = viewModel::pairLanByPin,
+            onUnpair = viewModel::unpairLanPeer,
+            onHandoffToPeer = viewModel::handoffPlaybackToPeer,
+            onTwoWaySyncPaired = viewModel::twoWaySyncWithPairedPeer,
+            onToggleLiveFollow = viewModel::setLiveFollowEnabled,
             onCopyUrl = { url ->
                 copyToClipboard(context, "Mussy LAN Sync", url)
                 viewModel.emitToast(if (isEn) "Copied LAN Sync URL" else "Đã sao chép đường dẫn đồng bộ LAN")
@@ -1025,6 +1037,7 @@ fun SettingsScreen(
                     isEn = isEn,
                     syncBusy = syncBusy,
                     lanRunning = lanSyncState.running,
+                    pairedPeerName = pairedPeer?.deviceName,
                     onExportJson = { exportSyncLauncher.launch("mussy-backup.mussy-sync.json") },
                     onImportJson = { importSyncLauncher.launch(arrayOf("application/json", "*/*")) },
                     onOpenLanSync = { showLanSheet = true },

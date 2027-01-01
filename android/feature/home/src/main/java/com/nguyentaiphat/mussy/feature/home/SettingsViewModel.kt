@@ -18,10 +18,12 @@ import com.nguyentaiphat.mussy.core.model.StreamQuality
 import com.nguyentaiphat.mussy.core.model.SurfaceStyle
 import com.nguyentaiphat.mussy.core.model.YtmAccountStatus
 import com.nguyentaiphat.mussy.core.sync.ApkUpdateState
+import com.nguyentaiphat.mussy.core.sync.DiscoveredLanPeer
 import com.nguyentaiphat.mussy.core.sync.LanSyncServerState
 import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
 import com.nguyentaiphat.mussy.core.sync.MussyLanSyncBridge
 import com.nguyentaiphat.mussy.core.sync.MussySyncManager
+import com.nguyentaiphat.mussy.core.sync.PairedLanPeer
 import com.nguyentaiphat.mussy.core.sync.UpdateReleaseInfo
 import com.nguyentaiphat.mussy.core.ytmusic.YtmRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -86,6 +88,9 @@ class SettingsViewModel @Inject constructor(
     val account: StateFlow<YtmAccountStatus> = _account.asStateFlow()
 
     val lanSyncState: StateFlow<LanSyncServerState> = lanSyncBridge.state
+    val pairedPeer: StateFlow<PairedLanPeer?> = lanSyncBridge.pairedPeer
+    val discoveredPeers: StateFlow<List<DiscoveredLanPeer>> = lanSyncBridge.discoveredPeers
+    val liveFollowEnabled: StateFlow<Boolean> = lanSyncBridge.liveFollowEnabled
     val apkUpdateState: StateFlow<ApkUpdateState> = apkUpdater.state
 
     private val _syncBusy = MutableStateFlow(false)
@@ -241,8 +246,76 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun ensureLanSyncStartedAndDiscover() {
+        viewModelScope.launch {
+            lanSyncBridge.ensureServerStarted()
+            lanSyncBridge.discoverPeers()
+        }
+    }
+
+    fun discoverLanPeers() {
+        viewModelScope.launch {
+            lanSyncBridge.discoverPeers()
+        }
+    }
+
     fun stopLanSyncServer() {
         lanSyncBridge.stopServer()
+    }
+
+    fun pairLanByPin(pin: String, explicitHostOrUrl: String? = null) {
+        if (_syncBusy.value) return
+        viewModelScope.launch {
+            _syncBusy.value = true
+            lanSyncBridge.pairByPin(pin, explicitHostOrUrl)
+                .onSuccess { res ->
+                    playbackController.emitStatusToast(
+                        "Đã kết nối tức thời với ${res.pairedPeer.deviceName}",
+                    )
+                }
+                .onFailure { err ->
+                    playbackController.emitStatusToast(
+                        err.localizedMessage ?: "Không ghép đôi được thiết bị LAN",
+                    )
+                }
+            _syncBusy.value = false
+        }
+    }
+
+    fun unpairLanPeer() {
+        viewModelScope.launch {
+            lanSyncBridge.unpair()
+            playbackController.emitStatusToast("Đã ngắt kết nối LAN")
+        }
+    }
+
+    fun handoffPlaybackToPeer() {
+        viewModelScope.launch {
+            val peerName = lanSyncBridge.pairedPeer.value?.deviceName ?: "máy tính"
+            val ok = lanSyncBridge.handoffCurrentPlaybackToPeer(pauseLocal = true)
+            playbackController.emitStatusToast(
+                if (ok) "Đã chuyển phát sang $peerName" else "Chưa có bài YouTube Music nào để chuyển phát",
+            )
+        }
+    }
+
+    fun twoWaySyncWithPairedPeer() {
+        if (_syncBusy.value) return
+        viewModelScope.launch {
+            _syncBusy.value = true
+            lanSyncBridge.twoWaySyncWithPairedPeer()
+                .onSuccess { r ->
+                    playbackController.emitStatusToast("Đồng bộ 2 chiều hoàn tất: +${r.totalItems} mục")
+                }
+                .onFailure { err ->
+                    playbackController.emitStatusToast(err.localizedMessage ?: "Đồng bộ 2 chiều thất bại")
+                }
+            _syncBusy.value = false
+        }
+    }
+
+    fun setLiveFollowEnabled(enabled: Boolean) {
+        lanSyncBridge.setLiveFollowEnabled(enabled)
     }
 
     fun pullFromLanPeer(hostOrUrl: String, pin: String) {
@@ -280,11 +353,6 @@ class SettingsViewModel @Inject constructor(
 
     fun emitToast(message: String) {
         playbackController.emitStatusToast(message)
-    }
-
-    override fun onCleared() {
-        lanSyncBridge.stopServer()
-        super.onCleared()
     }
 
     fun logout() {

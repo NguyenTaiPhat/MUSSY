@@ -125,4 +125,60 @@ class M6CoreSyncTest {
         assertFalse(MussyLanSyncBridge.isPrivateLanHost("172.32.0.1"))
         assertFalse(MussyLanSyncBridge.isPrivateLanHost("example.com"))
     }
+
+    @Test
+    fun `LAN peer target parser supports QR HTTP URLs, mussy URIs, and host-port`() {
+        val (h1, p1, t1) = MussyLanSyncBridge.parsePeerTarget("http://192.168.1.17:64101/?token=202094", "")
+        assertEquals("192.168.1.17", h1)
+        assertEquals(64101, p1)
+        assertEquals("202094", t1)
+
+        val (h2, p2, t2) = MussyLanSyncBridge.parsePeerTarget("mussy://pair?ip=192.168.1.17&port=64101&pin=654321", "")
+        assertEquals("192.168.1.17", h2)
+        assertEquals(64101, p2)
+        assertEquals("654321", t2)
+
+        val (h3, p3, t3) = MussyLanSyncBridge.parsePeerTarget("192.168.1.25:43210", "112233")
+        assertEquals("192.168.1.25", h3)
+        assertEquals(43210, p3)
+        assertEquals("112233", t3)
+    }
+
+    @Test
+    fun `LAN playback sync payload round-trips cleanly between Android and Desktop JSON format`() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val payload = LanPlaybackSyncPayload(
+            eventId = "adr-999",
+            originDeviceId = "mussy-android-1",
+            originName = "Samsung SM-M536B",
+            sentAtMs = 1_798_800_000_000L,
+            action = "handoff",
+            track = LanPlaybackTrackPayload(
+                id = "ytm-abPmZCZZrFA",
+                videoId = "abPmZCZZrFA",
+                title = "nếu lúc đó",
+                artistName = "tlinh",
+                durationSec = 264,
+            ),
+            queue = listOf(
+                LanPlaybackTrackPayload(
+                    id = "ytm-abPmZCZZrFA",
+                    videoId = "abPmZCZZrFA",
+                    title = "nếu lúc đó",
+                    artistName = "tlinh",
+                    durationSec = 264,
+                ),
+            ),
+            queueIndex = 0,
+            positionMs = 84_200L,
+            isPlaying = true,
+            autoPlay = true,
+        )
+        val encoded = json.encodeToString(payload)
+        val decoded = json.decodeFromString<LanPlaybackSyncPayload>(encoded)
+        assertEquals("handoff", decoded.action)
+        assertEquals("abPmZCZZrFA", decoded.track?.videoId)
+        assertEquals(84_200L, decoded.positionMs)
+        assertTrue(decoded.isPlaying)
+    }
 }

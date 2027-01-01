@@ -1284,6 +1284,22 @@ object YtmParsers {
         return null
     }
 
+    fun parseSearchSuggestions(root: JsonObject, limit: Int = 8): List<String> {
+        val out = mutableListOf<String>()
+        val seen = HashSet<String>()
+        for (renderer in findAllObjectsByKey(root, "searchSuggestionRenderer")) {
+            val query = extractPathString(renderer, "navigationEndpoint", "searchEndpoint", "query")
+                ?: extractRunsText(renderer["suggestion"])
+                ?: continue
+            val clean = query.trim()
+            if (clean.isNotEmpty() && seen.add(clean.lowercase(Locale.ROOT))) {
+                out += clean
+                if (out.size >= limit) break
+            }
+        }
+        return out
+    }
+
     fun findAllObjectsByKey(node: JsonElement, key: String): List<JsonObject> {
         val out = mutableListOf<JsonObject>()
         fun visit(el: JsonElement) {

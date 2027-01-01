@@ -11,6 +11,10 @@ import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.model.UserTasteProfile
 import com.nguyentaiphat.mussy.core.model.YtmAccountStatus
 import com.nguyentaiphat.mussy.core.model.YtmHomeSection
+import com.nguyentaiphat.mussy.core.sync.DiscoveredLanPeer
+import com.nguyentaiphat.mussy.core.sync.LanSyncServerState
+import com.nguyentaiphat.mussy.core.sync.MussyLanSyncBridge
+import com.nguyentaiphat.mussy.core.sync.PairedLanPeer
 import com.nguyentaiphat.mussy.core.ytmusic.YtmRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -41,12 +45,20 @@ class HomeViewModel @Inject constructor(
     private val ytmRepository: YtmRepository,
     private val playbackController: PlaybackController,
     private val userPreferencesStore: UserPreferencesStore,
+    private val lanSyncBridge: MussyLanSyncBridge,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     val playbackState = playbackController.state
+    val lanSyncState: StateFlow<LanSyncServerState> = lanSyncBridge.state
+    val pairedPeer: StateFlow<PairedLanPeer?> = lanSyncBridge.pairedPeer
+    val discoveredPeers: StateFlow<List<DiscoveredLanPeer>> = lanSyncBridge.discoveredPeers
+    val liveFollowEnabled: StateFlow<Boolean> = lanSyncBridge.liveFollowEnabled
+
+    private val _lanBusy = MutableStateFlow(false)
+    val lanBusy: StateFlow<Boolean> = _lanBusy.asStateFlow()
 
     val themeMode: StateFlow<MussyThemeMode> = userPreferencesStore.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MussyThemeMode.DARK)
@@ -180,6 +192,82 @@ class HomeViewModel @Inject constructor(
             refresh(initial = false)
         }
         return ok
+    }
+
+    fun ensureLanSyncStartedAndDiscover() {
+        viewModelScope.launch {
+            lanSyncBridge.ensureServerStarted()
+            lanSyncBridge.discoverPeers()
+        }
+    }
+
+    fun discoverLanPeers() {
+        viewModelScope.launch { lanSyncBridge.discoverPeers() }
+    }
+
+    fun startLanSyncServer() {
+        lanSyncBridge.startServer().onFailure { err ->
+            playbackController.emitStatusToast("Không mở được cổng LAN: ${err.localizedMessage ?: "Lỗi"}")
+        }
+    }
+
+    fun stopLanSyncServer() {
+        lanSyncBridge.stopServer()
+    }
+
+    fun pairLanByPin(pin: String, explicitHostOrUrl: String? = null) {
+        if (_lanBusy.value) return
+        viewModelScope.launch {
+            _lanBusy.value = true
+            lanSyncBridge.pairByPin(pin, explicitHostOrUrl)
+                .onSuccess { res ->
+                    playbackController.emitStatusToast("Đã kết nối tức thời với ${res.pairedPeer.deviceName}")
+                }
+                .onFailure { err ->
+                    playbackController.emitStatusToast(err.localizedMessage ?: "Không ghép đôi được thiết bị LAN")
+                }
+            _lanBusy.value = false
+        }
+    }
+
+    fun unpairLanPeer() {
+        viewModelScope.launch {
+            lanSyncBridge.unpair()
+            playbackController.emitStatusToast("Đã ngắt kết nối LAN")
+        }
+    }
+
+    fun handoffPlaybackToPeer() {
+        viewModelScope.launch {
+            val peerName = lanSyncBridge.pairedPeer.value?.deviceName ?: "máy tính"
+            val ok = lanSyncBridge.handoffCurrentPlaybackToPeer(pauseLocal = true)
+            playbackController.emitStatusToast(
+                if (ok) "Đã chuyển phát sang $peerName" else "Chưa có bài YouTube Music nào để chuyển phát",
+            )
+        }
+    }
+
+    fun twoWaySyncWithPairedPeer() {
+        if (_lanBusy.value) return
+        viewModelScope.launch {
+            _lanBusy.value = true
+            lanSyncBridge.twoWaySyncWithPairedPeer()
+                .onSuccess { r ->
+                    playbackController.emitStatusToast("Đồng bộ 2 chiều hoàn tất: +${r.totalItems} mục")
+                }
+                .onFailure { err ->
+                    playbackController.emitStatusToast(err.localizedMessage ?: "Đồng bộ 2 chiều thất bại")
+                }
+            _lanBusy.value = false
+        }
+    }
+
+    fun setLiveFollowEnabled(enabled: Boolean) {
+        lanSyncBridge.setLiveFollowEnabled(enabled)
+    }
+
+    fun emitToast(message: String) {
+        playbackController.emitStatusToast(message)
     }
 
     fun logout() {

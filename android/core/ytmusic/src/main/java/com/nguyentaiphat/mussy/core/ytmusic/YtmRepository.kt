@@ -695,6 +695,15 @@ class YtmRepository @Inject constructor(
         }
     }
 
+    suspend fun getSearchSuggestions(input: String): List<String> {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return runCatching {
+            val root = innerTubeClient.postSearchSuggestions(trimmed)
+            YtmParsers.parseSearchSuggestions(root, limit = 8)
+        }.getOrDefault(emptyList())
+    }
+
     fun observeSearchHistory(): Flow<List<String>> =
         searchHistoryDao.observeRecent().map { list -> list.map { it.query } }
 

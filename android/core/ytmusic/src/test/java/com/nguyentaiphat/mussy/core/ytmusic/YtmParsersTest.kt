@@ -377,4 +377,40 @@ class YtmParsersTest {
         assertEquals("Sơn Tùng M-TP", artists[0].name)
         assertEquals("UCRealArtistChannel00001", artists[0].browseId)
     }
+
+    @Test
+    fun parsesLiveSearchSuggestionsDeduplicatedAndLimited() {
+        val fixture = json.parseToJsonElement(
+            """
+            {
+              "contents": [{
+                "searchSuggestionsSectionRenderer": {
+                  "contents": [
+                    {
+                      "searchSuggestionRenderer": {
+                        "suggestion": { "runs": [{ "text": "nếu lúc đó " }, { "text": "tlinh" }] },
+                        "navigationEndpoint": { "searchEndpoint": { "query": "nếu lúc đó tlinh" } }
+                      }
+                    },
+                    {
+                      "searchSuggestionRenderer": {
+                        "suggestion": { "runs": [{ "text": "NẾU LÚC ĐÓ TLINH" }] },
+                        "navigationEndpoint": { "searchEndpoint": { "query": "NẾU LÚC ĐÓ TLINH" } }
+                      }
+                    },
+                    {
+                      "searchSuggestionRenderer": {
+                        "suggestion": { "runs": [{ "text": "nếu lúc đó karaoke" }] }
+                      }
+                    }
+                  ]
+                }
+              }]
+            }
+            """.trimIndent(),
+        ) as JsonObject
+
+        val suggestions = YtmParsers.parseSearchSuggestions(fixture, limit = 5)
+        assertEquals(listOf("nếu lúc đó tlinh", "nếu lúc đó karaoke"), suggestions)
+    }
 }
