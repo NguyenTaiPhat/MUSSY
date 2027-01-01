@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ChevronUp,
   Edit3,
   ListFilter,
   Loader2,
+  LocateFixed,
   Mic2,
   RotateCcw,
   Search,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StateCard } from "@/components/ui/StateCard";
+import { useOptionalToast } from "@/components/ui/ToastProvider";
 import {
   isTauriRuntime,
   searchLyricsCandidates,
@@ -22,7 +24,9 @@ import {
 } from "@/lib/desktop/tauri-bridge";
 import { useKaraokeWordSweep } from "@/lib/lyrics/karaoke-clock";
 import {
+  computeAnchorOffsetSec,
   findActiveLyricIndex,
+  formatLyricsOffsetSec,
   hasExactWordTimingTags,
 } from "@/lib/lyrics/lrc-parser";
 import { useTrackLyrics } from "@/lib/lyrics/use-track-lyrics";
@@ -151,6 +155,9 @@ function findScrollParent(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+const ANCHOR_HOLD_DURATION_MS = 420;
+const ANCHOR_HOLD_MOVE_TOLERANCE_PX = 10;
+
 function SyncedLyricsLines({
   lines,
   offsetSec = 0,
@@ -158,6 +165,7 @@ function SyncedLyricsLines({
   large = false,
   isVi = false,
   karaokeEnabled = true,
+  onAnchorLine,
 }: {
   lines: SyncedLyricLine[];
   offsetSec?: number;
@@ -165,6 +173,7 @@ function SyncedLyricsLines({
   large?: boolean;
   isVi?: boolean;
   karaokeEnabled?: boolean;
+  onAnchorLine?: (lineTimeMs: number, currentPositionMs: number) => void;
 }) {
   const palette = getLyricsPalette(tone, large);
   const currentTimeSec = usePlaybackProgressStore((s) => s.currentTimeSec);
@@ -180,7 +189,8 @@ function SyncedLyricsLines({
     currentTrack && (!progressTrackId || progressTrackId === currentTrack.id),
   );
   const activeTimeSec = isTrackMatched ? currentTimeSec : 0;
-  const effectiveTimeMs = activeTimeSec * 1000 - offsetSec * 1000;
+  const activeTimeMs = activeTimeSec * 1000;
+  const effectiveTimeMs = activeTimeMs - offsetSec * 1000;
   const activeIndex = findActiveLyricIndex(lines, effectiveTimeMs);
   const activeLine = activeIndex >= 0 ? lines[activeIndex] ?? null : null;
   const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
@@ -208,7 +218,49 @@ function SyncedLyricsLines({
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const unlockTimerRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartRef = useRef<{ index: number; x: number; y: number } | null>(
+    null,
+  );
+  const suppressClickIndexRef = useRef<number | null>(null);
   const [scrollLocked, setScrollLocked] = useState(false);
+  const [holdingIndex, setHoldingIndex] = useState<number | null>(null);
+  const [anchorTarget, setAnchorTarget] = useState<{
+    index: number;
+    line: SyncedLyricLine;
+  } | null>(null);
+
+  const cancelPendingHold = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdStartRef.current = null;
+    setHoldingIndex(null);
+  }, []);
+
+  const openAnchorCard = useCallback((index: number, line: SyncedLyricLine) => {
+    if (!onAnchorLine) return;
+    if (unlockTimerRef.current !== null) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+    setScrollLocked(true);
+    setAnchorTarget({ index, line });
+  }, [onAnchorLine]);
+
+  const confirmAnchorSync = useCallback(() => {
+    if (!anchorTarget || !onAnchorLine) return;
+    const progressState = usePlaybackProgressStore.getState();
+    const matchedLive =
+      currentTrack &&
+      (!progressState.trackId || progressState.trackId === currentTrack.id);
+    const livePositionMs =
+      (matchedLive ? progressState.currentTimeSec : activeTimeSec) * 1000;
+    onAnchorLine(anchorTarget.line.timeMs, livePositionMs);
+    setAnchorTarget(null);
+    setScrollLocked(false);
+  }, [anchorTarget, onAnchorLine, currentTrack, activeTimeSec]);
 
   const scrollToActiveLine = (instant = false) => {
     const itemEl = activeItemRef.current;
@@ -265,9 +317,12 @@ function SyncedLyricsLines({
     scrollRafRef.current = requestAnimationFrame(step);
   };
 
-  // Reset scroll to top & unlock auto-scroll when switching tracks
+  // Reset scroll, hold timer & anchor state when switching tracks
   useEffect(() => {
     setScrollLocked(false);
+    setAnchorTarget(null);
+    suppressClickIndexRef.current = null;
+    cancelPendingHold();
     if (unlockTimerRef.current !== null) {
       window.clearTimeout(unlockTimerRef.current);
       unlockTimerRef.current = null;
@@ -276,7 +331,34 @@ function SyncedLyricsLines({
     if (scrollParent) {
       scrollParent.scrollTop = 0;
     }
-  }, [currentTrack?.id]);
+  }, [currentTrack?.id, cancelPendingHold]);
+
+  useEffect(() => () => cancelPendingHold(), [cancelPendingHold]);
+
+  // Enter to lock beat on the downbeat, Escape to cancel while Anchor Sync card is visible
+  useEffect(() => {
+    if (!anchorTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAnchorTarget(null);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        confirmAnchorSync();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [anchorTarget, confirmAnchorSync]);
 
   // Pause auto-scroll briefly when user manually wheels/touches the lyrics container
   useEffect(() => {
@@ -328,6 +410,8 @@ function SyncedLyricsLines({
     >
       {lines.map((line, index) => {
         const active = index === activeIndex;
+        const isHolding = holdingIndex === index;
+        const isAnchorSelected = anchorTarget?.index === index;
         const useKaraokeForRow =
           active && karaokeEnabled && Boolean(line.words && line.words.length > 0);
         const distance = activeIndex >= 0 ? Math.abs(index - activeIndex) : 2;
@@ -339,12 +423,57 @@ function SyncedLyricsLines({
             ref={active ? activeItemRef : undefined}
             type="button"
             aria-current={active ? "true" : undefined}
+            data-holding={isHolding ? "true" : undefined}
+            data-anchor-selected={isAnchorSelected ? "true" : undefined}
+            onPointerDown={(event) => {
+              if (!onAnchorLine) return;
+              if (event.pointerType === "mouse" && event.button !== 0) return;
+              cancelPendingHold();
+              suppressClickIndexRef.current = null;
+              holdStartRef.current = {
+                index,
+                x: event.clientX,
+                y: event.clientY,
+              };
+              setHoldingIndex(index);
+              holdTimerRef.current = window.setTimeout(() => {
+                holdTimerRef.current = null;
+                holdStartRef.current = null;
+                setHoldingIndex(null);
+                suppressClickIndexRef.current = index;
+                openAnchorCard(index, line);
+              }, ANCHOR_HOLD_DURATION_MS);
+            }}
+            onPointerMove={(event) => {
+              const start = holdStartRef.current;
+              if (!start || start.index !== index) return;
+              if (
+                Math.hypot(event.clientX - start.x, event.clientY - start.y) >
+                ANCHOR_HOLD_MOVE_TOLERANCE_PX
+              ) {
+                cancelPendingHold();
+              }
+            }}
+            onPointerUp={cancelPendingHold}
+            onPointerCancel={cancelPendingHold}
+            onPointerLeave={cancelPendingHold}
+            onContextMenu={(event) => {
+              if (!onAnchorLine) return;
+              event.preventDefault();
+              cancelPendingHold();
+              openAnchorCard(index, line);
+            }}
             onClick={() => {
+              if (suppressClickIndexRef.current === index) {
+                suppressClickIndexRef.current = null;
+                return;
+              }
+              setAnchorTarget(null);
               setScrollLocked(false);
               requestSeek(targetSec, { fade: true });
             }}
             className={cn(
-              "group mussy-focus-ring flex w-full items-baseline justify-between gap-3 rounded-[8px] px-1 py-1 text-left transition-[transform,opacity,color,filter] duration-[460ms] ease-[var(--ease-smooth-out)] active:scale-[0.98] motion-reduce:transition-none",
+              "group mussy-focus-ring relative flex w-full select-none items-baseline justify-between gap-3 rounded-[10px] px-2 py-1.5 text-left transition-[transform,opacity,color,filter,background-color,box-shadow] duration-[460ms] ease-[var(--ease-smooth-out)] active:scale-[0.985] motion-reduce:transition-none",
               palette.lineBase,
               useKaraokeForRow
                 ? palette.activeKaraokeLine
@@ -354,6 +483,10 @@ function SyncedLyricsLines({
                       palette.inactiveColor,
                       getInactiveDistanceClass(distance, disableLyricBlur),
                     ),
+              isHolding &&
+                "!opacity-100 !blur-0 bg-[var(--accent)]/12 ring-1 ring-[var(--accent)]/50",
+              isAnchorSelected &&
+                "!opacity-100 !blur-0 bg-[var(--accent)]/15 ring-1 ring-[var(--accent)]/75",
             )}
           >
             {useKaraokeForRow && line.words ? (
@@ -385,11 +518,78 @@ function SyncedLyricsLines({
             >
               {formatDuration(targetSec)}
             </span>
+            {isHolding ? (
+              <span
+                aria-hidden="true"
+                className="animate-lyric-hold-fill pointer-events-none absolute inset-x-2 bottom-0.5 h-[2px] rounded-full bg-[var(--accent)]"
+              />
+            ) : null}
           </button>
         );
       })}
 
-      {scrollLocked && activeIndex >= 0 ? (
+      {anchorTarget && onAnchorLine ? (
+        <div
+          role="region"
+          aria-label={isVi ? "Khớp nhịp lời 1 chạm" : "1-Tap Anchor Sync"}
+          className="pointer-events-none sticky bottom-3 z-20 pt-2"
+        >
+          <div
+            className={cn(
+              "pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-[14px] border border-[var(--accent)]/65 px-3 py-2.5 shadow-2xl backdrop-blur-xl",
+              tone === "dark"
+                ? "bg-[#121216]/95 text-white"
+                : "bg-[var(--bg-card)]/96 text-[var(--text-primary)]",
+            )}
+          >
+            <LocateFixed
+              size={18}
+              strokeWidth={2}
+              className="shrink-0 text-[var(--accent)]"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[12.5px] font-semibold leading-tight">
+                {anchorTarget.line.text}
+              </p>
+              <p
+                className={cn(
+                  "truncate text-[11px] leading-snug",
+                  tone === "dark" ? "text-white/70" : "text-[var(--text-secondary)]",
+                )}
+              >
+                {isVi
+                  ? `Đặt câu này vào đúng giây hiện tại (${formatLyricsOffsetSec(
+                      computeAnchorOffsetSec(activeTimeMs, anchorTarget.line.timeMs),
+                    )})`
+                  : `Sync beat here (${formatLyricsOffsetSec(
+                      computeAnchorOffsetSec(activeTimeMs, anchorTarget.line.timeMs),
+                    )})`}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAnchorTarget(null)}
+                className={cn(
+                  "mussy-focus-ring cursor-pointer rounded-[8px] px-2 py-1 text-[11.5px] font-medium transition-colors",
+                  tone === "dark"
+                    ? "text-white/70 hover:bg-white/10 hover:text-white"
+                    : "text-[var(--text-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]",
+                )}
+              >
+                {isVi ? "Hủy" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                onClick={confirmAnchorSync}
+                className="mussy-focus-ring cursor-pointer rounded-[9px] bg-[var(--accent)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--accent-ink)] transition-transform duration-150 hover:brightness-110 active:scale-95"
+              >
+                {isVi ? "Khớp ngay" : "Lock"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : scrollLocked && activeIndex >= 0 ? (
         <div className="pointer-events-none sticky bottom-4 z-20 flex justify-center pt-2">
           <button
             type="button"
@@ -421,6 +621,7 @@ export function LyricsPanelView({
 } = {}) {
   const palette = getLyricsPalette(tone, masked);
   const { language, t } = useTranslation();
+  const toast = useOptionalToast();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const setCustomLyrics = useUserLibraryStore((s) => s.setCustomLyrics);
   const setLyricsOffset = useUserLibraryStore((s) => s.setLyricsOffset);
@@ -557,6 +758,19 @@ export function LyricsPanelView({
     setPasteOpen(false);
   };
 
+  const handleAnchorLine = (lineTimeMs: number, currentPositionMs: number) => {
+    const nextOffset = computeAnchorOffsetSec(currentPositionMs, lineTimeMs);
+    setLyricsOffset(trackId, nextOffset);
+    const formatted = formatLyricsOffsetSec(nextOffset);
+    toast?.toast({
+      title:
+        language === "vi"
+          ? `Đã khớp nhịp lời (${formatted})`
+          : `Synced lyrics beat (${formatted})`,
+      tone: "positive",
+    });
+  };
+
   const hasPlayableLyrics = Boolean(
     customLyrics ||
       (!loading &&
@@ -588,7 +802,7 @@ export function LyricsPanelView({
               <span>{language === "vi" ? "Công cụ lời" : "Lyrics tools"}</span>
               {offsetSec !== 0 ? (
                 <span className="font-mono-time font-bold text-[var(--accent)]">
-                  {offsetSec > 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
+                  {formatLyricsOffsetSec(offsetSec)}
                 </span>
               ) : null}
             </button>
@@ -639,11 +853,11 @@ export function LyricsPanelView({
                   </button>
                   <span
                     className={cn(
-                      "font-mono-time min-w-[38px] text-center font-bold",
+                      "font-mono-time min-w-[44px] text-center font-bold",
                       offsetSec !== 0 ? "text-[var(--accent)]" : palette.offsetNeutral,
                     )}
                   >
-                    {offsetSec > 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
+                    {formatLyricsOffsetSec(offsetSec)}
                   </span>
                   <button
                     type="button"
@@ -797,6 +1011,18 @@ export function LyricsPanelView({
                 </button>
               </div>
             </div>
+            {hasSyncedLyrics ? (
+              <p
+                className={cn(
+                  "mt-1.5 text-[11px] leading-snug opacity-75",
+                  palette.chipMuted,
+                )}
+              >
+                {language === "vi"
+                  ? "Bấm câu để tua · Nhấn giữ (hoặc chuột phải) câu đang hát để khớp nhịp 1 chạm"
+                  : "Click a line to seek · Hold (or right-click) the line being sung to lock beat"}
+              </p>
+            ) : null}
           </div>
         </div>
       </div>
@@ -1046,6 +1272,7 @@ export function LyricsPanelView({
               large={masked}
               isVi={language === "vi"}
               karaokeEnabled={karaokeLyricsEnabled}
+              onAnchorLine={handleAnchorLine}
             />
           ) : (
             <p
@@ -1130,6 +1357,7 @@ export function LyricsPanelView({
               large={masked}
               isVi={language === "vi"}
               karaokeEnabled={karaokeLyricsEnabled}
+              onAnchorLine={handleAnchorLine}
             />
           ) : payload.plainText ? (
             <p

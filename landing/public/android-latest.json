@@ -1,15 +1,15 @@
 {
-  "version": "1.0.2",
-  "versionCode": 13,
-  "tag": "android-v1.0.2",
-  "publishedAt": "2027-01-01T11:36:00Z",
-  "titleVi": "Mussy Android v1.0.2 — Mussy Connect (PIN 6 số + Quét QR + Phát tiếp) & Nâng cấp Tìm kiếm",
-  "titleEn": "Mussy Android v1.0.2 — Mussy Connect (6-Digit PIN, QR Scanner & Handoff) + Rich Search Hub",
-  "notesVi": "• Ra mắt Mussy Connect kết nối siêu nhanh với Mussy Desktop v1.0.36: tự tìm máy tính cùng Wi-Fi qua UDP (cổng 45679), chỉ cần nhập mã PIN 6 số không cần IP hoặc quét QR trực tiếp bằng camera tích hợp trong app\n• Phát tiếp & đồng bộ nhạc tức thời 2 chiều (PC ↔ Điện thoại): điện thoại đang nghe gì thì máy tính tự nhận bài và phát tiếp đúng mili-giây, giữ kết nối liên tục ở mọi màn hình, kèm nút 1 chạm chuyển loa và chống phát đè\n• Nâng cấp mạnh màn hình Tìm kiếm: gợi ý autocomplete trực tiếp từ YouTube Music khi gõ, Xu hướng tìm kiếm 1 chạm, Nghe lại gần đây, Nghệ sĩ đang theo dõi & nổi bật, 12 thẻ thể loại ảnh bay và Gợi ý phát ngay\n• Thêm nút kết nối nhanh Mussy Connect kèm chấm xanh trạng thái ngay thanh trên cùng Trang chủ",
-  "notesEn": "• Introduces Mussy Connect for instant pairing with Mussy Desktop v1.0.36: zero-config UDP LAN discovery (port 45679) with 6-digit PIN pairing (no IP needed) and built-in Camera2 + ZXing QR scanner\n• Real-time two-way playback handoff (PC ↔ Phone): picks up active playback at the exact millisecond across every screen, with 1-tap speaker handoff and echo-loop protection\n• Redesigned Search Discovery Hub: live YouTube Music autocomplete pills while typing, 1-tap trending keywords, Jump Back In recent plays, followed & featured artists, 12 floating mood/genre cards, and instant Quick Play tracks\n• Added quick-access Mussy Connect icon with live paired indicator directly on the Home header",
-  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.2-release.apk",
-  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.2/Mussy-v1.0.2-release.apk",
-  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.2",
-  "sizeBytes": 4666603,
-  "sha256": "b79b508ad8fce293f374c6d743ad07c803813b37984cc5c8e4c1c550cd4cb7f9"
+  "version": "1.0.3",
+  "versionCode": 14,
+  "tag": "android-v1.0.3",
+  "publishedAt": "2027-01-01T19:50:00Z",
+  "titleVi": "Mussy Android v1.0.3 — Trang Nghệ sĩ tải nhẹ (Tải thêm) & Bấm thẳng nghệ sĩ ft.",
+  "titleEn": "Mussy Android v1.0.3 — Lighter Artist Pagination & Clickable Feat. Artists",
+  "notesVi": "• Tối ưu trang Nghệ sĩ nhẹ máy & gọn gàng hơn: chỉ tải trước 8 bài hát đầu thay vì đổ toàn bộ danh sách, kèm nút Tải thêm (+12 bài/lần) và nút Thu gọn để dễ lướt xuống Album, Đĩa đơn và Nghệ sĩ tương tự\n• Bấm trực tiếp nghệ sĩ ft. trên bài hát: tự tách mọi nghệ sĩ kết hợp (ft., feat., cùng với, với, &, x) ngay trên tên bài hát, dòng nghệ sĩ và bảng tùy chọn ⋮ — chạm vào tên nghệ sĩ feat mở ngay trang của họ\n• Áp dụng đồng bộ toàn ứng dụng (Trang Nghệ sĩ, Album, Playlist, Tìm kiếm, Khám phá, Thư viện và Trình phát toàn màn hình) cùng tương thích 1:1 với Mussy Desktop v1.0.37",
+  "notesEn": "• Lighter Artist pages: renders the first 8 tracks upfront instead of dumping the full catalog, with Load more (+12) and Show less controls so scrolling to Albums, Singles & Related Artists stays effortless\n• Directly tappable featured (ft.) artists: parses collaborating artists across titles, subtitles, and the ⋮ action sheet so tapping any ft. guest opens their artist profile immediately\n• Works consistently across Artist, Album, Playlist, Search, Explore, Library, and Expanded Player with 1:1 parity alongside Mussy Desktop v1.0.37",
+  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.3-release.apk",
+  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.3/Mussy-v1.0.3-release.apk",
+  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.3",
+  "sizeBytes": 4699371,
+  "sha256": "0f8260d02845cf832e7430ab6f74ad8c27e811dea5ae1d9d39a79fb292837d9d"
 }

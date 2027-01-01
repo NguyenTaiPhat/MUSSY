@@ -127,6 +127,7 @@ fun SearchScreen(
             onAddToPlaylist = { pid -> viewModel.addTrackToPlaylist(pid, selected) },
             onCreatePlaylistWithTrack = { name -> viewModel.createPlaylistWithTrack(name, selected) },
             onOpenArtist = onOpenArtist?.let { cb -> { cb(selected.artistId ?: selected.artistName) } },
+            onOpenArtistTarget = onOpenArtist,
             onOpenAlbum = if (onOpenAlbum != null && !selected.albumId.isNullOrBlank()) {
                 { onOpenAlbum(selected.albumId!!, selected.albumTitle, selected.artistName, selected.coverUrl) }
             } else null,
@@ -519,6 +520,12 @@ fun SearchScreen(
                             },
                             onSwipePlayNext = { viewModel.playNext(track) },
                             onSwipeToggleLike = { viewModel.toggleLike(track) },
+                            onOpenArtist = onOpenArtist?.let { cb ->
+                                { target ->
+                                    dismissKeyboard()
+                                    cb(target)
+                                }
+                            },
                             trailingContent = {
                                 IconButton(
                                     onClick = { actionTrack = track },
@@ -908,6 +915,7 @@ private fun SearchIdleDiscoveryHub(
                     onClick = { onPlayTracks(quickPlayTracks, idx) },
                     onSwipePlayNext = { onPlayNext(track) },
                     onSwipeToggleLike = { onToggleLike(track) },
+                    onOpenArtist = onOpenArtist,
                     modifier = Modifier.padding(horizontal = 8.dp),
                     trailingContent = {
                         IconButton(

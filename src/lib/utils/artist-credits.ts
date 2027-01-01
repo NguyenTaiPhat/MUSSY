@@ -40,10 +40,70 @@ function splitArtistString(raw: string): string[] {
 function extractFeaturedFromTitle(title: string | null | undefined): string[] {
   if (!title) return [];
   const match = title.match(
-    /(?:\(|\s)(?:cùng với|ft\.?|feat\.?|featuring)\s+([^()[\]]+?)(?:\)|$)/i,
+    /(?:[(\[]|\s)(?:cùng với|với|with|ft\.?|feat\.?|featuring)\s+([^()[\]]+?)(?:[)\]]|$)/i,
   );
   if (!match?.[1]) return [];
   return splitArtistString(match[1]);
+}
+
+export interface ParsedTitleFeat {
+  mainTitle: string;
+  featuredArtists: string[];
+  wrappedInParens: boolean;
+  trailingText: string;
+}
+
+/**
+ * Extracts clickable featured artists from a song title such as:
+ * - "Hãy Trao Cho Anh (feat. Snoop Dogg)"
+ * - "Mới Em (cùng với Mcee Blue)"
+ * - "Lạc Trôi ft. Artist A, Artist B"
+ * Returns `featuredArtists: []` when the title has no featured artist credit.
+ */
+export function parseTrackTitleWithFeat(title: string): ParsedTitleFeat {
+  const trimmed = title.trim();
+  if (!trimmed) {
+    return { mainTitle: "", featuredArtists: [], wrappedInParens: false, trailingText: "" };
+  }
+
+  // 1. Parenthesized or bracketed feat: "(cùng với X)", "(feat. X, Y)", "[ft. X]"
+  const parenRe = /\s*([(\[])\s*(?:cùng với|với|with|featuring|feat\.?|ft\.?)\s+([^()[\]]+?)\s*[)\]]/i;
+  const parenMatch = parenRe.exec(trimmed);
+  if (parenMatch && parenMatch.index > 0 && parenMatch[2]) {
+    const names = splitArtistString(parenMatch[2]);
+    if (names.length > 0) {
+      const mainTitle = trimmed.slice(0, parenMatch.index).trim();
+      const trailingText = trimmed.slice(parenMatch.index + parenMatch[0].length);
+      return {
+        mainTitle,
+        featuredArtists: names,
+        wrappedInParens: true,
+        trailingText,
+      };
+    }
+  }
+
+  // 2. Inline unparenthesized feat: "Song Title ft. X, Y" or "Song Title feat. X"
+  const inlineRe = /\s+(?:cùng với|featuring|feat\.?|ft\.?)\s+([^()[\]]+)$/i;
+  const inlineMatch = inlineRe.exec(trimmed);
+  if (inlineMatch && inlineMatch.index > 0 && inlineMatch[1]) {
+    const names = splitArtistString(inlineMatch[1]);
+    if (names.length > 0) {
+      return {
+        mainTitle: trimmed.slice(0, inlineMatch.index).trim(),
+        featuredArtists: names,
+        wrappedInParens: false,
+        trailingText: "",
+      };
+    }
+  }
+
+  return {
+    mainTitle: trimmed,
+    featuredArtists: [],
+    wrappedInParens: false,
+    trailingText: "",
+  };
 }
 
 export interface ParsedArtistCredits {

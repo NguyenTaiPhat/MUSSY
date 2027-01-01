@@ -683,10 +683,11 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
   setLyricsOffset: (trackId, offsetSec) => {
     const current = get();
     const updated = { ...current.lyricsOffsetByTrackId };
-    if (Math.abs(offsetSec) < 0.05) {
+    const snapped = Math.max(-45, Math.min(45, Math.round(offsetSec * 20) / 20));
+    if (!Number.isFinite(snapped) || Math.abs(snapped) < 0.025) {
       delete updated[trackId];
     } else {
-      updated[trackId] = Math.round(offsetSec * 10) / 10;
+      updated[trackId] = snapped;
     }
     const next = { ...current, lyricsOffsetByTrackId: updated };
     set({ lyricsOffsetByTrackId: updated });
@@ -813,8 +814,11 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
 
     const lyricsOffsetByTrackId = { ...current.lyricsOffsetByTrackId };
     for (const [tid, offset] of Object.entries(patch.lyricsOffsetByTrackId ?? {})) {
-      if (tid && typeof offset === "number" && Number.isFinite(offset) && Math.abs(offset) >= 0.05) {
-        lyricsOffsetByTrackId[tid] = Math.round(offset * 10) / 10;
+      if (tid && typeof offset === "number" && Number.isFinite(offset)) {
+        const snapped = Math.max(-45, Math.min(45, Math.round(offset * 20) / 20));
+        if (Math.abs(snapped) >= 0.025) {
+          lyricsOffsetByTrackId[tid] = snapped;
+        }
       }
     }
 

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
+import com.nguyentaiphat.mussy.core.model.ArtistCreditsParser
 import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.model.UserPlaylist
 
@@ -69,6 +70,7 @@ fun TrackActionSheet(
     onOpenArtist: (() -> Unit)?,
     onOpenAlbum: (() -> Unit)?,
     onDismiss: () -> Unit,
+    onOpenArtistTarget: ((idOrName: String) -> Unit)? = null,
 ) {
     val colors = LocalMussyColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -185,7 +187,34 @@ fun TrackActionSheet(
                     label = "Thêm vào playlist",
                     onClick = { pickingPlaylist = true },
                 )
-                if (onOpenArtist != null && track.artistName.isNotBlank()) {
+                val parsedArtists = remember(track) {
+                    ArtistCreditsParser.parseTrackArtistCredits(track).artists
+                }
+                if (onOpenArtistTarget != null && parsedArtists.isNotEmpty()) {
+                    val primaryNorm = ArtistCreditsParser.normalizeKey(track.artistName)
+                    parsedArtists.forEachIndexed { idx, artistName ->
+                        val target = if (idx == 0 && !track.artistId.isNullOrBlank() &&
+                            primaryNorm.startsWith(ArtistCreditsParser.normalizeKey(artistName))
+                        ) {
+                            track.artistId!!
+                        } else {
+                            artistName
+                        }
+                        ActionSheetRow(
+                            icon = Icons.Rounded.Person,
+                            label = if (idx == 0) {
+                                "Xem nghệ sĩ · $artistName"
+                            } else {
+                                "Xem nghệ sĩ feat · $artistName"
+                            },
+                            tint = if (idx == 0) colors.textPrimary else colors.accent,
+                            onClick = {
+                                onDismiss()
+                                onOpenArtistTarget(target)
+                            },
+                        )
+                    }
+                } else if (onOpenArtist != null && track.artistName.isNotBlank()) {
                     ActionSheetRow(
                         icon = Icons.Rounded.Person,
                         label = "Xem nghệ sĩ · ${track.artistName}",

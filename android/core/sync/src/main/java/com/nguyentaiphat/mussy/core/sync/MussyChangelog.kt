@@ -25,13 +25,34 @@ data class ChangelogEntry(
 )
 
 /**
- * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.2).
+ * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.3).
  */
 object MussyChangelog {
-    const val CURRENT_VERSION = "1.0.2"
-    const val CURRENT_TAG = "android-v1.0.2"
+    const val CURRENT_VERSION = "1.0.3"
+    const val CURRENT_TAG = "android-v1.0.3"
 
     val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.0.3",
+            tag = "android-v1.0.3",
+            date = "2027-01-02",
+            titleVi = "Mussy Android v1.0.3 — Trang Nghệ sĩ tải nhẹ (Tải thêm) & Bấm thẳng nghệ sĩ ft.",
+            titleEn = "Mussy Android v1.0.3 — Lighter Artist Pagination & Clickable Feat. Artists",
+            summaryVi = "Tối ưu trang Nghệ sĩ chỉ hiển thị gọn 8 bài đầu kèm nút Tải thêm (+12 bài/lần) & Thu gọn cho mượt máy và dễ lướt xuống Album/Nghệ sĩ tương tự; đồng thời cho phép chạm trực tiếp vào tên nghệ sĩ ft. ngay trên bài hát để mở trang nghệ sĩ đó.",
+            summaryEn = "Streamlines Artist pages to show 8 tracks upfront with Load more (+12) and Show less controls so scrolling to Albums and Related Artists is effortless, plus makes featured (ft.) artists directly tappable across titles, track rows, player, and action sheets.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "Phân trang nhẹ trang Nghệ sĩ (ArtistScreen): chỉ hiển thị trước 8 bài hát thay vì đổ toàn bộ danh sách, kèm nút Tải thêm (+12 · còn X bài) và nút Thu gọn (tự đặt lại khi đổi nghệ sĩ hoặc lọc/sắp xếp).",
+                    "Lightweight Artist page pagination (ArtistScreen): renders 8 tracks initially instead of dumping the full catalog, with Load more (+12) and Show less controls that cleanly reset on filter or artist changes.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Bấm trực tiếp nghệ sĩ ft. trên bài hát (ArtistCreditsParser + ClickableArtistCredits): tự tách mọi nghệ sĩ kết hợp (ft., feat., cùng với, với, &, x) để chạm mở ngay trang nghệ sĩ feat trên ArtistScreen, Album, Playlist, Tìm kiếm, Khám phá, Thư viện, Trình phát lớn và bảng tùy chọn ⋮.",
+                    "Directly tappable featured (ft.) artists (ArtistCreditsParser + ClickableArtistCredits): parses collaborating artists across titles and subtitles so tapping any ft. guest opens their artist profile from Artist, Album, Playlist, Search, Explore, Library, Expanded Player, and the ⋮ action sheet.",
+                ),
+            ),
+        ),
         ChangelogEntry(
             version = "1.0.2",
             tag = "android-v1.0.2",

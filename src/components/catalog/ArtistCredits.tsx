@@ -3,7 +3,11 @@
 import { Link } from "@/lib/router";
 import { Fragment, type MouseEvent } from "react";
 import { cn } from "@/lib/utils/cn";
-import { parseTrackArtistCredits } from "@/lib/utils/artist-credits";
+import {
+  formatCollabText,
+  parseTrackArtistCredits,
+  parseTrackTitleWithFeat,
+} from "@/lib/utils/artist-credits";
 
 export interface ArtistCreditsProps {
   artistName: string;
@@ -71,6 +75,75 @@ export function ArtistCredits({
           </Link>
         </Fragment>
       ))}
+    </span>
+  );
+}
+
+export interface TrackTitleWithFeatProps {
+  title: string;
+  className?: string;
+  featLinkClassName?: string;
+  separatorClassName?: string;
+  stopPropagation?: boolean;
+  onNavigate?: () => void;
+}
+
+/**
+ * Renders a track title while making any featured artists inside `(ft. X, Y)` / `(cùng với X)` / `ft. X`
+ * individually clickable to open that featured artist's profile page directly.
+ */
+export function TrackTitleWithFeat({
+  title,
+  className,
+  featLinkClassName,
+  separatorClassName,
+  stopPropagation = false,
+  onNavigate,
+}: TrackTitleWithFeatProps) {
+  const parsed = parseTrackTitleWithFeat(title);
+
+  if (parsed.featuredArtists.length === 0) {
+    return <span className={className}>{formatCollabText(title)}</span>;
+  }
+
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (stopPropagation) {
+      event.stopPropagation();
+    }
+    onNavigate?.();
+  };
+
+  return (
+    <span className={className}>
+      <span>{parsed.mainTitle}</span>
+      <span className={cn("font-normal opacity-80", separatorClassName)}>
+        {parsed.wrappedInParens ? " (ft. " : " ft. "}
+      </span>
+      {parsed.featuredArtists.map((name, idx) => (
+        <Fragment key={`${name}-${idx}`}>
+          {idx > 0 ? (
+            <span className={cn("font-normal opacity-80", separatorClassName)}>
+              ,{" "}
+            </span>
+          ) : null}
+          <Link
+            href={`/artist/${encodeURIComponent(name)}`}
+            onClick={handleClick}
+            className={cn(
+              "transition-colors hover:text-[var(--accent)] hover:underline underline-offset-2",
+              featLinkClassName,
+            )}
+          >
+            {name}
+          </Link>
+        </Fragment>
+      ))}
+      {parsed.wrappedInParens ? (
+        <span className={cn("font-normal opacity-80", separatorClassName)}>
+          )
+        </span>
+      ) : null}
+      {parsed.trailingText ? <span>{parsed.trailingText}</span> : null}
     </span>
   );
 }

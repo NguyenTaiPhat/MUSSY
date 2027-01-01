@@ -52,6 +52,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.nguyentaiphat.mussy.core.designsystem.component.AlbumOrPlaylistSkeletonLoader
+import com.nguyentaiphat.mussy.core.designsystem.component.ClickableArtistCreditsText
+import com.nguyentaiphat.mussy.core.designsystem.component.ClickableTrackTitleText
 import com.nguyentaiphat.mussy.core.designsystem.component.TrackActionSheet
 import com.nguyentaiphat.mussy.core.designsystem.component.formatDurationMs
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
@@ -89,6 +91,7 @@ fun AlbumDetailScreen(
             onAddToPlaylist = { pid -> viewModel.addTrackToPlaylist(pid, selected) },
             onCreatePlaylistWithTrack = { name -> viewModel.createPlaylistWithTrack(name, selected) },
             onOpenArtist = { onOpenArtist(selected.artistId ?: selected.artistName) },
+            onOpenArtistTarget = onOpenArtist,
             onOpenAlbum = null,
             onDismiss = { actionTrack = null },
         )
@@ -278,21 +281,22 @@ fun AlbumDetailScreen(
                                 modifier = Modifier.width(26.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title,
+                                ClickableTrackTitleText(
+                                    title = track.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                                     ),
                                     color = if (isActive) colors.accent else colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    onOpenArtist = onOpenArtist,
                                 )
-                                Text(
-                                    text = track.artistName,
+                                ClickableArtistCreditsText(
+                                    artistName = track.artistName,
+                                    albumTitle = track.albumTitle,
+                                    trackTitle = track.title,
+                                    primaryArtistId = track.artistId,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    onOpenArtist = onOpenArtist,
                                 )
                             }
                             if (track.durationSec > 0) {

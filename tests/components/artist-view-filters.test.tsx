@@ -413,4 +413,77 @@ describe("ArtistView sorting, filtering, play counts & playback queue", () => {
       screen.getByRole("button", { name: "Chuyển bìa sang video nền" }),
     ).toBeInTheDocument();
   });
+
+  it("paginates ArtistView tracks (initial 8 -> +12 Load more -> Show less) and makes ft. artists clickable directly in title & subtitle", async () => {
+    const manyTracks: PlayerTrack[] = Array.from({ length: 25 }, (_, i) =>
+      makeTrack({
+        id: `paged-${i + 1}`,
+        title:
+          i === 0
+            ? "Hãy Trao Cho Anh (feat. Snoop Dogg)"
+            : i === 1
+              ? "Anh Nhớ Ra (cùng với TRANG)"
+              : `Bài hát số ${i + 1}`,
+        artistName:
+          i === 0
+            ? "Sơn Tùng M-TP ft. Snoop Dogg"
+            : i === 1
+              ? "Vũ."
+              : "Sơn Tùng M-TP",
+        albumTitle: `Album ${i + 1}`,
+        releaseYear: "2024",
+      }),
+    );
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: buildArtistProfile(manyTracks), error: null }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+
+    renderArtist();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Sơn Tùng M-TP" })).toBeInTheDocument();
+    });
+
+    // Only 8 tracks rendered initially (lightweight page load)
+    expect(getRenderedTrackTitles()).toHaveLength(8);
+    expect(screen.queryByRole("button", { name: "Thu gọn" })).not.toBeInTheDocument();
+
+    // Featured artists inside BOTH title & subtitle link directly to that featured artist's page
+    const snoopLinks = screen.getAllByRole("link", { name: "Snoop Dogg" });
+    expect(snoopLinks.length).toBeGreaterThanOrEqual(2);
+    snoopLinks.forEach((link) => {
+      expect(link).toHaveAttribute("href", "/artist/Snoop%20Dogg");
+    });
+
+    const trangLinks = screen.getAllByRole("link", { name: "TRANG" });
+    expect(trangLinks.length).toBeGreaterThanOrEqual(2);
+    trangLinks.forEach((link) => {
+      expect(link).toHaveAttribute("href", "/artist/TRANG");
+    });
+
+    // Clicking featured artist link in title must NOT start track playback (stopPropagation)
+    fireEvent.click(snoopLinks[0]!);
+    expect(usePlayerStore.getState().currentTrack).toBeNull();
+
+    // Click Load more -> 8 + 12 = 20 tracks
+    const loadMore1 = screen.getByRole("button", { name: /Tải thêm bài hát \(\+12 · còn 17\)/i });
+    fireEvent.click(loadMore1);
+    expect(getRenderedTrackTitles()).toHaveLength(20);
+
+    // Click Load more again -> all 25 tracks, and Show less appears
+    const loadMore2 = screen.getByRole("button", { name: /Tải thêm bài hát \(\+5 · còn 5\)/i });
+    fireEvent.click(loadMore2);
+    expect(getRenderedTrackTitles()).toHaveLength(25);
+    expect(screen.queryByRole("button", { name: /Tải thêm bài hát/i })).not.toBeInTheDocument();
+
+    // Click Show less -> collapses back cleanly to 8 tracks
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
+    expect(getRenderedTrackTitles()).toHaveLength(8);
+  });
 });

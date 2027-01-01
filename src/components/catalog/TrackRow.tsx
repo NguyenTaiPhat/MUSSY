@@ -12,7 +12,10 @@ import {
   PlusSquare,
 } from "lucide-react";
 import { Link } from "@/lib/router";
-import { ArtistCredits } from "@/components/catalog/ArtistCredits";
+import {
+  ArtistCredits,
+  TrackTitleWithFeat,
+} from "@/components/catalog/ArtistCredits";
 import {
   openTrackContextMenu,
   useTrackContextMenuStore,
@@ -22,10 +25,7 @@ import {
   getTrackPlayCount,
 } from "@/lib/catalog/artist-track-filters";
 import { buildAlbumHref } from "@/lib/utils/album-route";
-import {
-  formatCollabText,
-  parseTrackArtistCredits,
-} from "@/lib/utils/artist-credits";
+import { parseTrackArtistCredits } from "@/lib/utils/artist-credits";
 import { useResolvedArtwork } from "@/lib/utils/artwork";
 import { cn } from "@/lib/utils/cn";
 import { formatDuration } from "@/lib/utils/format-duration";
@@ -171,7 +171,7 @@ export function TrackRow({
                 : "font-medium text-[var(--text-primary)]",
             )}
           >
-            {formatCollabText(track.title)}
+            <TrackTitleWithFeat title={track.title} stopPropagation />
           </p>
           <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
             <ArtistCredits

@@ -151,6 +151,7 @@ fun LibraryScreen(
             onOpenArtist = if (selected.videoId != null) {
                 { onOpenArtist(selected.artistId ?: selected.artistName) }
             } else null,
+            onOpenArtistTarget = if (selected.videoId != null) onOpenArtist else null,
             onOpenAlbum = selected.albumId?.let { aid ->
                 { onOpenAlbum(aid, selected.albumTitle, selected.artistName, selected.coverUrl) }
             },

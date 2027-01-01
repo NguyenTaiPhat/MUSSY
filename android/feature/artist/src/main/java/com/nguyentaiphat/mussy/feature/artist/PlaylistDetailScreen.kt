@@ -91,6 +91,7 @@ fun PlaylistDetailScreen(
             onAddToPlaylist = { pid -> viewModel.addTrackToPlaylist(pid, selected) },
             onCreatePlaylistWithTrack = { name -> viewModel.createPlaylistWithTrack(name, selected) },
             onOpenArtist = { onOpenArtist(selected.artistId ?: selected.artistName) },
+            onOpenArtistTarget = onOpenArtist,
             onOpenAlbum = selected.albumId?.let { aid ->
                 { onOpenAlbum(aid, selected.albumTitle, selected.artistName, selected.coverUrl) }
             },
@@ -311,6 +312,7 @@ fun PlaylistDetailScreen(
                                 onClick = { viewModel.playAll(idx) },
                                 onSwipePlayNext = if (!editMode) ({ viewModel.playNext(track) }) else null,
                                 onSwipeToggleLike = if (!editMode) ({ viewModel.toggleLike(track) }) else null,
+                                onOpenArtist = if (!editMode) onOpenArtist else null,
                                 modifier = Modifier.padding(horizontal = 8.dp),
                                 trailingContent = {
                                     if (ui.isLocal && editMode) {

@@ -108,6 +108,8 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import com.nguyentaiphat.mussy.core.designsystem.component.AnimatedHeartButton
+import com.nguyentaiphat.mussy.core.designsystem.component.ClickableArtistCreditsText
+import com.nguyentaiphat.mussy.core.designsystem.component.ClickableTrackTitleText
 import com.nguyentaiphat.mussy.core.designsystem.component.MussyPulseLoader
 import com.nguyentaiphat.mussy.core.designsystem.component.TrackActionSheet
 import com.nguyentaiphat.mussy.core.designsystem.component.formatDurationMs
@@ -312,6 +314,12 @@ fun ExpandedPlayerSheet(
                 {
                     onDismiss()
                     cb(track.artistId ?: track.artistName)
+                }
+            },
+            onOpenArtistTarget = onOpenArtist?.let { cb ->
+                { target ->
+                    onDismiss()
+                    cb(target)
                 }
             },
             onOpenAlbum = if (onOpenAlbum != null && !track.albumId.isNullOrBlank()) {
@@ -648,12 +656,16 @@ fun ExpandedPlayerSheet(
                                     staggerDelayMs = 0,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { (_, titleText) ->
-                                    Text(
-                                        text = titleText,
+                                    ClickableTrackTitleText(
+                                        title = titleText,
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        onOpenArtist = onOpenArtist?.let { cb ->
+                                            { target ->
+                                                onDismiss()
+                                                cb(target)
+                                            }
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
@@ -664,18 +676,20 @@ fun ExpandedPlayerSheet(
                                     staggerDelayMs = 68,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { (_, artistText) ->
-                                    Text(
-                                        text = artistText,
+                                    ClickableArtistCreditsText(
+                                        artistName = artistText,
+                                        albumTitle = track.albumTitle,
+                                        trackTitle = track.title,
+                                        primaryArtistId = track.artistId,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
                                         color = colors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = onOpenArtist != null && artistText.isNotBlank()) {
+                                        onOpenArtist = onOpenArtist?.let { cb ->
+                                            { target ->
                                                 onDismiss()
-                                                onOpenArtist?.invoke(track.artistId ?: artistText)
-                                            },
+                                                cb(target)
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                                 if (hasError) {

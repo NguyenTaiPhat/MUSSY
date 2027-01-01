@@ -22,7 +22,10 @@ import {
   VolumeX,
   type LucideIcon,
 } from "lucide-react";
-import { ArtistCredits } from "@/components/catalog/ArtistCredits";
+import {
+  ArtistCredits,
+  TrackTitleWithFeat,
+} from "@/components/catalog/ArtistCredits";
 import {
   AmbientCoverCrossfade,
   PosterCrossfade,
@@ -593,13 +596,28 @@ export function PlayerDock() {
                   key={currentTrack?.id ?? "none"}
                   className={cn("flex min-w-0 items-center gap-1.5", metaMotionClass)}
                 >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setExpandedOpen(true)}
-                  className="mussy-focus-ring truncate rounded-[4px] text-left text-[12.5px] font-semibold text-[var(--dock-text)] transition-colors hover:text-[var(--accent)]"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedOpen(true);
+                    }
+                  }}
+                  className="mussy-focus-ring cursor-pointer truncate rounded-[4px] text-left text-[12.5px] font-semibold text-[var(--dock-text)] transition-colors hover:text-[var(--accent)]"
                 >
-                  {currentTrack ? formatCollabText(currentTrack.title) : t.readyForPlayback}
-                </button>
+                  {currentTrack ? (
+                    <TrackTitleWithFeat
+                      title={currentTrack.title}
+                      stopPropagation
+                      featLinkClassName="hover:text-[var(--accent)]"
+                    />
+                  ) : (
+                    t.readyForPlayback
+                  )}
+                </div>
                 {currentTrack?.artistName && status !== "error" && status !== "retrying" ? (
                   <>
                     <span className="shrink-0 text-[11px] text-[var(--dock-text-muted)] opacity-55">•</span>

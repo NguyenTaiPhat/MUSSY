@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FilterList
@@ -56,6 +57,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -82,6 +84,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.nguyentaiphat.mussy.core.designsystem.component.ArtistSkeletonLoader
+import com.nguyentaiphat.mussy.core.designsystem.component.ClickableArtistCreditsText
+import com.nguyentaiphat.mussy.core.designsystem.component.ClickableTrackTitleText
 import com.nguyentaiphat.mussy.core.designsystem.component.MussySheetSystemBars
 import com.nguyentaiphat.mussy.core.designsystem.component.TrackActionSheet
 import com.nguyentaiphat.mussy.core.designsystem.component.formatDurationMs
@@ -128,6 +132,7 @@ fun ArtistScreen(
             onAddToPlaylist = { pid -> viewModel.addTrackToPlaylist(pid, selected) },
             onCreatePlaylistWithTrack = { name -> viewModel.createPlaylistWithTrack(name, selected) },
             onOpenArtist = null,
+            onOpenArtistTarget = onOpenArtist,
             onOpenAlbum = selected.albumId?.let { aid ->
                 { onOpenAlbum(aid, selected.albumTitle, selected.artistName, selected.coverUrl) }
             },
@@ -291,6 +296,14 @@ fun ArtistScreen(
         }
         else -> {
             val artist = ui.detail!!
+            var visibleTrackCount by remember(artist.browseId, ui.filter) {
+                mutableIntStateOf(INITIAL_VISIBLE_ARTIST_TRACKS)
+            }
+            val visibleTracks = remember(ui.filteredTracks, visibleTrackCount) {
+                ui.filteredTracks.take(visibleTrackCount)
+            }
+            val remainingTracks = (ui.filteredTracks.size - visibleTracks.size).coerceAtLeast(0)
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -708,18 +721,69 @@ fun ArtistScreen(
                     }
                 } else {
                     itemsIndexed(
-                        items = ui.filteredTracks,
+                        items = visibleTracks,
                         key = { idx, t -> "artist_track_${t.id}_$idx" },
                     ) { idx, track ->
                         ArtistTrackRow(
                             rank = idx + 1,
                             track = track,
+                            currentArtistName = artist.name,
                             isActive = playback.currentTrack?.id == track.id,
                             isLiked = track.id in likedIds,
                             onClick = { viewModel.playFiltered(idx) },
+                            onOpenArtist = onOpenArtist,
                             onToggleLike = { viewModel.toggleLike(track) },
                             onMore = { actionTrack = track },
                         )
+                    }
+
+                    if (remainingTracks > 0 || visibleTracks.size > INITIAL_VISIBLE_ARTIST_TRACKS) {
+                        item(key = "artist_load_more") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (remainingTracks > 0) {
+                                    val nextStep = minOf(LOAD_MORE_ARTIST_TRACKS_STEP, remainingTracks)
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(colors.bgCard)
+                                            .border(1.dp, colors.borderHairline, CircleShape)
+                                            .clickable { visibleTrackCount += LOAD_MORE_ARTIST_TRACKS_STEP }
+                                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ExpandMore,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Tải thêm (+$nextStep · còn $remainingTracks bài)",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.textPrimary,
+                                        )
+                                    }
+                                }
+                                if (visibleTracks.size > INITIAL_VISIBLE_ARTIST_TRACKS) {
+                                    Text(
+                                        text = "Thu gọn",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = colors.textMuted,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { visibleTrackCount = INITIAL_VISIBLE_ARTIST_TRACKS }
+                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -885,13 +949,18 @@ private fun MutedHeroVideoBanner(
     )
 }
 
+private const val INITIAL_VISIBLE_ARTIST_TRACKS = 8
+private const val LOAD_MORE_ARTIST_TRACKS_STEP = 12
+
 @Composable
 private fun ArtistTrackRow(
     rank: Int,
     track: Track,
+    currentArtistName: String,
     isActive: Boolean,
     isLiked: Boolean,
     onClick: () -> Unit,
+    onOpenArtist: (idOrName: String) -> Unit,
     onToggleLike: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -939,26 +1008,29 @@ private fun ArtistTrackRow(
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = track.title,
+            ClickableTrackTitleText(
+                title = track.title,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 color = if (isActive) colors.accent else colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                onOpenArtist = onOpenArtist,
             )
             val metaLine = buildList {
                 if (!track.albumTitle.isNullOrBlank()) add(track.albumTitle!!)
                 if (formattedPlays != null) add("$formattedPlays lượt phát")
                 if (year != null) add(year)
-            }.joinToString(" • ").ifBlank { track.artistName }
-            Text(
-                text = metaLine,
+            }.joinToString(" • ")
+            ClickableArtistCreditsText(
+                artistName = track.artistName,
+                albumTitle = track.albumTitle,
+                trackTitle = track.title,
+                primaryArtistId = track.artistId,
+                trailingMeta = metaLine.ifBlank { null },
+                omitArtistName = currentArtistName,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                onOpenArtist = onOpenArtist,
             )
         }
         if (track.durationSec > 0) {

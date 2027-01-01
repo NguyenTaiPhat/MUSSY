@@ -110,6 +110,7 @@ fun ExploreScreen(
             onAddToPlaylist = { pid -> viewModel.addTrackToPlaylist(pid, selected) },
             onCreatePlaylistWithTrack = { name -> viewModel.createPlaylistWithTrack(name, selected) },
             onOpenArtist = { onOpenArtist(selected.artistId ?: selected.artistName) },
+            onOpenArtistTarget = onOpenArtist,
             onOpenAlbum = selected.albumId?.let { aid ->
                 { onOpenAlbum(aid, selected.albumTitle, selected.artistName, selected.coverUrl) }
             },
@@ -379,6 +380,7 @@ fun ExploreScreen(
                     onClick = { viewModel.playTrack(section.tracks, idx) },
                     onSwipePlayNext = { viewModel.playNext(track) },
                     onSwipeToggleLike = { viewModel.toggleLike(track) },
+                    onOpenArtist = onOpenArtist,
                     modifier = Modifier.padding(horizontal = 8.dp),
                     trailingContent = {
                         IconButton(

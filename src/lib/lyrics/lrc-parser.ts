@@ -636,3 +636,33 @@ export function findActiveLyricIndex(
 
   return activeIndex;
 }
+
+/**
+ * Computes manual `offsetSec` for 1-Tap Anchor Sync when the user locks a lyric line
+ * (`lineTimeMs`) to the current playback position (`currentPositionMs`).
+ * Snaps to 0.05s precision and clamps to [-45, 45] seconds (1:1 with Mussy Android).
+ */
+export function computeAnchorOffsetSec(
+  currentPositionMs: number,
+  lineTimeMs: number,
+): number {
+  if (!Number.isFinite(currentPositionMs) || !Number.isFinite(lineTimeMs)) {
+    return 0;
+  }
+  const rawSec = (currentPositionMs - lineTimeMs) / 1000;
+  const snapped = Math.round(rawSec * 20) / 20;
+  const clamped = Math.max(-45, Math.min(45, snapped));
+  return Math.abs(clamped) < 0.025 ? 0 : clamped;
+}
+
+/**
+ * Formats a lyrics sync offset in seconds with 0.05s-safe precision (e.g. "+1.25s", "-0.30s", "0.00s").
+ */
+export function formatLyricsOffsetSec(offsetSec: number): string {
+  if (!Number.isFinite(offsetSec) || Math.abs(offsetSec) < 0.025) {
+    return "0.00s";
+  }
+  return offsetSec > 0
+    ? `+${offsetSec.toFixed(2)}s`
+    : `${offsetSec.toFixed(2)}s`;
+}

@@ -578,6 +578,20 @@
   animation: lyricDotWave 1.25s ease-in-out infinite;
 }
 
+@keyframes lyricHoldFill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-lyric-hold-fill {
+  transform-origin: left center;
+  animation: lyricHoldFill 420ms linear forwards;
+}
+
 @keyframes heartPop {
   0% {
     transform: scale(0.82);

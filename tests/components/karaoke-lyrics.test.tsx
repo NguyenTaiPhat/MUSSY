@@ -1,6 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LyricsPanelView } from "@/components/player/LyricsPanelView";
+import {
+  computeAnchorOffsetSec,
+  formatLyricsOffsetSec,
+} from "@/lib/lyrics/lrc-parser";
 import { clearTrackLyricsCache } from "@/lib/lyrics/use-track-lyrics";
 import type { PlaybackSyncPayload } from "@/lib/desktop/tauri-bridge";
 import { MiniLyricsPage } from "@/pages/MiniLyricsPage";
@@ -232,5 +236,110 @@ describe("Karaoke Lyrics Hướng A (LyricsPanelView & MiniLyricsPage)", () => {
 
     expect(document.querySelectorAll('[data-karaoke-word="true"]')).toHaveLength(0);
     expect(screen.getByText("Em ơi ở lại")).toBeInTheDocument();
+  });
+
+  it("computes 1-tap anchor sync offsets with 0.05s precision and [-45, 45] clamp", () => {
+    expect(computeAnchorOffsetSec(15_260, 14_000)).toBe(1.25);
+    expect(computeAnchorOffsetSec(13_740, 14_000)).toBe(-0.25);
+    expect(computeAnchorOffsetSec(14_010, 14_000)).toBe(0);
+    expect(computeAnchorOffsetSec(90_000, 10_000)).toBe(45);
+    expect(computeAnchorOffsetSec(10_000, 90_000)).toBe(-45);
+    expect(formatLyricsOffsetSec(1.25)).toBe("+1.25s");
+    expect(formatLyricsOffsetSec(-0.3)).toBe("-0.30s");
+    expect(formatLyricsOffsetSec(0)).toBe("0.00s");
+  });
+
+  it("locks lyrics beat in 1 tap when holding a lyric line for 420ms without seeking", () => {
+    vi.useFakeTimers();
+    try {
+      const track = makeTrack("ytm-anchor-hold");
+      useUserLibraryStore
+        .getState()
+        .setCustomLyrics(
+          track.id,
+          "[00:10.00]Câu hát đầu tiên\n[00:14.00]Câu đang hát chuẩn nhịp",
+        );
+      usePlayerStore.setState({ currentTrack: track, status: "playing" });
+      usePlaybackProgressStore.getState().setProgress({
+        trackId: track.id,
+        currentTimeSec: 15.26,
+        durationSec: 210,
+      });
+
+      render(<LyricsPanelView tone="dark" masked />);
+
+      const secondLineBtn = screen.getByRole("button", {
+        name: /Câu đang hát chuẩn nhịp/i,
+      });
+
+      fireEvent.pointerDown(secondLineBtn, {
+        pointerType: "mouse",
+        button: 0,
+        clientX: 40,
+        clientY: 80,
+      });
+      expect(secondLineBtn).toHaveAttribute("data-holding", "true");
+
+      act(() => {
+        vi.advanceTimersByTime(430);
+      });
+
+      // Trailing pointerUp + click after hold must NOT trigger seek
+      fireEvent.pointerUp(secondLineBtn);
+      fireEvent.click(secondLineBtn);
+      expect(usePlayerStore.getState().seekRequestSeq).toBe(0);
+
+      const lockBtn = screen.getByRole("button", { name: /Khớp ngay|Lock/i });
+      expect(lockBtn).toBeInTheDocument();
+      expect(screen.getByText(/\+1\.25s/)).toBeInTheDocument();
+
+      fireEvent.click(lockBtn);
+
+      expect(useUserLibraryStore.getState().getLyricsOffset(track.id)).toBe(1.25);
+      expect(
+        screen.queryByRole("button", { name: /Khớp ngay|Lock/i }),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps short click seeking intact and supports right-click + Enter/Escape anchor sync", () => {
+    const track = makeTrack("ytm-anchor-ctx");
+    useUserLibraryStore
+      .getState()
+      .setCustomLyrics(
+        track.id,
+        "[00:10.00]Dòng một\n[00:20.00]Dòng hai",
+      );
+    usePlayerStore.setState({ currentTrack: track, status: "playing" });
+    usePlaybackProgressStore.getState().setProgress({
+      trackId: track.id,
+      currentTimeSec: 18.65,
+      durationSec: 210,
+    });
+
+    render(<LyricsPanelView tone="panel" />);
+
+    const lineOneBtn = screen.getByRole("button", { name: /Dòng một/i });
+    const lineTwoBtn = screen.getByRole("button", { name: /Dòng hai/i });
+
+    // Normal short click seeks immediately
+    fireEvent.pointerDown(lineOneBtn, { pointerType: "mouse", button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(lineOneBtn);
+    fireEvent.click(lineOneBtn);
+    expect(usePlayerStore.getState().seekRequestSeq).toBe(1);
+    expect(usePlayerStore.getState().seekTargetSec).toBe(10);
+
+    // Right-click opens Anchor Sync card; Escape cancels
+    fireEvent.contextMenu(lineTwoBtn);
+    expect(screen.getByRole("button", { name: /Khớp ngay|Lock/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: /Khớp ngay|Lock/i })).not.toBeInTheDocument();
+
+    // Right-click again; Enter locks to -1.35s
+    fireEvent.contextMenu(lineTwoBtn);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(useUserLibraryStore.getState().getLyricsOffset(track.id)).toBe(-1.35);
   });
 });

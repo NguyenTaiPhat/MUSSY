@@ -19,7 +19,10 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { ArtistCredits } from "@/components/catalog/ArtistCredits";
+import {
+  ArtistCredits,
+  TrackTitleWithFeat,
+} from "@/components/catalog/ArtistCredits";
 import { MussyLogo } from "@/components/brand/MussyLogo";
 import {
   AmbientCoverCrossfade,
@@ -243,7 +246,15 @@ export function ExpandedPlayer() {
                         metaMotionClass,
                       )}
                     >
-                      {currentTrack ? formatCollabText(currentTrack.title) : t.noActiveTrack}
+                      {currentTrack ? (
+                        <TrackTitleWithFeat
+                          title={currentTrack.title}
+                          onNavigate={() => setExpandedOpen(false)}
+                          featLinkClassName="hover:text-[var(--ep-text)]"
+                        />
+                      ) : (
+                        t.noActiveTrack
+                      )}
                     </h2>
                   </div>
                   <div className="overflow-hidden">

@@ -40,6 +40,56 @@ export {
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: "1.0.37",
+    tag: "v1.0.37",
+    date: "2027-01-02",
+    title: {
+      vi: "Nhấn giữ lời khóa nhịp 1 chạm, Trang Nghệ sĩ nhẹ hơn (Tải thêm) & Bấm nghệ sĩ ft.",
+      en: "1-Tap Hold Lyric Beat Lock, Lighter Artist Pagination & Clickable Feat. Artists",
+    },
+    summary: {
+      vi: "Mang tính năng nhấn giữ câu lời khóa nhịp 1 chạm chuẩn 0.05s từ Android lên Mussy Desktop, tối ưu trang Nghệ sĩ chỉ tải trước 8 bài kèm nút Tải thêm cho nhẹ máy và cho phép bấm trực tiếp vào bất kỳ nghệ sĩ feat nào trên bài hát để mở trang của họ.",
+      en: "Brings Android's 0.05s 1-Tap Hold Anchor Sync for lyrics to Mussy Desktop, lightens Artist pages to load 8 tracks upfront with Load more / Show less, and makes every featured (ft.) artist directly clickable across titles, track rows, players, queue, and context menus.",
+    },
+    highlights: [
+      {
+        vi: "Nhấn giữ câu lời đang hát (420ms) hoặc chuột phải để khớp nhịp lời 1 chạm chuẩn 0.05s (kèm thẻ xác nhận nổi + phím Enter/Esc + thanh phản hồi mượt), đồng bộ 1:1 với Mini Lyrics và Mussy Android",
+        en: "Hold any lyric line (420ms) or right-click to lock the beat at 0.05s precision (live confirmation card + Enter/Esc shortcuts), synced 1:1 with Mini Lyrics and Mussy Android",
+      },
+      {
+        vi: "Trang Nghệ sĩ gọn nhẹ & dễ duyệt hơn: chỉ hiển thị trước 8 bài hát kèm nút Tải thêm (+12 bài/lần) và Thu gọn, giúp giảm tải DOM và cuộn nhanh xuống Đĩa đơn, Album, Nghệ sĩ tương tự",
+        en: "Lighter Artist pages: renders the first 8 tracks upfront with Load more (+12) and Show less controls, reducing DOM weight and letting you reach Singles, Albums & Related Artists faster",
+      },
+      {
+        vi: "Bấm thẳng nghệ sĩ ft. trên bài hát: tự nhận diện nghệ sĩ kết hợp trong cả tên bài hát lẫn dòng nghệ sĩ (TrackRow, TrackCard, Player, Hàng chờ & menu chuột phải) — bấm vào tên nghệ sĩ feat là mở ngay trang của họ",
+        en: "Clickable feat. artists everywhere: parses guest artists in both song titles and artist credits across TrackRow, TrackCard, Players, Queue, and the right-click menu to open their profile in one click",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm khóa nhịp lời 1 chạm trên Desktop (LyricsPanelView.tsx + lrc-parser.ts + user-library-store.ts): nhấn giữ 420ms có thanh tiến trình mượt (không tua nhầm khi thả) hoặc chuột phải để mở thẻ Khớp ngay, tính độ lệch bước 0.05s trong phạm vi [-45s, +45s] khớp 1:1 với Android.",
+          en: "Added 1-Tap Anchor Sync on Desktop (LyricsPanelView.tsx + lrc-parser.ts + user-library-store.ts): 420ms press-and-hold with smooth sweep feedback (never triggers accidental seek) or right-click opens the live Lock card with 0.05s precision in [-45s, +45s], matching Android 1:1.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Tối ưu phân trang trang Nghệ sĩ (ArtistView.tsx): giảm số bài hiển thị ban đầu từ 30 xuống 8 bài, bấm Tải thêm (+12 · còn X bài) để mở dần từng đợt và bổ sung nút Thu gọn.",
+          en: "Optimized ArtistView track pagination: lowers initial rendered tracks from 30 to 8, with incremental Load more (+12) and Show less controls while keeping full filtered playback queues intact.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Nâng cấp phân tách nghệ sĩ feat (artist-credits.ts + TrackTitleWithFeat + ArtistCredits): bấm trực tiếp từng nghệ sĩ ft. ngay trong tên bài hát và dòng nghệ sĩ trên TrackRow, TrackCard, ExpandedPlayer, PlayerDock, RightPanel, QueuePanelView và liệt kê đủ nghệ sĩ chính + nghệ sĩ feat trong menu chuột phải.",
+          en: "Upgraded featured artist navigation (artist-credits.ts + TrackTitleWithFeat + ArtistCredits): individually clickable ft. artists inside both titles and subtitles across TrackRow, TrackCard, ExpandedPlayer, PlayerDock, RightPanel, QueuePanelView, plus dedicated Artist & Feat. artist items in TrackContextMenu.",
+        },
+      },
+    ],
+  },
+  {
     version: "1.0.36",
     tag: "v1.0.36",
     date: "2027-01-01",

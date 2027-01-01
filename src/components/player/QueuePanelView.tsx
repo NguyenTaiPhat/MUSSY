@@ -20,7 +20,10 @@ import {
 import { openTrackContextMenu } from "@/components/player/TrackContextMenu";
 import { TrackRowSkeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
-import { formatCollabText } from "@/lib/utils/artist-credits";
+import {
+  ArtistCredits,
+  TrackTitleWithFeat,
+} from "@/components/catalog/ArtistCredits";
 import {
   handleArtworkImgError,
   handleArtworkImgLoad,
@@ -424,15 +427,22 @@ export function QueuePanelView({
                       isActive ? palette.surfaceActive : palette.rowHover,
                     )}
                   >
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() => handlePlaySearchTrack(track)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handlePlaySearchTrack(track);
+                        }
+                      }}
                       aria-label={
                         isPlaying
                           ? `${isVi ? "Tạm dừng" : "Pause"} ${track.title}`
                           : `${t.play} ${track.title}`
                       }
-                      className="mussy-focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] text-left"
+                      className="mussy-focus-ring flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[8px] text-left"
                     >
                       <div
                         className={cn(
@@ -484,18 +494,24 @@ export function QueuePanelView({
                             isActive ? "text-[var(--accent)]" : palette.text,
                           )}
                         >
-                          {formatCollabText(track.title)}
+                          <TrackTitleWithFeat title={track.title} stopPropagation />
                         </p>
-                        <p
+                        <div
                           className={cn(
                             "truncate text-[12px] leading-[1.35]",
                             palette.textSecondary,
                           )}
                         >
-                          {formatCollabText(track.artistName)}
-                        </p>
+                          <ArtistCredits
+                            artistName={track.artistName}
+                            albumTitle={track.albumTitle}
+                            trackTitle={track.title}
+                            stopPropagation
+                            linkClassName="hover:underline"
+                          />
+                        </div>
                       </div>
-                    </button>
+                    </div>
 
                     <div className="flex shrink-0 items-center gap-0.5">
                       {track.durationSec > 0 ? (
@@ -725,8 +741,9 @@ export function QueuePanelView({
                   >
                     <GripVertical size={13} strokeWidth={1.5} />
                   </span>
-                  <button
-                    type="button"
+                  <div
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
                       if (isCurrent) {
                         togglePlayPause();
@@ -734,7 +751,17 @@ export function QueuePanelView({
                         jumpToQueueIndex(index);
                       }
                     }}
-                    className="mussy-focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] text-left"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (isCurrent) {
+                          togglePlayPause();
+                        } else {
+                          jumpToQueueIndex(index);
+                        }
+                      }
+                    }}
+                    className="mussy-focus-ring flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[6px] text-left"
                   >
                     <div
                       className={cn(
@@ -768,18 +795,24 @@ export function QueuePanelView({
                           isCurrent ? "text-[var(--accent)]" : palette.text,
                         )}
                       >
-                        {formatCollabText(track.title)}
+                        <TrackTitleWithFeat title={track.title} stopPropagation />
                       </p>
-                      <p
+                      <div
                         className={cn(
                           "truncate text-[12px] leading-[1.35]",
                           palette.textMuted,
                         )}
                       >
-                        {formatCollabText(track.artistName)}
-                      </p>
+                        <ArtistCredits
+                          artistName={track.artistName}
+                          albumTitle={track.albumTitle}
+                          trackTitle={track.title}
+                          stopPropagation
+                          linkClassName="hover:underline"
+                        />
+                      </div>
                     </div>
-                  </button>
+                  </div>
 
                   <span
                     className={cn(

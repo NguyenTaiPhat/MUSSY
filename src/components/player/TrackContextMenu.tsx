@@ -276,7 +276,6 @@ export function TrackContextMenu() {
     albumTitle: track.albumTitle,
     trackTitle: track.title,
   });
-  const primaryArtist = artists[0] ?? track.artistName;
 
   const handlePlayToggle = () => {
     if (isActive) {
@@ -367,10 +366,10 @@ export function TrackContextMenu() {
     closeStore();
   };
 
-  const handleGoToArtist = () => {
-    if (!primaryArtist) return;
+  const handleGoToArtist = (artistName: string) => {
+    if (!artistName) return;
     setExpandedOpen(false);
-    router.push(`/artist/${encodeURIComponent(primaryArtist)}`);
+    router.push(`/artist/${encodeURIComponent(artistName)}`);
     closeStore();
   };
 
@@ -614,14 +613,26 @@ export function TrackContextMenu() {
         <span>{isVi ? "Xem lời bài hát" : "View lyrics"}</span>
       </button>
 
-      {primaryArtist ? (
-        <button type="button" role="menuitem" onClick={handleGoToArtist} className={itemBtnClass}>
+      {artists.map((artistName, artistIdx) => (
+        <button
+          key={`ctx-artist-${artistName}-${artistIdx}`}
+          type="button"
+          role="menuitem"
+          onClick={() => handleGoToArtist(artistName)}
+          className={itemBtnClass}
+        >
           <User size={14} strokeWidth={1.75} className="shrink-0 text-[var(--text-secondary)]" />
           <span className="truncate">
-            {isVi ? `Nghệ sĩ: ${primaryArtist}` : `Artist: ${primaryArtist}`}
+            {artistIdx === 0
+              ? isVi
+                ? `Nghệ sĩ: ${artistName}`
+                : `Artist: ${artistName}`
+              : isVi
+                ? `Nghệ sĩ feat: ${artistName}`
+                : `Feat. artist: ${artistName}`}
           </span>
         </button>
-      ) : null}
+      ))}
 
       {track.albumTitle?.trim() ? (
         <button type="button" role="menuitem" onClick={handleGoToAlbum} className={itemBtnClass}>

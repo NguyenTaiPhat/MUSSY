@@ -65,8 +65,8 @@ import { usePlayerStore } from "@/stores/player-store";
 import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
-const INITIAL_VISIBLE_TRACKS = 30;
-const LOAD_MORE_STEP = 20;
+const INITIAL_VISIBLE_TRACKS = 8;
+const LOAD_MORE_STEP = 12;
 
 const ARTIST_SORT_OPTIONS: ReadonlyArray<{
   id: ArtistTrackSortBy;
@@ -1586,22 +1586,37 @@ export function ArtistView({ artistId }: ArtistViewProps) {
               ))}
             </div>
 
-            {remainingTracks > 0 ? (
-              <div className="flex justify-center pt-1">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="md"
-                  onClick={() => setVisibleCount((prev) => prev + LOAD_MORE_STEP)}
-                  className="gap-2 rounded-full px-5"
-                >
-                  <ChevronDown size={16} strokeWidth={1.75} />
-                  <span>
-                    {isVi
-                      ? `Xem thêm (${remainingTracks})`
-                      : `Show more (${remainingTracks})`}
-                  </span>
-                </Button>
+            {remainingTracks > 0 || visibleTracks.length > INITIAL_VISIBLE_TRACKS ? (
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                {remainingTracks > 0 ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    onClick={() =>
+                      setVisibleCount((prev) => prev + LOAD_MORE_STEP)
+                    }
+                    className="gap-2 rounded-full px-5"
+                  >
+                    <ChevronDown size={16} strokeWidth={1.75} />
+                    <span>
+                      {isVi
+                        ? `Tải thêm bài hát (+${Math.min(LOAD_MORE_STEP, remainingTracks)} · còn ${remainingTracks})`
+                        : `Load more (+${Math.min(LOAD_MORE_STEP, remainingTracks)} · ${remainingTracks} left)`}
+                    </span>
+                  </Button>
+                ) : null}
+                {visibleTracks.length > INITIAL_VISIBLE_TRACKS ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    onClick={() => setVisibleCount(INITIAL_VISIBLE_TRACKS)}
+                    className="rounded-full px-4 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    {isVi ? "Thu gọn" : "Show less"}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>

@@ -1,8 +1,11 @@
 "use client";
 
-import { Link } from "@/lib/router";
 import type { CSSProperties } from "react";
 import { Disc3, Heart, Pause, Play } from "lucide-react";
+import {
+  ArtistCredits,
+  TrackTitleWithFeat,
+} from "@/components/catalog/ArtistCredits";
 import {
   openTrackContextMenu,
   useTrackContextMenuStore,
@@ -114,23 +117,19 @@ export function TrackCard({
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          handlePlay();
-        }}
-        className="mussy-focus-ring truncate rounded-[4px] text-left text-[14px] font-medium text-[var(--text-primary)] transition-colors hover:text-[var(--accent)]"
+      <p
+        className="truncate text-left text-[14px] font-medium text-[var(--text-primary)] transition-colors group-hover:text-[var(--accent)]"
       >
-        {track.title}
-      </button>
-      <Link
-        href={`/artist/${encodeURIComponent(track.artistName)}`}
-        onClick={(e) => e.stopPropagation()}
-        className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-      >
-        {track.artistName}
-      </Link>
+        <TrackTitleWithFeat title={track.title} stopPropagation />
+      </p>
+      <ArtistCredits
+        artistName={track.artistName}
+        albumTitle={track.albumTitle}
+        trackTitle={track.title}
+        stopPropagation
+        className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]"
+        linkClassName="hover:text-[var(--text-primary)]"
+      />
 
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="font-mono-time text-[11px] text-[var(--text-muted)]">

@@ -12,7 +12,10 @@ import {
   X,
 } from "lucide-react";
 import { Link } from "@/lib/router";
-import { ArtistCredits } from "@/components/catalog/ArtistCredits";
+import {
+  ArtistCredits,
+  TrackTitleWithFeat,
+} from "@/components/catalog/ArtistCredits";
 import {
   AmbientCoverCrossfade,
   PosterCrossfade,
@@ -133,16 +136,23 @@ function NowPlayingTabContent({
           className="min-w-0 space-y-0.5 text-left"
         >
           <div className="overflow-hidden">
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               onClick={() => setExpandedOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setExpandedOpen(true);
+                }
+              }}
               className={cn(
-                "mussy-focus-ring block max-w-full truncate text-left text-[17px] font-bold tracking-tight text-[var(--rp-text)] transition-colors hover:text-[var(--accent)]",
+                "mussy-focus-ring block max-w-full cursor-pointer truncate text-left text-[17px] font-bold tracking-tight text-[var(--rp-text)] transition-colors hover:text-[var(--accent)]",
                 metaMotionClass,
               )}
             >
-              {formatCollabText(currentTrack.title)}
-            </button>
+              <TrackTitleWithFeat title={currentTrack.title} stopPropagation />
+            </div>
           </div>
           <div className="overflow-hidden">
             <div

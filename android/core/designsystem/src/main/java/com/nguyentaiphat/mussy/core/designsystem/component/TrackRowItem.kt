@@ -70,6 +70,7 @@ fun TrackRowItem(
     isLiked: Boolean = false,
     onSwipePlayNext: (() -> Unit)? = null,
     onSwipeToggleLike: (() -> Unit)? = null,
+    onOpenArtist: ((idOrName: String) -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val swipeEnabled = onSwipePlayNext != null || onSwipeToggleLike != null
@@ -79,6 +80,7 @@ fun TrackRowItem(
             isActive = isActive,
             onClick = onClick,
             modifier = modifier,
+            onOpenArtist = onOpenArtist,
             trailingContent = trailingContent,
         )
         return
@@ -193,6 +195,7 @@ fun TrackRowItem(
                 track = track,
                 isActive = isActive,
                 onClick = onClick,
+                onOpenArtist = onOpenArtist,
                 trailingContent = trailingContent,
             )
         },
@@ -205,6 +208,7 @@ private fun TrackRowContent(
     isActive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenArtist: ((idOrName: String) -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalMussyColors.current
@@ -266,28 +270,22 @@ private fun TrackRowContent(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = track.title,
+            ClickableTrackTitleText(
+                title = track.title,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 color = if (isActive) colors.accent else colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                onOpenArtist = onOpenArtist,
             )
-            val subtitle = buildString {
-                append(track.artistName)
-                if (!track.albumTitle.isNullOrBlank()) {
-                    append(" • ")
-                    append(track.albumTitle)
-                }
-            }
-            Text(
-                text = subtitle,
+            ClickableArtistCreditsText(
+                artistName = track.artistName,
+                albumTitle = track.albumTitle,
+                trackTitle = track.title,
+                primaryArtistId = track.artistId,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                onOpenArtist = onOpenArtist,
             )
         }
 
