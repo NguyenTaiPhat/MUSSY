@@ -72,12 +72,12 @@ export const COPY = {
       },
       mobileRow: {
         badge: "Chính thức · Native Android APK v1.0.0",
-        title: "Mussy cho Android — Siêu mượt 120Hz, Lời 6 nguồn & Tự cập nhật OTA",
+        title: "Mussy cho Android — Siêu mượt 120Hz, Lời đa nguồn & Tự cập nhật OTA",
         description:
-          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: tự động thông báo & cập nhật 1 chạm trong app (OTA + SHA-256), tối ưu 120Hz (ART Baseline Profile + Pre-resolve OPUS), bộ máy Lời bài hát đua song song 6 nguồn (tự bù intro MV, Slowed/Sped-Up, 1-Tap Anchor Sync & Bluetooth Sync), biến hình trình phát và Sound Studio DSP 32-bit.",
+          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: tự động thông báo & cập nhật 1 chạm trong app (OTA + SHA-256), tối ưu 120Hz (ART Baseline Profile + Pre-resolve OPUS), bộ máy Lời bài hát đua song song đa nguồn (tự bù intro MV, Slowed/Sped-Up, 1-Tap Anchor Sync & Bluetooth Sync), biến hình trình phát và Sound Studio DSP 32-bit.",
         bullets: [
           "Tự động thông báo & cập nhật 1 chạm trong app (OTA + kiểm tra nền 12h + xác thực SHA-256)",
-          "Lời bài hát đua song song 6 nguồn (YTM Timed, SimpMusic, LRCLIB, NetEase, YouTube CC) + bù MV, Slowed & Bluetooth",
+          "Lời bài hát đua song song đa nguồn (YouTube Music Timed, LRCLIB, NetEase, YouTube CC) + bù MV, Slowed & Bluetooth",
           "Tối ưu 120Hz thực sự: nền động 0 recomposition, Coil3 cache 128 MB, pre-resolve OPUS & ART Baseline Profile",
           "Biến hình bìa nhạc MiniPlayer↔Player, Dynamic Accent WCAG, vuốt dòng nhạc & Sound Studio DSP 32-bit",
         ],
@@ -157,7 +157,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Tệp APK độc lập đã ký số",
         status: "Sẵn sàng",
         description:
-          "Bản chính thức v1.0.0 viết bằng Jetpack Compose & Media3: tự động thông báo & cập nhật OTA trong app, siêu mượt 120Hz, lời bài hát 6 nguồn siêu chuẩn nhịp, thẻ thể loại ảnh bay bồng, Sound Studio DSP 32-bit và đồng bộ YouTube Music.",
+          "Bản chính thức v1.0.0 viết bằng Jetpack Compose & Media3: tự động thông báo & cập nhật OTA trong app, siêu mượt 120Hz, lời bài hát đa nguồn siêu chuẩn nhịp, thẻ thể loại ảnh bay bồng, Sound Studio DSP 32-bit và đồng bộ YouTube Music.",
         downloadCta: "Tải trực tiếp (.APK)",
         downloadingCta: "Đang tải tệp APK...",
         sourceCta: "Xem mã nguồn Android",
@@ -199,7 +199,7 @@ export const COPY = {
           status: "Đã phát hành",
           tone: "ready" as const,
           detail:
-            "Bản chính thức v1.0.0 siêu mượt 120Hz tích hợp tự động cập nhật OTA 1 chạm trong app, bộ máy Lời bài hát 6 nguồn (tự bù MV, Slowed/Sped-Up, 1-Tap Anchor Sync & bù trễ Bluetooth), biến hình trình phát, Dynamic Accent WCAG và Sound Studio DSP.",
+            "Bản chính thức v1.0.0 siêu mượt 120Hz tích hợp tự động cập nhật OTA 1 chạm trong app, bộ máy Lời bài hát đa nguồn (tự bù MV, Slowed/Sped-Up, 1-Tap Anchor Sync & bù trễ Bluetooth), biến hình trình phát, Dynamic Accent WCAG và Sound Studio DSP.",
         },
         {
           title: "Sound Studio DSP & 4 Desktop Widget tràn viền",
@@ -344,12 +344,12 @@ export const COPY = {
       },
       mobileRow: {
         badge: "Official · Native Android APK v1.0.0",
-        title: "Mussy for Android — Silky 120Hz, 6-Source Lyrics & In-App OTA",
+        title: "Mussy for Android — Silky 120Hz, Multi-Source Lyrics & In-App OTA",
         description:
-          "Built natively in Kotlin, Jetpack Compose & Media3: 1-tap in-app OTA auto-updates (SHA-256 verified + 12h background alerts), 120Hz optimization (ART Baseline Profile + OPUS pre-resolve), parallel 6-source lyrics engine (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth sync), spring player morph, and 32-bit Sound Studio DSP.",
+          "Built natively in Kotlin, Jetpack Compose & Media3: 1-tap in-app OTA auto-updates (SHA-256 verified + 12h background alerts), 120Hz optimization (ART Baseline Profile + OPUS pre-resolve), parallel multi-source lyrics engine (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth sync), spring player morph, and 32-bit Sound Studio DSP.",
         bullets: [
           "1-tap in-app OTA auto-updates with SHA-256 verification & 12h background notifications",
-          "Parallel 6-source lyrics (YTM Timed, SimpMusic, LRCLIB, NetEase, YouTube CC) + MV, Slowed & Bluetooth sync",
+          "Parallel multi-source lyrics (YouTube Music Timed, LRCLIB, NetEase, YouTube CC) + MV, Slowed & Bluetooth sync",
           "True 120Hz optimization: zero-recomposition ambient/waveform, 128 MB Coil3 cache & ART Baseline Profile",
           "Spring MiniPlayer↔Player morphing, WCAG Dynamic Accent, swipeable rows & 32-bit Sound Studio DSP",
         ],
@@ -429,7 +429,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Signed standalone APK",
         status: "Available",
         description:
-          "Official v1.0.0 native Android app built with Jetpack Compose & Media3: in-app 1-tap OTA auto-updates, 120Hz smoothness, 6-source Ultra-Sync lyrics, floating genre cards, 32-bit Sound Studio DSP, and YouTube Music sync.",
+          "Official v1.0.0 native Android app built with Jetpack Compose & Media3: in-app 1-tap OTA auto-updates, 120Hz smoothness, multi-source Ultra-Sync lyrics, floating genre cards, 32-bit Sound Studio DSP, and YouTube Music sync.",
         downloadCta: "Download directly (.APK)",
         downloadingCta: "Starting APK download...",
         sourceCta: "Browse Android source",
@@ -471,7 +471,7 @@ export const COPY = {
           status: "Shipped",
           tone: "ready" as const,
           detail:
-            "Official v1.0.0 120Hz native APK featuring 1-tap in-app OTA auto-updates, 6-source Ultra-Sync Lyrics (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth sync), Shared Element Player morph, WCAG Dynamic Accent & Sound Studio DSP.",
+            "Official v1.0.0 120Hz native APK featuring 1-tap in-app OTA auto-updates, multi-source Ultra-Sync Lyrics (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth sync), Shared Element Player morph, WCAG Dynamic Accent & Sound Studio DSP.",
         },
         {
           title: "Sound Studio DSP & 4 Full-Bleed Desktop Widgets",

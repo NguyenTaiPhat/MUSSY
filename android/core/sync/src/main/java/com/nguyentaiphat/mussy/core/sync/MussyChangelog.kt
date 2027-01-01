@@ -36,10 +36,10 @@ object MussyChangelog {
             version = "1.0.0",
             tag = "android-v1.0.0",
             date = "2027-01-01",
-            titleVi = "Mussy Android v1.0.0 — Bản Chính Thức (Tự cập nhật OTA, 120Hz & Lời 6 nguồn)",
-            titleEn = "Mussy Android v1.0.0 — Official Release (OTA Auto-Update, 120Hz & 6-Source Lyrics)",
-            summaryVi = "Bản phát hành chính thức v1.0.0 hoàn chỉnh nhất của Mussy Android (hội tụ toàn bộ bản thử nghiệm Beta): bổ sung hệ thống tự động thông báo & cập nhật 1 chạm trong app (OTA + thông báo nền 12h + xác thực SHA-256), tối ưu 120Hz thực sự và bộ máy Lời bài hát siêu chuẩn nhịp 6 nguồn.",
-            summaryEn = "Official v1.0.0 production release consolidating every Beta milestone: adds 1-tap in-app OTA auto-updates (12h background notifications + SHA-256 checksum), true 120Hz performance, and the parallel 6-source Ultra-Sync Lyrics engine.",
+            titleVi = "Mussy Android v1.0.0 — Bản Chính Thức (Tự cập nhật OTA, 120Hz & Lời đa nguồn)",
+            titleEn = "Mussy Android v1.0.0 — Official Release (OTA Auto-Update, 120Hz & Multi-Source Lyrics)",
+            summaryVi = "Bản phát hành chính thức v1.0.0 hoàn chỉnh nhất của Mussy Android (hội tụ toàn bộ bản thử nghiệm Beta): bổ sung hệ thống tự động thông báo & cập nhật 1 chạm trong app (OTA + thông báo nền 12h + xác thực SHA-256), tối ưu 120Hz thực sự và bộ máy Lời bài hát siêu chuẩn nhịp đa nguồn.",
+            summaryEn = "Official v1.0.0 production release consolidating every Beta milestone: adds 1-tap in-app OTA auto-updates (12h background notifications + SHA-256 checksum), true 120Hz performance, and the parallel multi-source Ultra-Sync Lyrics engine.",
             changes = listOf(
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
@@ -48,8 +48,8 @@ object MussyChangelog {
                 ),
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
-                    "Bộ máy Lời bài hát đua song song 6 nguồn (YouTube Music Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) + tự bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp (±0.05s) và tự bù trễ tai nghe Bluetooth (−180ms).",
-                    "Parallel 6-source lyrics engine (YouTube Music Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube json3 Captions & Lyrics.ovh) with SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync (±0.05s), and automatic Bluetooth latency compensation (−180ms).",
+                    "Bộ máy Lời bài hát đua song song đa nguồn (YouTube Music Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) + tự bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp (±0.05s) và tự bù trễ tai nghe Bluetooth (−180ms).",
+                    "Parallel multi-source lyrics engine (YouTube Music Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube json3 Captions & Lyrics.ovh) with SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync (±0.05s), and automatic Bluetooth latency compensation (−180ms).",
                 ),
                 ChangelogItem(
                     ChangelogCategory.SYSTEM,
@@ -72,15 +72,15 @@ object MussyChangelog {
             version = "0.9.0-beta",
             tag = "v0.9.0-beta",
             date = "2026-12-31",
-            titleVi = "Beta v0.9.0-beta — Lời bài hát 6 nguồn, Tự bù MV & Bluetooth Sync",
-            titleEn = "Beta v0.9.0-beta — 6-Source Lyrics Engine, MV Auto-Offset & Bluetooth Sync",
-            summaryVi = "Bản thử nghiệm đại tu toàn bộ bộ máy Lời bài hát với 6 nguồn đua song song, bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, 1-Tap Anchor Sync và bù trễ tai nghe Bluetooth.",
-            summaryEn = "Beta overhaul introducing the parallel 6-source lyrics race, SponsorBlock MV intro compensation, Slowed/Sped-Up time-scaling, 1-Tap Anchor Sync, and Bluetooth latency compensation.",
+            titleVi = "Beta v0.9.0-beta — Lời bài hát đa nguồn, Tự bù MV & Bluetooth Sync",
+            titleEn = "Beta v0.9.0-beta — Multi-Source Lyrics Engine, MV Auto-Offset & Bluetooth Sync",
+            summaryVi = "Bản thử nghiệm đại tu toàn bộ bộ máy Lời bài hát đua song song đa nguồn, bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, 1-Tap Anchor Sync và bù trễ tai nghe Bluetooth.",
+            summaryEn = "Beta overhaul introducing the parallel multi-source lyrics race, SponsorBlock MV intro compensation, Slowed/Sped-Up time-scaling, 1-Tap Anchor Sync, and Bluetooth latency compensation.",
             changes = listOf(
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
-                    "Đua song song 6 nguồn lời (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) với chấm điểm ưu tiên khớp videoId và độ dài ≤ 2s.",
-                    "Parallel 6-source lyrics race (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase YRC/LRC, YouTube json3 Captions & Lyrics.ovh) scored for exact videoId and duration match.",
+                    "Đua song song đa nguồn lời (YouTube Music Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) với chấm điểm ưu tiên khớp nhịp và độ dài ≤ 2s.",
+                    "Parallel multi-source lyrics race (YouTube Music Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube json3 Captions & Lyrics.ovh) scored for exact sync and duration match.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.UI,

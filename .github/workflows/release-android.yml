@@ -53,12 +53,12 @@ jobs:
           fi
 
           cat <<'EOF' | sed 's/^          //' > /tmp/android-release-notes.md
-          ### Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (APK ký số · Tự cập nhật OTA · 120Hz · Lời 6 nguồn)
+          ### Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (APK ký số · Tự cập nhật OTA · 120Hz · Lời đa nguồn)
 
           Toàn bộ các bản thử nghiệm trước (`v0.3.0-beta` → `v0.9.0-beta`) đã được tổng hợp và ổn định thành bản chính thức **Mussy Android v1.0.0**:
 
           - **Tự động thông báo & Cập nhật 1 chạm ngay trong ứng dụng (OTA):** Tự kiểm tra bản mới không giới hạn lượt gọi (`android-latest.json` + dự phòng GitHub), tự hiện bảng cập nhật 1 chạm với thanh `%` tải, xác thực `SHA-256`, tự tiếp tục cài đặt sau khi cấp quyền nguồn và tự gửi thông báo nền định kỳ mỗi 12 giờ (`WorkManager`).
-          - **Lời bài hát siêu chuẩn nhịp 6 nguồn:** Đua song song **YouTube Music `ANDROID_MUSIC` Timed Lyrics**, **SimpMusic (`videoId`)**, **LRCLIB**, **NetEase (`YRC`/`LRC`)**, **YouTube Captions (`json3`)** và `Lyrics.ovh`; tự bù Intro MV qua **SponsorBlock**, tự co giãn nhịp cho nhạc `Slowed / Sped-Up`, **1-Tap Anchor Sync** nhấn giữ khóa nhịp `±0.05s` và tự bù trễ tai nghe Bluetooth (`BT −180ms`).
+          - **Lời bài hát siêu chuẩn nhịp đa nguồn:** Đua song song **YouTube Music `ANDROID_MUSIC` Timed Lyrics**, **LRCLIB**, **NetEase (`YRC`/`LRC`)**, **YouTube Captions (`json3`)** và `Lyrics.ovh`; tự bù Intro MV qua **SponsorBlock**, tự co giãn nhịp cho nhạc `Slowed / Sped-Up`, **1-Tap Anchor Sync** nhấn giữ khóa nhịp `±0.05s` và tự bù trễ tai nghe Bluetooth (`BT −180ms`).
           - **Kiến trúc siêu mượt 120Hz & Biến hình Trình phát:** 0 recomposition nền động/Aurora/sóng nhạc, tách luồng `PlaybackProgress`, `Coil3` RAM/Disk 128 MB, tự pre-resolve luồng `OPUS` bài kế tiếp, nhúng **ART Baseline Profile** (`baseline.prof`), biến hình lò xo `MiniPlayer ↔ Player` (`SharedTransitionLayout` + Predictive Back Android 14–16) và màu nhấn thích ứng WCAG theo ảnh bìa.
           - **Hệ sinh thái đầy đủ ngang hàng Desktop + Độc quyền Android:** Chọn gu lần đầu, 12 thẻ thể loại 3 ảnh bay GPU, Sound Studio PCM 32-bit DSP (10-Band EQ, AutoEQ, 8D, Reverb, Stereo Delay), cử chỉ vuốt dòng nhạc & nút Thả tim màn hình khóa, Recap Studio Story PNG, Đồng bộ Wi-Fi LAN QR + `.mussy-sync.json`, 4 Widget Glance, Car Mode & Android Auto.
 

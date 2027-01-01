@@ -30,12 +30,12 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     tag: "android-v1.0.0",
     publishedAt: "2027-01-01T08:30:00Z",
     title: {
-      vi: "Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (OTA 1 chạm, 120Hz & Lời 6 nguồn)",
-      en: "Mussy Android v1.0.0 — Official Release (1-Tap OTA, 120Hz & 6-Source Lyrics)",
+      vi: "Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (OTA 1 chạm, 120Hz & Lời đa nguồn)",
+      en: "Mussy Android v1.0.0 — Official Release (1-Tap OTA, 120Hz & Multi-Source Lyrics)",
     },
     summary: {
-      vi: "Bản phát hành chính thức v1.0.0 hoàn thiện toàn diện sau các bản thử nghiệm Beta: bổ sung hệ thống tự động thông báo & cập nhật 1 chạm trong app (OTA + thông báo nền 12h + xác thực SHA-256), tối ưu 120Hz thực sự và bộ máy Lời bài hát siêu chuẩn nhịp 6 nguồn.",
-      en: "Official v1.0.0 production release consolidating every Beta milestone: introduces 1-tap in-app OTA auto-updates (12h background alerts + SHA-256 verification), true 120Hz smoothness, and the parallel 6-source Ultra-Sync Lyrics engine.",
+      vi: "Bản phát hành chính thức v1.0.0 hoàn thiện toàn diện sau các bản thử nghiệm Beta: bổ sung hệ thống tự động thông báo & cập nhật 1 chạm trong app (OTA + thông báo nền 12h + xác thực SHA-256), tối ưu 120Hz thực sự và bộ máy Lời bài hát siêu chuẩn nhịp đa nguồn.",
+      en: "Official v1.0.0 production release consolidating every Beta milestone: introduces 1-tap in-app OTA auto-updates (12h background alerts + SHA-256 verification), true 120Hz smoothness, and the parallel multi-source Ultra-Sync Lyrics engine.",
     },
     highlights: [
       {
@@ -43,8 +43,8 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
         en: "1-tap in-app OTA auto-updates (rate-limit-free manifest, SHA-256 verification & 12h background alerts)",
       },
       {
-        vi: "Bộ máy Lời bài hát 6 nguồn song song + tự bù Intro MV SponsorBlock, co giãn Slowed/Sped-Up, 1-Tap Anchor Sync & Bluetooth Sync",
-        en: "Parallel 6-source lyrics engine + SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth Sync",
+        vi: "Bộ máy Lời bài hát đa nguồn song song + tự bù Intro MV SponsorBlock, co giãn Slowed/Sped-Up, 1-Tap Anchor Sync & Bluetooth Sync",
+        en: "Parallel multi-source lyrics engine + SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth Sync",
       },
       {
         vi: "Kiến trúc 120Hz (0 recomposition nền động + ART Baseline Profile + Pre-resolve OPUS), biến hình Player & Sound Studio DSP 32-bit",
@@ -62,8 +62,8 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
       {
         category: "feature",
         text: {
-          vi: "Đua song song 6 nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) + tự bù Intro MV qua SponsorBlock, co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp (±0.05s) và tự bù trễ tai nghe Bluetooth (−180ms).",
-          en: "Parallel 6-source lyrics race (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube json3 captions & Lyrics.ovh) plus SponsorBlock MV intro offset, Slowed/Sped-Up time-scaling, long-press 1-Tap Anchor Sync (±0.05s), and automatic Bluetooth latency sync (−180ms).",
+          vi: "Đua song song đa nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) + tự bù Intro MV qua SponsorBlock, co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp (±0.05s) và tự bù trễ tai nghe Bluetooth (−180ms).",
+          en: "Parallel multi-source lyrics race (YouTube Music ANDROID_MUSIC Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube json3 captions & Lyrics.ovh) plus SponsorBlock MV intro offset, Slowed/Sped-Up time-scaling, long-press 1-Tap Anchor Sync (±0.05s), and automatic Bluetooth latency sync (−180ms).",
         },
       },
       {
@@ -102,17 +102,17 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     tag: "v0.9.0-beta",
     publishedAt: "2026-12-31T21:15:00Z",
     title: {
-      vi: "Beta v0.9.0-beta — Lời bài hát siêu chuẩn nhịp 6 nguồn, Tự bù MV & Bluetooth Sync",
-      en: "Beta v0.9.0-beta — 6-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
+      vi: "Beta v0.9.0-beta — Lời bài hát siêu chuẩn nhịp đa nguồn, Tự bù MV & Bluetooth Sync",
+      en: "Beta v0.9.0-beta — Multi-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
     },
     summary: {
-      vi: "Bản thử nghiệm đại tu toàn bộ bộ máy Lời bài hát (nay đã tích hợp vào bản chính thức v1.0.0): đua song song 6 nguồn, tự bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, 1-Tap Anchor Sync và tự bù trễ tai nghe Bluetooth.",
-      en: "Beta lyrics engine overhaul (now consolidated into official v1.0.0): parallel 6-source race, SponsorBlock MV intro offset, Slowed/Sped-Up proportional time-scaling, long-press 1-Tap Anchor Sync, and automatic Bluetooth latency compensation.",
+      vi: "Bản thử nghiệm đại tu toàn bộ bộ máy Lời bài hát (nay đã tích hợp vào bản chính thức v1.0.0): đua song song đa nguồn, tự bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, 1-Tap Anchor Sync và tự bù trễ tai nghe Bluetooth.",
+      en: "Beta lyrics engine overhaul (now consolidated into official v1.0.0): parallel multi-source race, SponsorBlock MV intro offset, Slowed/Sped-Up proportional time-scaling, long-press 1-Tap Anchor Sync, and automatic Bluetooth latency compensation.",
     },
     highlights: [
       {
-        vi: "Đua song song 6 nguồn (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh)",
-        en: "Parallel 6-source race (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh)",
+        vi: "Đua song song đa nguồn (YouTube Music Timed Lyrics, LRCLIB, NetEase, YouTube CC & Lyrics.ovh)",
+        en: "Parallel multi-source race (YouTube Music Timed Lyrics, LRCLIB, NetEase, YouTube CC & Lyrics.ovh)",
       },
       {
         vi: "Tự bù lệch Intro MV qua SponsorBlock & tự co giãn tỷ lệ nhịp cho nhạc Slowed / Sped Up / Nightcore",
@@ -127,8 +127,8 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
       {
         category: "feature",
         text: {
-          vi: "Đua song song 6 nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB, NetEase YRC/LRC, YouTube TimedText Captions json3 & Lyrics.ovh) với bảng điểm ưu tiên độ khớp tuyệt đối theo videoId và độ dài ≤ 2s.",
-          en: "Parallel 6-source lyrics engine (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube TimedText json3 captions & Lyrics.ovh) ranked globally for videoId and ≤2s duration accuracy.",
+          vi: "Đua song song đa nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube TimedText Captions json3 & Lyrics.ovh) với bảng điểm ưu tiên độ khớp nhịp và độ dài ≤ 2s.",
+          en: "Parallel multi-source lyrics engine (YouTube Music ANDROID_MUSIC Timed Lyrics, LRCLIB, NetEase YRC/LRC, YouTube TimedText json3 captions & Lyrics.ovh) ranked globally for exact sync and ≤2s duration accuracy.",
         },
       },
       {
