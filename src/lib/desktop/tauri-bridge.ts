@@ -463,3 +463,76 @@ export async function reportYtmWatchtime(params: {
   });
   return ok ?? false;
 }
+
+export interface LanSyncServerStatus {
+  running: boolean;
+  localIp: string;
+  port: number;
+  pin: string;
+  shareUrl: string;
+  syncEndpointUrl: string;
+  lastEventMessage: string | null;
+}
+
+export async function startLanSyncServer(
+  bundleJson: string,
+): Promise<LanSyncServerStatus> {
+  if (!isTauriRuntime()) {
+    throw new Error("Wi-Fi LAN Sync yêu cầu ứng dụng Mussy Desktop.");
+  }
+  return invoke<LanSyncServerStatus>("lan_sync_start", { bundleJson });
+}
+
+export async function stopLanSyncServer(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await safeInvoke("lan_sync_stop");
+}
+
+export async function getLanSyncStatus(): Promise<LanSyncServerStatus | null> {
+  return safeInvoke<LanSyncServerStatus>("lan_sync_status");
+}
+
+export async function updateLanSyncSnapshot(bundleJson: string): Promise<void> {
+  await safeInvoke("lan_sync_update_snapshot", { bundleJson });
+}
+
+export async function pullFromLanPeer(
+  hostOrUrl: string,
+  pin: string,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Wi-Fi LAN Sync yêu cầu ứng dụng Mussy Desktop.");
+  }
+  return invoke<string>("lan_sync_pull_from_peer", { hostOrUrl, pin });
+}
+
+export async function pushToLanPeer(
+  hostOrUrl: string,
+  pin: string,
+  bundleJson: string,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Wi-Fi LAN Sync yêu cầu ứng dụng Mussy Desktop.");
+  }
+  return invoke<string>("lan_sync_push_to_peer", {
+    hostOrUrl,
+    pin,
+    bundleJson,
+  });
+}
+
+export async function exportSyncBundleFileNative(
+  jsonContent: string,
+  defaultName = "mussy-backup.mussy-sync.json",
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string | null>("export_sync_bundle_file", {
+    jsonContent,
+    defaultName,
+  });
+}
+
+export async function importSyncBundleFileNative(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string | null>("import_sync_bundle_file");
+}

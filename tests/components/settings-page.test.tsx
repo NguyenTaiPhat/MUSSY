@@ -299,4 +299,30 @@ describe("DesktopSettingsPage redesigned layout & features", () => {
       expect(document.documentElement.style.getPropertyValue("--surface-blur")).toBe("16px");
     });
   });
+
+  it("shows Sync & Backup (Desktop <-> Android) in Account & System and opens Wi-Fi LAN QR modal with URL PIN extraction", async () => {
+    renderSettingsShell("/settings?tab=system");
+
+    expect(screen.getByText(/Sync & Backup \(Desktop ↔ Android\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Export JSON/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Import JSON/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open LAN Sync/i }));
+    const dialog = await screen.findByRole("dialog", {
+      name: /Wi-Fi LAN Sync \(Desktop ↔ Android\)/i,
+    });
+    expect(dialog).toBeInTheDocument();
+
+    const addressInput = within(dialog).getByLabelText(/IP:Port address or pasted QR URL/i);
+    const pinInput = within(dialog).getByLabelText(/6-Digit PIN/i) as HTMLInputElement;
+    fireEvent.change(addressInput, {
+      target: { value: "http://192.168.1.25:43210/?token=654321" },
+    });
+    expect(pinInput.value).toBe("654321");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
 });

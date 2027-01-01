@@ -28,10 +28,16 @@ interface MinterHandle {
 interface InnertubeHandle {
   session: {
     player: unknown;
+    context?: {
+      client?: {
+        visitorData?: string;
+      };
+    };
+    po_token?: string;
   };
   getBasicInfo: (
     videoId: string,
-    options?: { client?: string },
+    options?: { client?: string; po_token?: string },
   ) => Promise<{
     basic_info?: { duration?: number };
     streaming_data?: {
@@ -55,6 +61,8 @@ interface AdaptiveAudioFormat {
 let cachedMinterPromise: Promise<MinterHandle> | null = null;
 let cachedMinterExpiresAtMs = 0;
 let cachedInnertubePromise: Promise<InnertubeHandle> | null = null;
+let warmUpPromise: Promise<void> | null = null;
+const inFlightResolves = new Map<string, Promise<ResolvedAudioStream | null>>();
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -355,7 +363,10 @@ async function ensureWebPoMinter(forceRefresh = false): Promise<MinterHandle> {
   }
 }
 
-async function ensureInnertube(forceRefresh = false): Promise<InnertubeHandle> {
+async function ensureInnertube(
+  forceRefresh = false,
+  opts?: { poToken?: string; visitorData?: string },
+): Promise<InnertubeHandle> {
   if (!forceRefresh && cachedInnertubePromise) {
     return cachedInnertubePromise;
   }
@@ -370,30 +381,42 @@ async function ensureInnertube(forceRefresh = false): Promise<InnertubeHandle> {
         ? new ytMod.UniversalCache(true)
         : new ytMod.UniversalCache(false);
 
+    const fetchTyped = relayFetch as unknown as Parameters<
+      typeof ytMod.default.create
+    >[0] extends infer O
+      ? O extends { fetch?: infer F }
+        ? F
+        : never
+      : never;
+
+    const baseOpts = {
+      fetch: fetchTyped,
+      ...(opts?.poToken ? { po_token: opts.poToken } : {}),
+      ...(opts?.visitorData ? { visitor_data: opts.visitorData } : {}),
+    };
+
+    // Fetch real YouTube visitorData via /sw.js_data first (required for session-bound
+    // serviceIntegrityDimensions.poToken validation), falling back to local session if offline/blocked.
     try {
       return (await ytMod.default.create({
+        ...baseOpts,
         cache,
-        generate_session_locally: true,
-        fetch: relayFetch as unknown as Parameters<
-          typeof ytMod.default.create
-        >[0] extends infer O
-          ? O extends { fetch?: infer F }
-            ? F
-            : never
-          : never,
+        generate_session_locally: false,
       })) as unknown as InnertubeHandle;
     } catch {
-      return (await ytMod.default.create({
-        cache: new ytMod.UniversalCache(false),
-        generate_session_locally: true,
-        fetch: relayFetch as unknown as Parameters<
-          typeof ytMod.default.create
-        >[0] extends infer O
-          ? O extends { fetch?: infer F }
-            ? F
-            : never
-          : never,
-      })) as unknown as InnertubeHandle;
+      try {
+        return (await ytMod.default.create({
+          ...baseOpts,
+          cache,
+          generate_session_locally: true,
+        })) as unknown as InnertubeHandle;
+      } catch {
+        return (await ytMod.default.create({
+          ...baseOpts,
+          cache: new ytMod.UniversalCache(false),
+          generate_session_locally: true,
+        })) as unknown as InnertubeHandle;
+      }
     }
   })();
 
@@ -406,6 +429,24 @@ async function ensureInnertube(forceRefresh = false): Promise<InnertubeHandle> {
     }
     throw err;
   }
+}
+
+/**
+ * Idempotently pre-warms BotGuard WebPO minter + YouTube Innertube JS player in the background
+ * so the user's first track click resolves in <1s instead of waiting 5-12s for cold init.
+ */
+export function warmUpWebPoResolver(): Promise<void> {
+  if (warmUpPromise) return warmUpPromise;
+  const p = Promise.allSettled([
+    ensureWebPoMinter(false),
+    ensureInnertube(false),
+  ])
+    .then(() => undefined)
+    .catch(() => {
+      if (warmUpPromise === p) warmUpPromise = null;
+    });
+  warmUpPromise = p;
+  return p;
 }
 
 function selectPreferredFormat(
@@ -476,14 +517,41 @@ function selectPreferredFormat(
   );
 }
 
-export async function resolveYtmStreamWithWebPo(
-  videoId: string,
-  quality: StreamAudioQuality = "high_opus",
-  forceRefresh = false,
-): Promise<ResolvedAudioStream | null> {
-  const cleaned = videoId.trim();
-  if (!cleaned) return null;
+async function registerResolvedStream(params: {
+  videoId: string;
+  quality: StreamAudioQuality;
+  upstreamUrl: string;
+  mimeType: string;
+  itag: number;
+  bitrateKbps: number;
+  contentLength: number | undefined;
+  durationSec: number;
+  codec: string;
+  userAgent: string;
+}): Promise<ResolvedAudioStream | null> {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<ResolvedAudioStream>(
+      "ytm_register_resolved_stream",
+      params,
+    );
+  }
+  const regResp = await globalThis.fetch("/__mussy_dev/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (regResp.ok) {
+    return (await regResp.json()) as ResolvedAudioStream;
+  }
+  throw new Error(`Dev stream register failed: HTTP ${regResp.status}`);
+}
 
+async function resolveYtmStreamWithWebPoInner(
+  cleaned: string,
+  quality: StreamAudioQuality,
+  forceRefresh: boolean,
+): Promise<ResolvedAudioStream | null> {
   // Keep warm Innertube & BotGuard instances across per-track stream refreshes so
   // refreshing a stale URL never blocks UI/playback re-downloading 2MB+ base.js.
   let [minter, innertube] = await Promise.all([
@@ -491,27 +559,39 @@ export async function resolveYtmStreamWithWebPo(
     ensureInnertube(false),
   ]);
 
-  let poToken: string;
+  const mintPair = async (
+    activeMinter: MinterHandle,
+    activeInnertube: InnertubeHandle,
+  ): Promise<{ videoPot: string; sessionPot: string | null; visitorData: string }> => {
+    const visitorData =
+      activeInnertube.session.context?.client?.visitorData?.trim() ?? "";
+    const videoPot = await activeMinter.mint(cleaned);
+    const sessionPot = visitorData
+      ? await activeMinter.mint(visitorData).catch(() => null)
+      : null;
+    return { videoPot, sessionPot, visitorData };
+  };
+
+  let tokens: { videoPot: string; sessionPot: string | null; visitorData: string };
   try {
-    poToken = await minter.mint(cleaned);
+    tokens = await mintPair(minter, innertube);
   } catch {
     minter = await ensureWebPoMinter(true);
-    poToken = await minter.mint(cleaned);
+    tokens = await mintPair(minter, innertube);
   }
 
   for (let pass = 0; pass < (forceRefresh ? 2 : 1); pass++) {
     for (const client of ["YTMUSIC", "WEB", "MWEB"]) {
       try {
-        const info = await innertube.getBasicInfo(cleaned, { client });
+        const info = await innertube.getBasicInfo(cleaned, {
+          client,
+          ...(tokens.sessionPot ? { po_token: tokens.sessionPot } : {}),
+        });
         const formats = info.streaming_data?.adaptive_formats ?? [];
         const chosen = selectPreferredFormat(formats, quality);
         if (!chosen) continue;
 
         const rawDeciphered = await chosen.decipher(innertube.session.player);
-        const urlObj = new URL(rawDeciphered);
-        urlObj.searchParams.set("pot", poToken);
-        const upstreamUrl = urlObj.toString();
-
         const mimeType = chosen.mime_type ?? 'audio/webm; codecs="opus"';
         const mimeLower = mimeType.toLowerCase();
         const codec = mimeLower.includes("opus")
@@ -534,14 +614,22 @@ export async function resolveYtmStreamWithWebPo(
             : Math.round(Number(info.basic_info?.duration ?? 0) || 0);
         const ua = DESKTOP_RELAY_UA;
 
-        if (isTauriRuntime()) {
-          const { invoke } = await import("@tauri-apps/api/core");
-          return await invoke<ResolvedAudioStream>(
-            "ytm_register_resolved_stream",
-            {
+        // Try videoId-bound pot first, then visitorData-bound sessionPot on the SAME
+        // deciphered URL if EOF preflight returns 403/410 (saves a full /player round-trip).
+        const candidatePots = [tokens.videoPot];
+        if (tokens.sessionPot && tokens.sessionPot !== tokens.videoPot) {
+          candidatePots.push(tokens.sessionPot);
+        }
+
+        let lastErr: unknown = null;
+        for (const pot of candidatePots) {
+          const urlObj = new URL(rawDeciphered);
+          urlObj.searchParams.set("pot", pot);
+          try {
+            const registered = await registerResolvedStream({
               videoId: cleaned,
               quality,
-              upstreamUrl,
+              upstreamUrl: urlObj.toString(),
               mimeType,
               itag: chosen.itag ?? 0,
               bitrateKbps,
@@ -549,28 +637,16 @@ export async function resolveYtmStreamWithWebPo(
               durationSec,
               codec,
               userAgent: ua,
-            },
-          );
+            });
+            if (registered?.streamUrl) {
+              return registered;
+            }
+          } catch (regErr) {
+            lastErr = regErr;
+          }
         }
-
-        const regResp = await globalThis.fetch("/__mussy_dev/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            videoId: cleaned,
-            quality,
-            upstreamUrl,
-            mimeType,
-            itag: chosen.itag ?? 0,
-            bitrateKbps,
-            contentLength,
-            durationSec,
-            codec,
-            userAgent: ua,
-          }),
-        });
-        if (regResp.ok) {
-          return (await regResp.json()) as ResolvedAudioStream;
+        if (lastErr) {
+          throw lastErr;
         }
       } catch (err) {
         console.error(
@@ -582,11 +658,16 @@ export async function resolveYtmStreamWithWebPo(
 
     if (pass === 0 && forceRefresh) {
       try {
-        [minter, innertube] = await Promise.all([
-          ensureWebPoMinter(true),
-          ensureInnertube(true),
-        ]);
-        poToken = await minter.mint(cleaned);
+        minter = await ensureWebPoMinter(true);
+        const prevVd = tokens.visitorData;
+        const freshSessionPot = prevVd
+          ? await minter.mint(prevVd).catch(() => undefined)
+          : undefined;
+        innertube = await ensureInnertube(true, {
+          poToken: freshSessionPot,
+          visitorData: prevVd || undefined,
+        });
+        tokens = await mintPair(minter, innertube);
       } catch {
         break;
       }
@@ -596,8 +677,35 @@ export async function resolveYtmStreamWithWebPo(
   return null;
 }
 
+export async function resolveYtmStreamWithWebPo(
+  videoId: string,
+  quality: StreamAudioQuality = "high_opus",
+  forceRefresh = false,
+): Promise<ResolvedAudioStream | null> {
+  const cleaned = videoId.trim();
+  if (!cleaned) return null;
+
+  const flightKey = `${cleaned}_${quality}`;
+  if (!forceRefresh) {
+    const existing = inFlightResolves.get(flightKey);
+    if (existing) return existing;
+  }
+
+  const task = resolveYtmStreamWithWebPoInner(cleaned, quality, forceRefresh).finally(() => {
+    if (inFlightResolves.get(flightKey) === task) {
+      inFlightResolves.delete(flightKey);
+    }
+  });
+  if (!forceRefresh) {
+    inFlightResolves.set(flightKey, task);
+  }
+  return task;
+}
+
 export function resetWebPoResolverCache(): void {
   cachedMinterPromise = null;
   cachedMinterExpiresAtMs = 0;
   cachedInnertubePromise = null;
+  warmUpPromise = null;
+  inFlightResolves.clear();
 }

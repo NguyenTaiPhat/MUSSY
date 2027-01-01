@@ -174,6 +174,7 @@ async function relayFetch(input, init) {
 let cachedMinterPromise = null;
 let cachedMinterExpiresAtMs = 0;
 let cachedInnertubePromise = null;
+let warmUpPromise = null;
 
 async function ensureWebPoMinter(forceRefresh = false) {
   const now = Date.now();
@@ -263,22 +264,35 @@ async function ensureWebPoMinter(forceRefresh = false) {
   }
 }
 
-async function ensureInnertube(forceRefresh = false) {
+async function ensureInnertube(forceRefresh = false, opts = null) {
   if (!forceRefresh && cachedInnertubePromise) {
     return cachedInnertubePromise;
   }
+  const baseOpts = {
+    fetch: relayFetch,
+    ...(opts && opts.poToken ? { po_token: opts.poToken } : {}),
+    ...(opts && opts.visitorData ? { visitor_data: opts.visitorData } : {}),
+  };
   const promise = (async () => {
     try {
       return await Innertube.create({
+        ...baseOpts,
         cache: new UniversalCache(false),
-        generate_session_locally: true,
-        fetch: relayFetch,
+        generate_session_locally: false,
       });
     } catch {
-      return await Innertube.create({
-        generate_session_locally: true,
-        fetch: relayFetch,
-      });
+      try {
+        return await Innertube.create({
+          ...baseOpts,
+          cache: new UniversalCache(false),
+          generate_session_locally: true,
+        });
+      } catch {
+        return await Innertube.create({
+          ...baseOpts,
+          generate_session_locally: true,
+        });
+      }
     }
   })();
 
@@ -292,6 +306,21 @@ async function ensureInnertube(forceRefresh = false) {
     throw err;
   }
 }
+
+window.mussyWarmUpWebPo = () => {
+  if (warmUpPromise) return warmUpPromise;
+  const p = Promise.allSettled([
+    ensureWebPoMinter(false),
+    ensureInnertube(false),
+  ])
+    .then(() => true)
+    .catch(() => {
+      if (warmUpPromise === p) warmUpPromise = null;
+      return false;
+    });
+  warmUpPromise = p;
+  return p;
+};
 
 function selectPreferredFormat(formats, quality) {
   const audioOnly = formats.filter((f) => f.has_audio && !f.has_video && typeof f.itag === "number");
@@ -346,25 +375,51 @@ window.mussyResolveWebPo = async (callId, videoId, quality, forceRefresh) => {
       ensureInnertube(false),
     ]);
 
-    let poToken;
+    const mintPair = async (activeMinter, activeInnertube) => {
+      const visitorData = String(
+        (activeInnertube &&
+          activeInnertube.session &&
+          activeInnertube.session.context &&
+          activeInnertube.session.context.client &&
+          activeInnertube.session.context.client.visitorData) ||
+          "",
+      ).trim();
+      const videoPot = await activeMinter.mint(cleaned);
+      const sessionPot = visitorData
+        ? await activeMinter.mint(visitorData).catch(() => null)
+        : null;
+      return { videoPot, sessionPot, visitorData };
+    };
+
+    let tokens;
     try {
-      poToken = await minter.mint(cleaned);
+      tokens = await mintPair(minter, innertube);
     } catch {
       minter = await ensureWebPoMinter(true);
-      poToken = await minter.mint(cleaned);
+      tokens = await mintPair(minter, innertube);
     }
 
     for (let pass = 0; pass < (forceRefresh ? 2 : 1); pass += 1) {
       for (const client of ["YTMUSIC", "WEB", "MWEB"]) {
         try {
-          const info = await innertube.getBasicInfo(cleaned, { client });
+          const info = await innertube.getBasicInfo(cleaned, {
+            client,
+            ...(tokens.sessionPot ? { po_token: tokens.sessionPot } : {}),
+          });
           const formats = (info.streaming_data && info.streaming_data.adaptive_formats) || [];
           const chosen = selectPreferredFormat(formats, quality);
           if (!chosen) continue;
 
           const rawDeciphered = await chosen.decipher(innertube.session.player);
           const urlObj = new URL(rawDeciphered);
-          urlObj.searchParams.set("pot", poToken);
+          urlObj.searchParams.set("pot", tokens.videoPot);
+
+          let altStreamUrl = null;
+          if (tokens.sessionPot && tokens.sessionPot !== tokens.videoPot) {
+            const altUrlObj = new URL(rawDeciphered);
+            altUrlObj.searchParams.set("pot", tokens.sessionPot);
+            altStreamUrl = altUrlObj.toString();
+          }
 
           const mimeType = chosen.mime_type || 'audio/webm; codecs="opus"';
           const lower = mimeType.toLowerCase();
@@ -386,6 +441,7 @@ window.mussyResolveWebPo = async (callId, videoId, quality, forceRefresh) => {
             callId,
             JSON.stringify({
               streamUrl: urlObj.toString(),
+              altStreamUrl,
               userAgent: DESKTOP_RELAY_UA,
               mimeType,
               itag: chosen.itag || 0,
@@ -402,11 +458,16 @@ window.mussyResolveWebPo = async (callId, videoId, quality, forceRefresh) => {
       }
       if (pass === 0 && forceRefresh) {
         try {
-          [minter, innertube] = await Promise.all([
-            ensureWebPoMinter(true),
-            ensureInnertube(true),
-          ]);
-          poToken = await minter.mint(cleaned);
+          minter = await ensureWebPoMinter(true);
+          const prevVd = tokens.visitorData;
+          const freshSessionPot = prevVd
+            ? await minter.mint(prevVd).catch(() => null)
+            : null;
+          innertube = await ensureInnertube(true, {
+            poToken: freshSessionPot,
+            visitorData: prevVd || null,
+          });
+          tokens = await mintPair(minter, innertube);
         } catch {
           break;
         }

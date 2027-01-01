@@ -9,22 +9,80 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 export const ANDROID_LATEST_RELEASE = {
-  version: "1.0.0",
-  tag: "v1.0.0",
-  releaseTag: "android-v1.0.0",
-  versionCode: 11,
-  publishedAt: "2027-01-01T08:30:00Z",
-  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
+  version: "1.0.1",
+  tag: "v1.0.1",
+  releaseTag: "android-v1.0.1",
+  versionCode: 12,
+  publishedAt: "2027-01-01T10:25:00Z",
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.1`,
   asset: {
-    name: "Mussy-v1.0.0-release.apk",
-    url: "./downloads/Mussy-v1.0.0-release.apk",
-    sizeBytes: 4_524_987,
+    name: "Mussy-v1.0.1-release.apk",
+    url: "./downloads/Mussy-v1.0.1-release.apk",
+    sizeBytes: 4_535_375,
     downloadCount: 0,
     format: "apk" as const,
   },
 } as const;
 
 export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.0.1",
+    tag: "android-v1.0.1",
+    publishedAt: "2027-01-01T10:25:00Z",
+    title: {
+      vi: "Mussy Android v1.0.1 — Vá triệt để Source error & Phát nhạc tức thì (~0.3s)",
+      en: "Mussy Android v1.0.1 — Zero Source Error & Instant Track Loading (~0.3s)",
+    },
+    summary: {
+      vi: "Khắc phục triệt để tình trạng bấm phát nhạc bị lỗi đỏ Source error hoặc quay tải quá lâu: tự khởi động sẵn WebPO ngầm ngay khi mở app, rút ngắn thời gian nhận link nhạc xuống ~0.3 giây và tự hồi phục chunk ngầm nếu YouTube ngắt giữa bài.",
+      en: "Eliminated red Source error playback failures and slow track loads: pre-warms WebPO silently at startup, cuts warm stream resolution to ~0.3s, and seamlessly refreshes chunks mid-song on HTTP 403/410 or transient drops.",
+    },
+    highlights: [
+      {
+        vi: "Phát nhạc tức thì (~0.3s): khởi động sẵn WebPO ngầm khi mở app, kiểm tra EOF ngay lượt đầu (~120ms), gộp request trùng (singleflight) & đua song song ANDROID_VR 1.65.10 / IOS 20.14.2",
+        en: "Instant ~0.3s track loading: silent startup WebPO pre-warming, 1-request EOF-first preflight (~120ms), singleflight deduplication & parallel ANDROID_VR 1.65.10 / IOS 20.14.2",
+      },
+      {
+        vi: "Vá triệt để lỗi đỏ Source error giữa bài: lấy visitorData thật qua /sw.js_data + gửi serviceIntegrityDimensions.poToken + tự làm mới luồng ngầm ngay trong trình đọc chunk 512 KB khi gặp 403/410",
+        en: "Zero mid-song Source errors: real /sw.js_data visitorData + serviceIntegrityDimensions.poToken + seamless mid-stream refresh inside the 512 KB chunk reader on HTTP 403/410",
+      },
+      {
+        vi: "Tương thích 1:1 Đồng bộ Wi-Fi LAN QR & gói .mussy-sync.json với Mussy Desktop v1.0.35 + hỗ trợ cập nhật OTA 1 chạm từ v1.0.0",
+        en: "1:1 Wi-Fi LAN QR & .mussy-sync.json sync parity with Mussy Desktop v1.0.35 + 1-tap OTA upgrade from v1.0.0",
+      },
+    ],
+    changes: [
+      {
+        category: "fix",
+        text: {
+          vi: "Loại bỏ chuỗi thử 50–60+ request HTTP tuần tự và vòng lặp thử lại 3 lần (từng gây treo tới 66 giây): kiểm tra byte cuối EOF đầu tiên (~120ms), thoát ngay profile khi itag đầu bị 403, bỏ 2 client nhúng đã chết và đua song song ANDROID_VR 1.65.10 + IOS 20.14.2.",
+          en: "Eliminated 50–60+ sequential HTTP probes and the triple 22s retry waterfall: probes EOF first (~120ms), aborts a profile on the first 403, drops dead embedded clients, and races ANDROID_VR 1.65.10 + IOS 20.14.2 in parallel.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Nâng cấp WebPO resolver: lấy visitorData thật qua /sw.js_data, truyền serviceIntegrityDimensions.poToken vào /player, tự dự phòng giữa token theo videoId và visitorData trên cùng URL giải mã, gộp request trùng bằng singleflight và pre-warm ngầm 1.2 giây sau khi mở app.",
+          en: "Upgraded WebPO resolver: fetches real visitorData via /sw.js_data, passes serviceIntegrityDimensions.poToken to /player, falls back cleanly between videoId-bound and visitorData-bound pot tokens on the same deciphered URL, deduplicates concurrent resolves via singleflight, and pre-warms silently 1.2s after launch.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Bổ sung tự hồi phục mượt ngay trong trình đọc chunk 512 KB (MussyChunkedDataSource): tự chuyển sang WebPO và đọc tiếp đúng vị trí byte khi gặp HTTP 403/410 hoặc lỗi mạng tạm thời 5xx/socket giữa bài, chặn triệt để lỗi Source error trên ExoPlayer.",
+          en: "Added seamless mid-stream recovery in MussyChunkedDataSource: automatically refreshes via WebPO and resumes at the exact byte offset on mid-song HTTP 403/410 or transient 5xx/socket errors, eliminating ExoPlayer Source errors.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.1`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: ANDROID_LATEST_RELEASE.asset,
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
   {
     version: "1.0.0",
     tag: "android-v1.0.0",
@@ -92,10 +150,16 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     assets: {
       exe: null,
       msi: null,
-      apk: ANDROID_LATEST_RELEASE.asset,
+      apk: {
+        name: "Mussy-v1.0.0-release.apk",
+        url: `${GITHUB_RELEASES_URL}/download/android-v1.0.0/Mussy-v1.0.0-release.apk`,
+        sizeBytes: 4_524_987,
+        downloadCount: 0,
+        format: "apk" as const,
+      },
     },
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "0.9.0-beta",
@@ -309,6 +373,60 @@ function buildDefaultAssets(version: string) {
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
   {
+    version: "1.0.35",
+    tag: "v1.0.35",
+    publishedAt: "2027-01-01T10:25:00Z",
+    title: {
+      vi: "Sửa triệt để lỗi phát nhạc & tải chậm YouTube Music, Đồng bộ & Sao lưu 2 chiều với Android",
+      en: "Playback & Fast-Load Overhaul for YouTube Music + Two-Way Android Sync & Backup",
+    },
+    summary: {
+      vi: "Khắc phục triệt để tình trạng bấm phát nhạc bị lỗi 403 giữa bài hoặc chờ tải quá lâu trên YouTube Music bằng kiểm tra EOF-first, ngắt mạch 20 phút và khởi động sẵn WebPO ngầm; đồng thời bổ sung hoàn chỉnh tính năng Đồng bộ & Sao lưu (.mussy-sync.json & Wi-Fi LAN QR/PIN 6 số) tương thích 1:1 với Mussy Android.",
+      en: "Eliminated mid-song HTTP 403 playback failures and slow track loads on YouTube Music via EOF-first preflight, a 20-minute direct-cliff circuit breaker, and silent startup WebPO pre-warming; plus full 1:1 Android Sync & Backup (.mussy-sync.json & Wi-Fi LAN QR/6-digit PIN).",
+    },
+    highlights: [
+      {
+        vi: "Phát nhạc siêu nhanh & không còn lỗi đứt đoạn giữa bài: kiểm tra EOF chặn sớm mốc 1.5 MB trong 1 lượt, tự khởi động sẵn WebPO ngầm khi mở app và gửi kèm visitorData thật + poToken 2 chế độ",
+        en: "Instant, reliable YouTube Music playback: 1-request EOF-first preflight catches the 1.5 MB cliff immediately, silent startup WebPO pre-warming, real visitorData & dual PoToken binding",
+      },
+      {
+        vi: "Ngắt mạch 20 phút + singleflight: bỏ qua các client mobile bị chặn lặp đi lặp lại trên bài kế tiếp nhưng vẫn giữ lõi Rust Native WASAPI cho tệp nhạc cục bộ, hồi phục mượt khi rớt stream giữa bài",
+        en: "20-minute direct-cliff circuit breaker + singleflight deduplication skips doomed mobile probes on subsequent tracks while keeping Pure-Rust WASAPI for local files, plus seamless mid-song recovery",
+      },
+      {
+        vi: "Đồng bộ & Sao lưu 1:1 với Mussy Android: xuất/nhập gói .mussy-sync.json chuẩn chung và Đồng bộ Wi-Fi LAN 2 chiều qua mã QR / PIN 6 số (Thư viện, Playlist, Bài thích, Lịch sử, Lời bài hát, Sound Studio DSP & Giao diện)",
+        en: "1:1 Sync & Backup parity with Mussy Android: lossless .mussy-sync.json export/import plus two-way Wi-Fi LAN QR / 6-digit PIN sync for Library, Playlists, Likes, History, Lyrics, DSP & Appearance",
+      },
+    ],
+    changes: [
+      {
+        category: "fix",
+        text: {
+          vi: "Nâng cấp preflight luồng âm thanh Rust (audio_stream.rs): kiểm tra byte cuối EOF đầu tiên để phát hiện mốc chặn 1.5 MB của YouTube chỉ trong 1 request (~120ms), chạy song song ANDROID_VR 1.65.10 và IOS 20.14.2 (loại bỏ ANDROID_VR 1.61.48 cũ), cùng mạch ngắt 20 phút tự reset khi đăng nhập/đăng xuất YouTube Music.",
+          en: "Upgraded Rust stream preflight (audio_stream.rs): probes EOF first to detect YouTube's 1.5 MB cliff in a single ~120ms request, races updated ANDROID_VR 1.65.10 and IOS 20.14.2 in parallel (retiring dead 1.61.48), and adds a 20-minute direct-block circuit breaker cleared on YT Music auth changes.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Cải tiến toàn diện WebPO resolver (ytm-webpo-resolver.ts): lấy visitorData thật qua /sw.js_data, truyền serviceIntegrityDimensions.poToken vào /player, tự dự phòng giữa pot theo videoId và visitorData trên cùng URL giải mã, gộp request trùng bằng singleflight và tự khởi động sẵn ngầm sau 1.5 giây khi mở ứng dụng.",
+          en: "Overhauled the WebPO resolver (ytm-webpo-resolver.ts): fetches real visitorData via /sw.js_data, passes serviceIntegrityDimensions.poToken to /player, falls back cleanly between videoId-bound and visitorData-bound pot tokens on the same deciphered URL, deduplicates concurrent calls via singleflight, and pre-warms silently 1.5s after launch.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung mục Đồng bộ & Sao lưu trong Cài đặt tương thích 1:1 với Mussy Android: hỗ trợ Xuất / Nhập tệp sao lưu .mussy-sync.json (ghép nguyên tử không trùng lặp, giữ nguyên Lời bài hát đã lưu, Sound Studio DSP, Giao diện & Âm thanh thông minh) và máy chủ Đồng bộ Wi-Fi LAN nội bộ (chỉ chấp nhận IP nội mạng RFC-1918 + mã PIN 6 số + quét mã QR / Cổng web trình duyệt).",
+          en: "Added full Sync & Backup in Settings with 1:1 Mussy Android parity: lossless .mussy-sync.json export/import with atomic deduplicated merging (Library, Playlists, Likes, History, Saved Lyrics, Sound Studio DSP, Appearance & Smart Audio) plus an RFC-1918-only Wi-Fi LAN Sync server with 6-digit PIN, QR code & built-in browser Web Portal.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.35`,
+    assets: buildDefaultAssets("1.0.35"),
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
     version: "1.0.34",
     tag: "v1.0.34",
     publishedAt: "2026-12-30T07:35:00Z",
@@ -360,7 +478,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.34`,
     assets: buildDefaultAssets("1.0.34"),
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.33",

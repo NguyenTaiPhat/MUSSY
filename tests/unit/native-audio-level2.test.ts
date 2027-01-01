@@ -91,6 +91,7 @@ describe("Level 2 Pure-Rust Native Audio & Tray Suspension Routing", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    audioStreamBridge.resetDirectRustBlock();
     nativeAudioBridge.resetWebviewMediaSourcesForTests();
     usePlayerStore.getState().clearQueue();
     usePlayerStore.setState({
@@ -117,6 +118,7 @@ describe("Level 2 Pure-Rust Native Audio & Tray Suspension Routing", () => {
   afterEach(() => {
     activeEngine?.destroy();
     activeEngine = null;
+    audioStreamBridge.resetDirectRustBlock();
     nativeAudioBridge.resetWebviewMediaSourcesForTests();
     vi.restoreAllMocks();
     usePlayerStore.getState().clearQueue();
@@ -1232,6 +1234,90 @@ describe("Level 2 Pure-Rust Native Audio & Tray Suspension Routing", () => {
     });
     expect(decks[0]?.currentTime).toBe(74.5);
     expect(playSpy).toHaveBeenCalledTimes(1);
+
+    engine.destroy();
+  });
+
+  it("trips 20m direct-cliff circuit breaker on NATIVE_RESOLVE_FAILED so subsequent YouTube tracks skip doomed Rust probes while local tracks still use Native Rust", async () => {
+    vi.spyOn(tauriBridge, "isTauriRuntime").mockReturnValue(true);
+
+    const playSpy = vi
+      .spyOn(nativeAudioBridge, "nativeAudioPlayTrack")
+      .mockResolvedValueOnce({
+        ok: false,
+        fallbackReason: "NATIVE_RESOLVE_FAILED",
+        durationSec: 200,
+        streamInfo: null,
+      })
+      .mockResolvedValue({
+        ok: true,
+        fallbackReason: null,
+        durationSec: 180,
+        loadSeq: 2,
+        streamInfo: null,
+      });
+
+    const resolveSpy = vi
+      .spyOn(audioStreamBridge, "resolveYtmAudioStream")
+      .mockResolvedValue({
+        streamUrl: "http://mussy-stream.localhost/audio?key=webpo_fast",
+        mimeType: 'audio/webm; codecs="opus"',
+        bitrateKbps: 132,
+        itag: 251,
+        codec: "opus",
+        durationSec: 200,
+        expiresAtMs: Date.now() + 300_000,
+      });
+
+    vi.spyOn(nativeAudioBridge, "nativeAudioSetVolume").mockResolvedValue();
+    vi.spyOn(nativeAudioBridge, "nativeAudioSetDsp").mockResolvedValue();
+    vi.spyOn(nativeAudioBridge, "nativeAudioSyncQueue").mockResolvedValue();
+    vi.spyOn(nativeAudioBridge, "nativeAudioStop").mockResolvedValue();
+    vi.spyOn(nativeAudioBridge, "setWebviewMediaSourceActive").mockResolvedValue();
+    vi.spyOn(nativeAudioBridge, "listenNativeAudioState").mockResolvedValue(() => {});
+    vi.spyOn(nativeAudioBridge, "listenNativeFallbackTrack").mockResolvedValue(() => {});
+
+    const decks = [createFakeAudio(), createFakeAudio()];
+    let deckCounter = 0;
+    const engine = new MussyAudioEngine({
+      createAudio: () => decks[deckCounter++] ?? createFakeAudio(),
+    });
+    activeEngine = engine;
+    engine.start();
+
+    const yt1 = makeTrack({ id: "yt-cb-1", externalVideoId: "cbVid1" });
+    const yt2 = makeTrack({ id: "yt-cb-2", externalVideoId: "cbVid2" });
+    const localFile = makeTrack({
+      id: "local:file:cb-3",
+      audioSourceType: "external_licensed",
+      sourceProvider: "local",
+      externalVideoId: null,
+      externalStreamUrl: "http://mussy-local.localhost/file?path=song.flac",
+    });
+
+    // Track 1 hits NATIVE_RESOLVE_FAILED -> trips circuit breaker
+    usePlayerStore.getState().playTrack(yt1, [yt1, yt2, localFile]);
+    await vi.waitFor(() => {
+      expect(resolveSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(audioStreamBridge.isDirectRustBlocked()).toBe(true);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    // Track 2 (another YouTube track) skips nativeAudioPlayTrack completely and goes straight to WebPO
+    usePlayerStore.getState().jumpToQueueIndex(1);
+    await vi.waitFor(() => {
+      expect(resolveSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(resolveSpy).toHaveBeenLastCalledWith("cbVid2", "high_opus", false, {
+      skipRustResolve: true,
+    });
+
+    // Track 3 (local file) STILL routes through Native Rust Audio
+    usePlayerStore.getState().jumpToQueueIndex(2);
+    await vi.waitFor(() => {
+      expect(playSpy).toHaveBeenCalledTimes(2);
+    });
 
     engine.destroy();
   });

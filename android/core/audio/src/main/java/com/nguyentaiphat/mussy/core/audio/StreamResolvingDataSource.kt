@@ -172,6 +172,7 @@ private class MussyChunkedDataSource(
     private var activeResponse: Response? = null
     private var activeInputStream: InputStream? = null
     private var chunkBytesRemaining: Long = 0L
+    private var midStreamRefreshes: Int = 0
     private var opened = false
 
     override fun open(dataSpec: DataSpec): Long {
@@ -192,6 +193,7 @@ private class MussyChunkedDataSource(
         activeUri = uri
         activeVideoId = videoId
         currentPosition = dataSpec.position.coerceAtLeast(0L)
+        midStreamRefreshes = 0
 
         var stream = resolveWithFallback(videoId, forceRefresh = false)
             ?: throw IOException("Unable to resolve YouTube audio stream for $videoId")
@@ -236,16 +238,47 @@ private class MussyChunkedDataSource(
         if (length == 0) return 0
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
 
+        var transientRetries = 0
         while (true) {
             if (activeInputStream == null || chunkBytesRemaining == 0L) {
                 closeCurrentChunk()
                 if (totalContentLength > 0L && currentPosition >= totalContentLength) {
                     return C.RESULT_END_OF_INPUT
                 }
-                val status = openChunkAt(currentPosition, bytesRemaining)
+                val status = try {
+                    openChunkAt(currentPosition, bytesRemaining)
+                } catch (ioe: IOException) {
+                    closeCurrentChunk()
+                    if (transientRetries < MAX_CHUNK_TRANSIENT_RETRIES) {
+                        transientRetries += 1
+                        runCatching { Thread.sleep(150L) }
+                        continue
+                    }
+                    throw ioe
+                }
                 if (status == 416) {
                     closeCurrentChunk()
                     return C.RESULT_END_OF_INPUT
+                }
+                if ((status == 403 || status == 410) && midStreamRefreshes < MAX_MID_STREAM_REFRESHES) {
+                    val vid = activeVideoId
+                    if (!vid.isNullOrBlank()) {
+                        midStreamRefreshes += 1
+                        closeCurrentChunk()
+                        audioStreamResolver.reportDirectStreamForbidden(vid)
+                        val refreshed = resolveWithFallback(vid, forceRefresh = true)
+                        if (refreshed != null) {
+                            resolvedStream = refreshed
+                            refreshed.contentLength?.takeIf { it > 0L }?.let { totalContentLength = it }
+                            continue
+                        }
+                    }
+                }
+                if (status in 500..599 && transientRetries < MAX_CHUNK_TRANSIENT_RETRIES) {
+                    transientRetries += 1
+                    closeCurrentChunk()
+                    runCatching { Thread.sleep(150L) }
+                    continue
                 }
                 if (status !in 200..299) {
                     closeCurrentChunk()
@@ -259,7 +292,17 @@ private class MussyChunkedDataSource(
                 length
             }
 
-            val read = activeInputStream?.read(buffer, offset, toRead) ?: -1
+            val read = try {
+                activeInputStream?.read(buffer, offset, toRead) ?: -1
+            } catch (ioe: IOException) {
+                closeCurrentChunk()
+                if (transientRetries < MAX_CHUNK_TRANSIENT_RETRIES) {
+                    transientRetries += 1
+                    runCatching { Thread.sleep(150L) }
+                    continue
+                }
+                throw ioe
+            }
             if (read == -1) {
                 closeCurrentChunk()
                 if (totalContentLength > 0L && currentPosition >= totalContentLength) {
@@ -304,24 +347,14 @@ private class MussyChunkedDataSource(
             runBlocking { userPreferencesStore.streamQuality.first() }
         }.getOrDefault(StreamQuality.HIGH_OPUS)
 
-        val fallbackOrder = linkedSetOf(
-            preferred,
-            StreamQuality.HIGH_OPUS,
-            StreamQuality.MEDIUM,
-            StreamQuality.LOW,
-        )
-
+        // AudioStreamResolver.resolve() already cascades across all candidate itags and WebPO
+        // internally — never repeat the full resolve waterfall across multiple quality tiers here.
         val hit = runBlocking {
-            var resolved: ResolvedAudioStream? = null
-            for (tier in fallbackOrder) {
-                resolved = audioStreamResolver.resolve(
-                    videoId = videoId,
-                    quality = tier,
-                    forceRefresh = forceRefresh,
-                )
-                if (resolved != null) break
-            }
-            resolved
+            audioStreamResolver.resolve(
+                videoId = videoId,
+                quality = preferred,
+                forceRefresh = forceRefresh,
+            )
         }
         if (hit != null) {
             if (!AudioStreamResolver.isAllowedStreamUrl(hit.streamUrl)) {
@@ -384,5 +417,7 @@ private class MussyChunkedDataSource(
 
     companion object {
         private const val CHUNK_BYTES = 512L * 1024L
+        private const val MAX_MID_STREAM_REFRESHES = 2
+        private const val MAX_CHUNK_TRANSIENT_RETRIES = 1
     }
 }

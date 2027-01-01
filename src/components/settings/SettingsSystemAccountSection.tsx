@@ -11,6 +11,7 @@ import {
 import { MussyLogo } from "@/components/brand/MussyLogo";
 import { YouTubeMusicLogo } from "@/components/brand/YouTubeMusicLogo";
 import { ChangelogModal } from "@/components/desktop/ChangelogModal";
+import { SettingsSyncBackupSection } from "@/components/settings/SettingsSyncBackupSection";
 import {
   SettingsControlRow,
   SettingsGroup,
@@ -217,6 +218,8 @@ export function SettingsSystemAccountSection() {
           </div>
         ) : null}
       </SettingsGroup>
+
+      <SettingsSyncBackupSection />
 
       <SettingsGroup
         title={isVi ? "Tích hợp Windows & Discord" : "Desktop Integrations"}

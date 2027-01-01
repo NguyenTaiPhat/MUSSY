@@ -168,6 +168,7 @@ export interface AudioDspState extends AudioDspSettings {
   resetEq: () => void;
   resetEffects: () => void;
   resetAll: () => void;
+  applySyncedDspSettings: (patch: Partial<AudioDspSettings>) => void;
 }
 
 const DEFAULT_SETTINGS: AudioDspSettings = {
@@ -697,6 +698,89 @@ export const useAudioDspStore = create<AudioDspState>((set, get) => ({
       nativeAudioActive: current.nativeAudioActive,
       activeStreamInfo: current.activeStreamInfo,
       activeSponsorSegments: current.activeSponsorSegments,
+    });
+    persistSettings(get());
+  },
+
+  applySyncedDspSettings: (patch) => {
+    const current = get();
+    set({
+      eqEnabled:
+        typeof patch.eqEnabled === "boolean" ? patch.eqEnabled : current.eqEnabled,
+      preampDb:
+        typeof patch.preampDb === "number"
+          ? clamp(patch.preampDb, -12, 12)
+          : current.preampDb,
+      presetId: isValidPresetId(patch.presetId) ? patch.presetId : current.presetId,
+      bands: patch.bands ? normalizeEqBands(patch.bands) : current.bands,
+      autoeqProfileName:
+        patch.autoeqProfileName !== undefined
+          ? typeof patch.autoeqProfileName === "string" && patch.autoeqProfileName.trim()
+            ? patch.autoeqProfileName.trim()
+            : null
+          : current.autoeqProfileName,
+      spatialEnabled:
+        typeof patch.spatialEnabled === "boolean"
+          ? patch.spatialEnabled
+          : current.spatialEnabled,
+      spatialWidth:
+        typeof patch.spatialWidth === "number"
+          ? clamp(patch.spatialWidth, 0.5, 2.0)
+          : current.spatialWidth,
+      balance:
+        typeof patch.balance === "number" ? clamp(patch.balance, -1, 1) : current.balance,
+      loudnessEnabled:
+        typeof patch.loudnessEnabled === "boolean"
+          ? patch.loudnessEnabled
+          : current.loudnessEnabled,
+      softFadeEnabled:
+        typeof patch.softFadeEnabled === "boolean"
+          ? patch.softFadeEnabled
+          : current.softFadeEnabled,
+      eightDEnabled:
+        typeof patch.eightDEnabled === "boolean"
+          ? patch.eightDEnabled
+          : current.eightDEnabled,
+      eightDDirection:
+        patch.eightDDirection === "right_to_left" || patch.eightDDirection === "left_to_right"
+          ? patch.eightDDirection
+          : current.eightDDirection,
+      eightDPeriodSec:
+        typeof patch.eightDPeriodSec === "number"
+          ? clamp(patch.eightDPeriodSec, 3, 30)
+          : current.eightDPeriodSec,
+      reverbEnabled:
+        typeof patch.reverbEnabled === "boolean"
+          ? patch.reverbEnabled
+          : current.reverbEnabled,
+      reverbPreset: isValidReverbPreset(patch.reverbPreset)
+        ? patch.reverbPreset
+        : current.reverbPreset,
+      reverbMix:
+        typeof patch.reverbMix === "number"
+          ? clamp(patch.reverbMix, 0, 1)
+          : current.reverbMix,
+      delayEnabled:
+        typeof patch.delayEnabled === "boolean"
+          ? patch.delayEnabled
+          : current.delayEnabled,
+      delayTimeMs:
+        typeof patch.delayTimeMs === "number"
+          ? clamp(patch.delayTimeMs, 20, 1200)
+          : current.delayTimeMs,
+      delayFeedback:
+        typeof patch.delayFeedback === "number"
+          ? clamp(patch.delayFeedback, 0, 0.85)
+          : current.delayFeedback,
+      delayMix:
+        typeof patch.delayMix === "number" ? clamp(patch.delayMix, 0, 1) : current.delayMix,
+      sponsorBlockEnabled:
+        typeof patch.sponsorBlockEnabled === "boolean"
+          ? patch.sponsorBlockEnabled
+          : current.sponsorBlockEnabled,
+      sponsorBlockCategories: patch.sponsorBlockCategories
+        ? sanitizeSponsorBlockCategories(patch.sponsorBlockCategories)
+        : current.sponsorBlockCategories,
     });
     persistSettings(get());
   },

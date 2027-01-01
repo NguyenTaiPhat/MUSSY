@@ -41,9 +41,15 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class WebPoResolveResult(
+    val stream: ResolvedAudioStream,
+    val altStreamUrl: String? = null,
+)
 
 /**
  * Native Android Chromium WebView BotGuard WebPO + Innertube resolver.
@@ -60,25 +66,53 @@ class WebPoStreamResolver @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initMutex = Mutex()
     private val callSeq = AtomicInteger(1)
-    private val pendingCalls = ConcurrentHashMap<String, CompletableDeferred<ResolvedAudioStream?>>()
+    private val warmUpTriggered = AtomicBoolean(false)
+    private val pendingCalls = ConcurrentHashMap<String, CompletableDeferred<WebPoResolveResult?>>()
 
     @Volatile
     private var webView: WebView? = null
     @Volatile
     private var readyDeferred: CompletableDeferred<Boolean>? = null
 
+    /**
+     * Pre-warms Chromium WebView + BotGuard WebPO minter + YouTube base.js in the background
+     * at app startup so the user's very first song tap plays in <1s instead of waiting 8-15s.
+     */
+    fun warmUpAsync() {
+        if (!warmUpTriggered.compareAndSet(false, true)) return
+        scope.launch {
+            val ready = runCatching { ensureWebViewReady() }.getOrDefault(false)
+            if (!ready) {
+                warmUpTriggered.set(false)
+                return@launch
+            }
+            withContext(Dispatchers.Main) {
+                webView?.evaluateJavascript(
+                    "window.mussyWarmUpWebPo && window.mussyWarmUpWebPo();",
+                    null,
+                )
+            }
+        }
+    }
+
     suspend fun resolve(
         videoId: String,
         quality: StreamQuality,
         forceRefresh: Boolean = false,
-    ): ResolvedAudioStream? {
+    ): ResolvedAudioStream? = resolveWithFallback(videoId, quality, forceRefresh)?.stream
+
+    suspend fun resolveWithFallback(
+        videoId: String,
+        quality: StreamQuality,
+        forceRefresh: Boolean = false,
+    ): WebPoResolveResult? {
         Log.i("MussyWebPO", "resolve start videoId=$videoId quality=${quality.wireKey} force=$forceRefresh")
         val ready = ensureWebViewReady()
         Log.i("MussyWebPO", "webview ready=$ready")
         if (!ready) return null
 
         val callId = "call_${callSeq.getAndIncrement()}"
-        val deferred = CompletableDeferred<ResolvedAudioStream?>()
+        val deferred = CompletableDeferred<WebPoResolveResult?>()
         pendingCalls[callId] = deferred
 
         val jsVid = quoteJs(videoId)
@@ -102,13 +136,20 @@ class WebPoStreamResolver @Inject constructor(
     private suspend fun ensureWebViewReady(): Boolean {
         val existingReady = readyDeferred
         if (webView != null && existingReady != null && existingReady.isCompleted) {
-            return existingReady.await()
+            if (existingReady.await()) return true
         }
         return initMutex.withLock {
             val recheck = readyDeferred
             if (webView != null && recheck != null && recheck.isCompleted) {
-                return@withLock recheck.await()
+                if (recheck.await()) return@withLock true
             }
+            // Reset broken state if a previous WebView init failed or timed out
+            withContext(Dispatchers.Main) {
+                runCatching { webView?.destroy() }
+                webView = null
+            }
+            readyDeferred = null
+
             val ready = CompletableDeferred<Boolean>()
             readyDeferred = ready
 
@@ -164,7 +205,15 @@ class WebPoStreamResolver @Inject constructor(
                     ready.complete(false)
                 }
             }
-            withTimeoutOrNull(INIT_TIMEOUT_MS) { ready.await() } ?: false
+            val ok = withTimeoutOrNull(INIT_TIMEOUT_MS) { ready.await() } ?: false
+            if (!ok) {
+                readyDeferred = null
+                withContext(Dispatchers.Main) {
+                    runCatching { webView?.destroy() }
+                    webView = null
+                }
+            }
+            ok
         }
     }
 
@@ -191,16 +240,23 @@ class WebPoStreamResolver @Inject constructor(
                     return@runCatching null
                 }
                 Log.i("MussyWebPO", "resolved OK ($callId) itag=${obj["itag"]} len=${obj["contentLength"]}")
-                ResolvedAudioStream(
-                    streamUrl = url,
-                    userAgent = (obj["userAgent"] as? JsonPrimitive)?.contentOrNull ?: DESKTOP_RELAY_UA,
-                    mimeType = (obj["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "audio/webm; codecs=\"opus\"",
-                    bitrateKbps = ((obj["bitrateKbps"] as? JsonPrimitive)?.intOrNull ?: 128).coerceAtLeast(32),
-                    itag = (obj["itag"] as? JsonPrimitive)?.intOrNull ?: 0,
-                    codec = (obj["codec"] as? JsonPrimitive)?.contentOrNull ?: "opus",
-                    durationSec = (obj["durationSec"] as? JsonPrimitive)?.longOrNull ?: 0L,
-                    contentLength = (obj["contentLength"] as? JsonPrimitive)?.longOrNull,
-                    expiresAtMs = AudioStreamResolver.parseExpireMsFromUrl(url),
+                val rawAltUrl = (obj["altStreamUrl"] as? JsonPrimitive)?.contentOrNull?.trim()
+                val safeAltUrl = rawAltUrl?.takeIf {
+                    it.isNotEmpty() && AudioStreamResolver.isAllowedStreamUrl(it)
+                }
+                WebPoResolveResult(
+                    stream = ResolvedAudioStream(
+                        streamUrl = url,
+                        userAgent = (obj["userAgent"] as? JsonPrimitive)?.contentOrNull ?: DESKTOP_RELAY_UA,
+                        mimeType = (obj["mimeType"] as? JsonPrimitive)?.contentOrNull ?: "audio/webm; codecs=\"opus\"",
+                        bitrateKbps = ((obj["bitrateKbps"] as? JsonPrimitive)?.intOrNull ?: 128).coerceAtLeast(32),
+                        itag = (obj["itag"] as? JsonPrimitive)?.intOrNull ?: 0,
+                        codec = (obj["codec"] as? JsonPrimitive)?.contentOrNull ?: "opus",
+                        durationSec = (obj["durationSec"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                        contentLength = (obj["contentLength"] as? JsonPrimitive)?.longOrNull,
+                        expiresAtMs = AudioStreamResolver.parseExpireMsFromUrl(url),
+                    ),
+                    altStreamUrl = safeAltUrl,
                 )
             }.getOrNull()
             deferred.complete(parsed)
@@ -335,7 +391,7 @@ class WebPoStreamResolver @Inject constructor(
         private const val DESKTOP_RELAY_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
         private const val INIT_TIMEOUT_MS = 10_000L
-        private const val RESOLVE_TIMEOUT_MS = 22_000L
+        private const val RESOLVE_TIMEOUT_MS = 15_000L
         private const val MAX_RELAY_BODY_BYTES = 512 * 1024
         private const val MAX_RELAY_RESPONSE_BYTES = 8 * 1024 * 1024
 

@@ -14,6 +14,8 @@ use url::Url;
 const MAX_PROXY_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_FULL_GET_BYTES: u64 = 48 * 1024 * 1024;
 const STREAM_CACHE_MAX_ENTRIES: usize = 128;
+const DIRECT_BLOCKED_TTL_SECS: u64 = 20 * 60;
+const EOF_CLIFF_MIN_BYTES: u64 = 1_572_864;
 const SPONSORBLOCK_CACHE_MAX_ENTRIES: usize = 256;
 static STREAM_URL_EPOCH: AtomicU64 = AtomicU64::new(1);
 
@@ -160,6 +162,7 @@ pub struct AudioStreamState {
     sponsorblock_cache: Arc<Mutex<HashMap<String, (Instant, Vec<SponsorBlockSegment>)>>>,
     autoeq_index: Arc<Mutex<Option<Vec<AutoEqSearchResult>>>>,
     visitor_data: Arc<Mutex<Option<(Instant, String)>>>,
+    direct_blocked_until: Arc<Mutex<Option<Instant>>>,
 }
 
 impl AudioStreamState {
@@ -186,6 +189,28 @@ impl AudioStreamState {
             sponsorblock_cache: Arc::new(Mutex::new(HashMap::new())),
             autoeq_index: Arc::new(Mutex::new(None)),
             visitor_data: Arc::new(Mutex::new(None)),
+            direct_blocked_until: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub(crate) fn is_direct_blocked(&self) -> bool {
+        if let Ok(guard) = self.direct_blocked_until.lock() {
+            if let Some(until) = *guard {
+                return Instant::now() < until;
+            }
+        }
+        false
+    }
+
+    pub(crate) fn mark_direct_blocked(&self) {
+        if let Ok(mut guard) = self.direct_blocked_until.lock() {
+            *guard = Some(Instant::now() + Duration::from_secs(DIRECT_BLOCKED_TTL_SECS));
+        }
+    }
+
+    pub(crate) fn clear_direct_blocked(&self) {
+        if let Ok(mut guard) = self.direct_blocked_until.lock() {
+            *guard = None;
         }
     }
 
@@ -581,11 +606,103 @@ fn pick_best_audio_candidate(candidates: &[AudioCandidate], quality: &str) -> Op
     }
 }
 
+#[derive(Clone)]
 struct PlayerClientProfile {
     name: &'static str,
     user_agent: &'static str,
     client_context: Value,
     use_auth: bool,
+}
+
+fn authed_android_music_profile() -> PlayerClientProfile {
+    PlayerClientProfile {
+        name: "ANDROID_MUSIC",
+        user_agent: "com.google.android.apps.youtube.music/8.05.51 (Linux; U; Android 14; en_US; Pixel 8) gzip",
+        client_context: json!({
+            "clientName": "ANDROID_MUSIC",
+            "clientVersion": "8.05.51",
+            "androidSdkVersion": 34,
+            "osName": "Android",
+            "osVersion": "14",
+            "hl": "en",
+            "gl": "US"
+        }),
+        use_auth: true,
+    }
+}
+
+fn unauthed_direct_profiles() -> [PlayerClientProfile; 2] {
+    [
+        PlayerClientProfile {
+            name: "ANDROID_VR",
+            user_agent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            client_context: json!({
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.65.10",
+                "androidSdkVersion": 32,
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "osName": "Android",
+                "osVersion": "12L",
+                "hl": "en",
+                "gl": "US"
+            }),
+            use_auth: false,
+        },
+        PlayerClientProfile {
+            name: "IOS",
+            user_agent: "com.google.ios.youtube/20.14.2 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            client_context: json!({
+                "clientName": "IOS",
+                "clientVersion": "20.14.2",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2.22D82",
+                "hl": "en",
+                "gl": "US"
+            }),
+            use_auth: false,
+        },
+    ]
+}
+
+fn compute_preflight_eof_range(content_length: u64) -> Option<String> {
+    if content_length > EOF_CLIFF_MIN_BYTES {
+        Some(format!("bytes={}-{}", content_length - 2, content_length - 1))
+    } else {
+        None
+    }
+}
+
+async fn probe_stream_range(
+    client: &reqwest::Client,
+    url: &str,
+    user_agent: &str,
+    range_header: &str,
+) -> Result<(u16, Option<u64>), u16> {
+    let resp = match client
+        .get(url)
+        .timeout(Duration::from_secs(5))
+        .header(USER_AGENT, user_agent)
+        .header(RANGE, range_header)
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(_) => return Err(0),
+    };
+    let status = resp.status().as_u16();
+    if status >= 400 {
+        return Err(status);
+    }
+    let total_len = resp
+        .headers()
+        .get("content-range")
+        .and_then(|v| v.to_str().ok())
+        .and_then(parse_total_from_content_range)
+        .or_else(|| if status == 200 { resp.content_length() } else { None });
+    Ok((status, total_len))
 }
 
 fn extract_visitor_data_from_html(html: &str) -> Option<String> {
@@ -630,68 +747,61 @@ async fn get_or_fetch_visitor_data(state: &AudioStreamState) -> Option<String> {
     Some(vd)
 }
 
+/// Validates a GoogleVideo stream URL against YouTube's 1 MB and 1.5 MB..EOF PoToken cliffs.
+/// When `expected_content_length > 1.5 MB`, probes EOF FIRST so PoToken-blocked streams
+/// fail fast in a single HTTP round-trip (~120ms) instead of 3-4 sequential requests.
 async fn preflight_stream_url(
     client: &reqwest::Client,
     url: &str,
     user_agent: &str,
+    expected_content_length: Option<u64>,
 ) -> Result<Option<u64>, u16> {
-    let resp = match client
-        .get(url)
-        .timeout(Duration::from_secs(5))
-        .header(USER_AGENT, user_agent)
-        .header(RANGE, "bytes=0-1")
-        .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(_) => return Err(0),
-    };
-
-    let status = resp.status().as_u16();
-    if status >= 400 {
-        return Err(status);
+    if let Some(eof_range) = expected_content_length.and_then(compute_preflight_eof_range) {
+        match probe_stream_range(client, url, user_agent, &eof_range).await {
+            Ok(_) => {}
+            Err(416) => {}
+            Err(st) => return Err(st),
+        }
+        let (head_res, mb_res) = tokio::join!(
+            probe_stream_range(client, url, user_agent, "bytes=0-1"),
+            probe_stream_range(client, url, user_agent, "bytes=1048576-1048577"),
+        );
+        let (_, head_total) = head_res?;
+        match mb_res {
+            Ok(_) | Err(416) => {}
+            Err(st) => return Err(st),
+        }
+        return Ok(head_total.or(expected_content_length));
     }
 
-    let total_len = resp
-        .headers()
-        .get("content-range")
-        .and_then(|v| v.to_str().ok())
-        .and_then(parse_total_from_content_range)
-        .or_else(|| if status == 200 { resp.content_length() } else { None });
+    let (_, head_total) = probe_stream_range(client, url, user_agent, "bytes=0-1").await?;
+    let total_len = head_total.or(expected_content_length);
 
-    if total_len.is_some_and(|t| t > 524_289) {
-        let past_512k = match client
-            .get(url)
-            .timeout(Duration::from_secs(5))
-            .header(USER_AGENT, user_agent)
-            .header(RANGE, "bytes=524288-524289")
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(_) => return Err(0),
-        };
-        let st1 = past_512k.status().as_u16();
-        if st1 >= 400 {
-            return Err(st1);
+    if let Some(eof_range) = total_len.and_then(compute_preflight_eof_range) {
+        let (eof_res, mb_res) = tokio::join!(
+            probe_stream_range(client, url, user_agent, &eof_range),
+            probe_stream_range(client, url, user_agent, "bytes=1048576-1048577"),
+        );
+        match eof_res {
+            Ok(_) | Err(416) => {}
+            Err(st) => return Err(st),
         }
+        match mb_res {
+            Ok(_) | Err(416) => {}
+            Err(st) => return Err(st),
+        }
+        return Ok(total_len);
     }
 
     if total_len.is_some_and(|t| t > 1_048_577) {
-        let past_1mb = match client
-            .get(url)
-            .timeout(Duration::from_secs(5))
-            .header(USER_AGENT, user_agent)
-            .header(RANGE, "bytes=1048576-1048577")
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(_) => return Err(0),
-        };
-        let st2 = past_1mb.status().as_u16();
-        if st2 >= 400 {
-            return Err(st2);
+        match probe_stream_range(client, url, user_agent, "bytes=1048576-1048577").await {
+            Ok(_) | Err(416) => {}
+            Err(st) => return Err(st),
+        }
+    } else if total_len.is_some_and(|t| t > 524_289) {
+        match probe_stream_range(client, url, user_agent, "bytes=524288-524289").await {
+            Ok(_) | Err(416) => {}
+            Err(st) => return Err(st),
         }
     }
 
@@ -839,139 +949,131 @@ async fn resolve_ytm_audio_stream_inner(
         state.evict_stream(&cache_key);
     }
 
-    let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
-
-    let visitor_data = get_or_fetch_visitor_data(state).await;
     let wants_premium = quality_key == "high_opus" || quality_key == "high_aac";
     let has_cookies = crate::ytmusic::load_cookies(app).is_some();
 
-    let mut profiles: Vec<PlayerClientProfile> = Vec::new();
-
-    if wants_premium && has_cookies {
-        profiles.push(PlayerClientProfile {
-            name: "ANDROID_MUSIC",
-            user_agent: "com.google.android.apps.youtube.music/8.05.51 (Linux; U; Android 14; en_US; Pixel 8) gzip",
-            client_context: json!({
-                "clientName": "ANDROID_MUSIC",
-                "clientVersion": "8.05.51",
-                "androidSdkVersion": 34,
-                "osName": "Android",
-                "osVersion": "14",
-                "hl": "en",
-                "gl": "US"
-            }),
-            use_auth: true,
-        });
+    // Circuit-breaker fast path: if YouTube recently enforced the 1.5MB/EOF PoToken cliff on
+    // unauthenticated direct mobile clients, bail in <0.1ms so warm WebPO resolves immediately.
+    if !has_cookies && state.is_direct_blocked() {
+        return None;
     }
 
-    profiles.push(PlayerClientProfile {
-        name: "IOS",
-        user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-        client_context: json!({
-            "clientName": "IOS",
-            "clientVersion": "20.10.4",
-            "deviceMake": "Apple",
-            "deviceModel": "iPhone16,2",
-            "osName": "iPhone",
-            "osVersion": "18.3.2.22D82",
-            "hl": "en",
-            "gl": "US"
-        }),
-        use_auth: false,
-    });
+    let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
+    let visitor_data = get_or_fetch_visitor_data(state).await;
 
-    profiles.push(PlayerClientProfile {
-        name: "ANDROID",
-        user_agent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-        client_context: json!({
-            "clientName": "ANDROID",
-            "clientVersion": "20.10.38",
-            "androidSdkVersion": 34,
-            "osName": "Android",
-            "osVersion": "14",
-            "hl": "en",
-            "gl": "US"
-        }),
-        use_auth: false,
-    });
+    let finalize_candidate = |best: AudioCandidate, profile: &PlayerClientProfile, preflight_total: Option<u64>| {
+        let expires_at_ms = parse_expire_ms_from_url(&best.url);
+        let content_type = normalize_content_type(&best.mime_type);
+        let bitrate_kbps = (best.bitrate_bps / 1000) as u32;
+        let resolved = ResolvedAudioStream {
+            stream_url: proxy_url.clone(),
+            mime_type: best.mime_type,
+            bitrate_kbps,
+            itag: best.itag,
+            codec: best.codec,
+            duration_sec: best.duration_sec,
+            expires_at_ms,
+        };
+        eprintln!(
+            "[audio_stream] resolved {} ({}) via {}: itag={} codec={} bitrate={}kbps len={:?}",
+            trimmed,
+            quality_key,
+            profile.name,
+            resolved.itag,
+            resolved.codec,
+            resolved.bitrate_kbps,
+            preflight_total.or(best.content_length)
+        );
+        state.insert_stream(
+            cache_key.clone(),
+            CachedStreamEntry {
+                upstream_url: best.url,
+                content_type,
+                user_agent: profile.user_agent.to_string(),
+                content_length: preflight_total.or(best.content_length),
+                expires_at_ms,
+                cached_at: Instant::now(),
+                resolved: resolved.clone(),
+            },
+        );
+        resolved
+    };
 
-    profiles.push(PlayerClientProfile {
-        name: "ANDROID_VR",
-        user_agent: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-        client_context: json!({
-            "clientName": "ANDROID_VR",
-            "clientVersion": "1.61.48",
-            "androidSdkVersion": 32,
-            "deviceMake": "Oculus",
-            "deviceModel": "Quest 3",
-            "osName": "Android",
-            "osVersion": "12L",
-            "hl": "en",
-            "gl": "US"
-        }),
-        use_auth: false,
-    });
-
-    for profile in &profiles {
+    if wants_premium && has_cookies {
+        let auth_profile = authed_android_music_profile();
         let candidates = fetch_player_candidates(
             &state.client,
             app,
             trimmed,
-            profile,
+            &auth_profile,
             visitor_data.as_deref(),
         )
         .await;
         if let Some(best) = pick_best_audio_candidate(&candidates, quality_key) {
-            let preflight_total = match preflight_stream_url(&state.client, &best.url, profile.user_agent).await {
-                Ok(total) => total,
+            match preflight_stream_url(&state.client, &best.url, auth_profile.user_agent, best.content_length).await {
+                Ok(total) => return Some(finalize_candidate(best, &auth_profile, total)),
                 Err(status) => {
+                    eprintln!(
+                        "[audio_stream] preflight failed on {} itag={} for {}: status={}",
+                        auth_profile.name, best.itag, trimmed, status
+                    );
+                }
+            }
+        }
+    }
+
+    if state.is_direct_blocked() {
+        return None;
+    }
+
+    let [vr_profile, ios_profile] = unauthed_direct_profiles();
+    let (vr_candidates, ios_candidates) = tokio::join!(
+        fetch_player_candidates(&state.client, app, trimmed, &vr_profile, visitor_data.as_deref()),
+        fetch_player_candidates(&state.client, app, trimmed, &ios_profile, visitor_data.as_deref()),
+    );
+
+    let vr_best = pick_best_audio_candidate(&vr_candidates, quality_key);
+    let ios_best = pick_best_audio_candidate(&ios_candidates, quality_key);
+
+    let (vr_preflight, ios_preflight) = tokio::join!(
+        async {
+            match vr_best.as_ref() {
+                Some(b) => Some(preflight_stream_url(&state.client, &b.url, vr_profile.user_agent, b.content_length).await),
+                None => None,
+            }
+        },
+        async {
+            match ios_best.as_ref() {
+                Some(b) => Some(preflight_stream_url(&state.client, &b.url, ios_profile.user_agent, b.content_length).await),
+                None => None,
+            }
+        },
+    );
+
+    let mut saw_forbidden = false;
+    for (profile, best_opt, preflight_opt) in [
+        (&vr_profile, vr_best, vr_preflight),
+        (&ios_profile, ios_best, ios_preflight),
+    ] {
+        if let (Some(best), Some(res)) = (best_opt, preflight_opt) {
+            match res {
+                Ok(total) => return Some(finalize_candidate(best, profile, total)),
+                Err(status) => {
+                    if status == 403 || status == 410 {
+                        saw_forbidden = true;
+                    }
                     eprintln!(
                         "[audio_stream] preflight failed on {} itag={} for {}: status={}",
                         profile.name, best.itag, trimmed, status
                     );
-                    continue;
                 }
-            };
-
-            let expires_at_ms = parse_expire_ms_from_url(&best.url);
-            let content_type = normalize_content_type(&best.mime_type);
-            let bitrate_kbps = (best.bitrate_bps / 1000) as u32;
-            let resolved = ResolvedAudioStream {
-                stream_url: proxy_url,
-                mime_type: best.mime_type,
-                bitrate_kbps,
-                itag: best.itag,
-                codec: best.codec,
-                duration_sec: best.duration_sec,
-                expires_at_ms,
-            };
-
-            eprintln!(
-                "[audio_stream] resolved {} ({}) via {}: itag={} codec={} bitrate={}kbps len={:?}",
-                trimmed,
-                quality_key,
-                profile.name,
-                resolved.itag,
-                resolved.codec,
-                resolved.bitrate_kbps,
-                preflight_total.or(best.content_length)
-            );
-
-            state.insert_stream(
-                cache_key.clone(),
-                CachedStreamEntry {
-                    upstream_url: best.url,
-                    content_type,
-                    user_agent: profile.user_agent.to_string(),
-                    content_length: preflight_total.or(best.content_length),
-                    expires_at_ms,
-                    cached_at: Instant::now(),
-                    resolved: resolved.clone(),
-                },
-            );
-
-            return Some(resolved);
+            }
         }
+    }
+
+    if saw_forbidden {
+        eprintln!("[audio_stream] direct clients hit HTTP 403/410 cliff — tripping 20m direct circuit breaker");
+        state.mark_direct_blocked();
     }
 
     eprintln!("[audio_stream] all player profiles failed for {} ({})", trimmed, quality_key);
@@ -998,124 +1100,119 @@ async fn resolve_native_aac_stream_inner(
         state.evict_stream(&cache_key);
     }
 
-    let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
-    let visitor_data = get_or_fetch_visitor_data(state).await;
     let wants_premium = native_tier == "high";
     let has_cookies = crate::ytmusic::load_cookies(app).is_some();
 
-    let mut profiles: Vec<PlayerClientProfile> = Vec::new();
-    if wants_premium && has_cookies {
-        profiles.push(PlayerClientProfile {
-            name: "ANDROID_MUSIC",
-            user_agent: "com.google.android.apps.youtube.music/8.05.51 (Linux; U; Android 14; en_US; Pixel 8) gzip",
-            client_context: json!({
-                "clientName": "ANDROID_MUSIC",
-                "clientVersion": "8.05.51",
-                "androidSdkVersion": 34,
-                "osName": "Android",
-                "osVersion": "14",
-                "hl": "en",
-                "gl": "US"
-            }),
-            use_auth: true,
-        });
+    if !has_cookies && state.is_direct_blocked() {
+        return None;
     }
-    profiles.push(PlayerClientProfile {
-        name: "IOS",
-        user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-        client_context: json!({
-            "clientName": "IOS",
-            "clientVersion": "20.10.4",
-            "deviceMake": "Apple",
-            "deviceModel": "iPhone16,2",
-            "osName": "iPhone",
-            "osVersion": "18.3.2.22D82",
-            "hl": "en",
-            "gl": "US"
-        }),
-        use_auth: false,
-    });
-    profiles.push(PlayerClientProfile {
-        name: "ANDROID",
-        user_agent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-        client_context: json!({
-            "clientName": "ANDROID",
-            "clientVersion": "20.10.38",
-            "androidSdkVersion": 34,
-            "osName": "Android",
-            "osVersion": "14",
-            "hl": "en",
-            "gl": "US"
-        }),
-        use_auth: false,
-    });
-    profiles.push(PlayerClientProfile {
-        name: "ANDROID_VR",
-        user_agent: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-        client_context: json!({
-            "clientName": "ANDROID_VR",
-            "clientVersion": "1.61.48",
-            "androidSdkVersion": 32,
-            "deviceMake": "Oculus",
-            "deviceModel": "Quest 3",
-            "osName": "Android",
-            "osVersion": "12L",
-            "hl": "en",
-            "gl": "US"
-        }),
-        use_auth: false,
-    });
 
-    for profile in &profiles {
+    let proxy_url = build_proxy_stream_url(&encoded_key, next_stream_epoch());
+    let visitor_data = get_or_fetch_visitor_data(state).await;
+
+    let finalize_native = |best: AudioCandidate, profile: &PlayerClientProfile, preflight_total: Option<u64>| {
+        let expires_at_ms = parse_expire_ms_from_url(&best.url);
+        let content_type = normalize_content_type(&best.mime_type);
+        let bitrate_kbps = (best.bitrate_bps / 1000) as u32;
+        let resolved = ResolvedAudioStream {
+            stream_url: proxy_url.clone(),
+            mime_type: best.mime_type,
+            bitrate_kbps,
+            itag: best.itag,
+            codec: best.codec,
+            duration_sec: best.duration_sec,
+            expires_at_ms,
+        };
+        state.insert_stream(
+            cache_key.clone(),
+            CachedStreamEntry {
+                upstream_url: best.url,
+                content_type,
+                user_agent: profile.user_agent.to_string(),
+                content_length: preflight_total.or(best.content_length),
+                expires_at_ms,
+                cached_at: Instant::now(),
+                resolved: resolved.clone(),
+            },
+        );
+        resolved
+    };
+
+    if wants_premium && has_cookies {
+        let auth_profile = authed_android_music_profile();
         let candidates = fetch_player_candidates(
             &state.client,
             app,
             trimmed,
-            profile,
+            &auth_profile,
             visitor_data.as_deref(),
         )
         .await;
-        // Strictly select AAC/MP4 candidates so Opus-only profiles continue to next profile
         if let Some(best) = pick_best_native_aac_candidate(&candidates, native_tier) {
-            let preflight_total = match preflight_stream_url(&state.client, &best.url, profile.user_agent).await {
-                Ok(total) => total,
+            match preflight_stream_url(&state.client, &best.url, auth_profile.user_agent, best.content_length).await {
+                Ok(total) => return Some(finalize_native(best, &auth_profile, total)),
                 Err(status) => {
+                    eprintln!(
+                        "[audio_stream] native preflight failed on {} itag={} for {}: status={}",
+                        auth_profile.name, best.itag, trimmed, status
+                    );
+                }
+            }
+        }
+    }
+
+    if state.is_direct_blocked() {
+        return None;
+    }
+
+    let [vr_profile, ios_profile] = unauthed_direct_profiles();
+    let (vr_candidates, ios_candidates) = tokio::join!(
+        fetch_player_candidates(&state.client, app, trimmed, &vr_profile, visitor_data.as_deref()),
+        fetch_player_candidates(&state.client, app, trimmed, &ios_profile, visitor_data.as_deref()),
+    );
+
+    let vr_best = pick_best_native_aac_candidate(&vr_candidates, native_tier);
+    let ios_best = pick_best_native_aac_candidate(&ios_candidates, native_tier);
+
+    let (vr_preflight, ios_preflight) = tokio::join!(
+        async {
+            match vr_best.as_ref() {
+                Some(b) => Some(preflight_stream_url(&state.client, &b.url, vr_profile.user_agent, b.content_length).await),
+                None => None,
+            }
+        },
+        async {
+            match ios_best.as_ref() {
+                Some(b) => Some(preflight_stream_url(&state.client, &b.url, ios_profile.user_agent, b.content_length).await),
+                None => None,
+            }
+        },
+    );
+
+    let mut saw_forbidden = false;
+    for (profile, best_opt, preflight_opt) in [
+        (&vr_profile, vr_best, vr_preflight),
+        (&ios_profile, ios_best, ios_preflight),
+    ] {
+        if let (Some(best), Some(res)) = (best_opt, preflight_opt) {
+            match res {
+                Ok(total) => return Some(finalize_native(best, profile, total)),
+                Err(status) => {
+                    if status == 403 || status == 410 {
+                        saw_forbidden = true;
+                    }
                     eprintln!(
                         "[audio_stream] native preflight failed on {} itag={} for {}: status={}",
                         profile.name, best.itag, trimmed, status
                     );
-                    continue;
                 }
-            };
-
-            let expires_at_ms = parse_expire_ms_from_url(&best.url);
-            let content_type = normalize_content_type(&best.mime_type);
-            let bitrate_kbps = (best.bitrate_bps / 1000) as u32;
-            let resolved = ResolvedAudioStream {
-                stream_url: proxy_url,
-                mime_type: best.mime_type,
-                bitrate_kbps,
-                itag: best.itag,
-                codec: best.codec,
-                duration_sec: best.duration_sec,
-                expires_at_ms,
-            };
-
-            state.insert_stream(
-                cache_key.clone(),
-                CachedStreamEntry {
-                    upstream_url: best.url,
-                    content_type,
-                    user_agent: profile.user_agent.to_string(),
-                    content_length: preflight_total.or(best.content_length),
-                    expires_at_ms,
-                    cached_at: Instant::now(),
-                    resolved: resolved.clone(),
-                },
-            );
-
-            return Some(resolved);
+            }
         }
+    }
+
+    if saw_forbidden {
+        eprintln!("[audio_stream] native direct clients hit HTTP 403/410 cliff — tripping 20m direct circuit breaker");
+        state.mark_direct_blocked();
     }
 
     eprintln!("[audio_stream] all native AAC profiles failed for {} ({})", trimmed, native_tier);
@@ -1691,9 +1788,14 @@ pub async fn ytm_register_resolved_stream(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36".to_string()
         });
 
-    let preflight_total = preflight_stream_url(&state.client, &trimmed_url, &resolved_ua)
-        .await
-        .map_err(|status| format!("Registered stream preflight failed (HTTP {status})"))?;
+    let preflight_total = preflight_stream_url(
+        &state.client,
+        &trimmed_url,
+        &resolved_ua,
+        content_length,
+    )
+    .await
+    .map_err(|status| format!("Registered stream preflight failed (HTTP {status})"))?;
 
     let expires_at_ms = parse_expire_ms_from_url(&trimmed_url);
     let key = format!("{}_{}", trimmed_id, q);
@@ -2345,5 +2447,25 @@ Filter 10: ON PK Fc 16000 Hz Gain 0.0 dB Q 1.41
         assert_eq!(pick_best_native_aac_candidate(&mixed, "low").unwrap().itag, 139);
         assert_eq!(pick_best_native_aac_candidate(&mixed, "medium").unwrap().itag, 140);
         assert_eq!(pick_best_native_aac_candidate(&mixed, "high").unwrap().itag, 141);
+    }
+
+    #[test]
+    fn direct_blocked_circuit_breaker_toggles_cleanly() {
+        let state = AudioStreamState::new();
+        assert!(!state.is_direct_blocked());
+        state.mark_direct_blocked();
+        assert!(state.is_direct_blocked());
+        state.clear_direct_blocked();
+        assert!(!state.is_direct_blocked());
+    }
+
+    #[test]
+    fn computes_eof_preflight_range_only_above_1_5mb_cliff() {
+        assert_eq!(compute_preflight_eof_range(500_000), None);
+        assert_eq!(compute_preflight_eof_range(EOF_CLIFF_MIN_BYTES), None);
+        assert_eq!(
+            compute_preflight_eof_range(3_200_000).as_deref(),
+            Some("bytes=3199998-3199999")
+        );
     }
 }

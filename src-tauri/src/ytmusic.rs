@@ -1156,6 +1156,11 @@ pub async fn ytm_open_login(app: AppHandle) -> Result<(), String> {
                         .collect::<Vec<_>>()
                         .join("; ");
                     if save_cookies(&app_handle, &header).is_ok() {
+                        if let Some(audio_state) =
+                            app_handle.try_state::<crate::audio_stream::AudioStreamState>()
+                        {
+                            audio_state.clear_direct_blocked();
+                        }
                         let _ = win.close();
                         let _ = app_handle.emit("ytm:auth-changed", true);
                         break;
@@ -1237,6 +1242,9 @@ pub async fn ytm_get_status(app: AppHandle) -> Result<YtmAccountStatus, String> 
 #[tauri::command]
 pub async fn ytm_logout(app: AppHandle) -> Result<(), String> {
     delete_cookies(&app);
+    if let Some(audio_state) = app.try_state::<crate::audio_stream::AudioStreamState>() {
+        audio_state.clear_direct_blocked();
+    }
     let _ = app.emit("ytm:auth-changed", false);
     Ok(())
 }

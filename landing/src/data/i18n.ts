@@ -35,12 +35,12 @@ export const COPY = {
       headingLead: "Giao diện thật,",
       headingAccent: "trên cả máy tính & điện thoại.",
       subtitle:
-        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.34 (Windows) và Mussy Android v1.0.0 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
-      authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.34 (1280×820)",
-      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.0.0 trên máy thật",
+        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.35 (Windows) và Mussy Android v1.0.1 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
+      authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.35 (1280×820)",
+      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.0.1 trên máy thật",
       platformDesktop: "Máy tính",
       platformMobile: "Điện thoại",
-      mobilePeekBadge: "Android v1.0.0 · Xem demo điện thoại",
+      mobilePeekBadge: "Android v1.0.1 · Xem demo điện thoại",
       zoomLabel: "Phóng to",
       clickToExpand: "Bấm để xem toàn màn hình",
       previewLight: "Xem bản Sáng",
@@ -71,15 +71,15 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Chính thức · Native Android APK v1.0.0",
-        title: "Mussy cho Android — Siêu mượt 120Hz, Lời đa nguồn & Tự cập nhật OTA",
+        badge: "Chính thức · Native Android APK v1.0.1",
+        title: "Mussy cho Android — Siêu mượt 120Hz, Phát nhạc tức thì & Tự cập nhật OTA",
         description:
-          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: tự động thông báo & cập nhật 1 chạm trong app (OTA + SHA-256), tối ưu 120Hz (ART Baseline Profile + Pre-resolve OPUS), bộ máy Lời bài hát đua song song đa nguồn (tự bù intro MV, Slowed/Sped-Up, 1-Tap Anchor Sync & Bluetooth Sync), biến hình trình phát và Sound Studio DSP 32-bit.",
+          "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: tải & phát nhạc tức thì (~0.3s, tự hồi phục ngầm không còn Source error), tự động thông báo & cập nhật 1 chạm trong app (OTA + SHA-256), tối ưu 120Hz, lời bài hát đa nguồn, đồng bộ 2 chiều LAN QR với máy tính và Sound Studio DSP 32-bit.",
         bullets: [
-          "Tự động thông báo & cập nhật 1 chạm trong app (OTA + kiểm tra nền 12h + xác thực SHA-256)",
+          "Phát nhạc tức thì (~0.3s) & tự hồi phục chunk ngầm khi gặp HTTP 403/410 giữa bài — loại bỏ hoàn toàn Source error",
+          "Tự động thông báo & cập nhật 1 chạm trong app (OTA + kiểm tra nền 12h + xác thực SHA-256) và Đồng bộ LAN 2 chiều với máy tính",
           "Lời bài hát đua song song đa nguồn (YouTube Music Timed, LRCLIB, NetEase, YouTube CC) + bù MV, Slowed & Bluetooth",
-          "Tối ưu 120Hz thực sự: nền động 0 recomposition, Coil3 cache 128 MB, pre-resolve OPUS & ART Baseline Profile",
-          "Biến hình bìa nhạc MiniPlayer↔Player, Dynamic Accent WCAG, vuốt dòng nhạc & Sound Studio DSP 32-bit",
+          "Tối ưu 120Hz thực sự: biến hình MiniPlayer↔Player, Dynamic Accent WCAG, ART Baseline Profile & Sound Studio DSP 32-bit",
         ],
         downloadCta: "Tải ngay Android APK",
       },
@@ -157,7 +157,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Tệp APK độc lập đã ký số",
         status: "Sẵn sàng",
         description:
-          "Bản chính thức v1.0.0 viết bằng Jetpack Compose & Media3: tự động thông báo & cập nhật OTA trong app, siêu mượt 120Hz, lời bài hát đa nguồn siêu chuẩn nhịp, thẻ thể loại ảnh bay bồng, Sound Studio DSP 32-bit và đồng bộ YouTube Music.",
+          "Bản v1.0.1 viết bằng Jetpack Compose & Media3: phát nhạc tức thì (~0.3s, hết Source error), tự động thông báo & cập nhật OTA trong app, đồng bộ Wi-Fi LAN 2 chiều với máy tính, siêu mượt 120Hz, lời bài hát đa nguồn và Sound Studio DSP 32-bit.",
         downloadCta: "Tải trực tiếp (.APK)",
         downloadingCta: "Đang tải tệp APK...",
         sourceCta: "Xem mã nguồn Android",
@@ -177,7 +177,7 @@ export const COPY = {
         step1: "Mở tệp cài đặt vừa tải xuống ở góc trình duyệt.",
         step2:
           "Nếu Windows SmartScreen hiện cảnh báo cho phần mềm mã nguồn mở mới, chọn \"More info\" → \"Run anyway\".",
-        apkStep1: "Mở tệp Mussy-v1.0.0-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
+        apkStep1: "Mở tệp Mussy-v1.0.1-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
         apkStep2:
           "Nếu Android hỏi quyền cài ứng dụng không xác định, bật \"Cho phép từ nguồn này\" rồi bấm Cài đặt.",
         fallbackLink: "Tải lại hoặc mở trang GitHub Release",
@@ -195,11 +195,11 @@ export const COPY = {
       roadmapTitle: "Lộ trình cập nhật đang triển khai",
       roadmapItems: [
         {
-          title: "Android APK chính thức (v1.0.0)",
+          title: "Android APK chính thức (v1.0.1) & Đồng bộ LAN 2 chiều",
           status: "Đã phát hành",
           tone: "ready" as const,
           detail:
-            "Bản chính thức v1.0.0 siêu mượt 120Hz tích hợp tự động cập nhật OTA 1 chạm trong app, bộ máy Lời bài hát đa nguồn (tự bù MV, Slowed/Sped-Up, 1-Tap Anchor Sync & bù trễ Bluetooth), biến hình trình phát, Dynamic Accent WCAG và Sound Studio DSP.",
+            "Bản v1.0.1 tối ưu phát nhạc tức thì (~0.3s, tự hồi phục ngầm hết Source error), tự động cập nhật OTA 1 chạm trong app, đồng bộ Wi-Fi LAN QR / .mussy-sync.json 1:1 với Desktop v1.0.35, siêu mượt 120Hz, lời đa nguồn & Sound Studio DSP.",
         },
         {
           title: "Sound Studio DSP & 4 Desktop Widget tràn viền",
@@ -307,12 +307,12 @@ export const COPY = {
       headingLead: "The real interface,",
       headingAccent: "across desktop & mobile.",
       subtitle:
-        "Every preview below is captured straight from Mussy Desktop v1.0.34 on Windows and Mussy Android v1.0.0 on a real device — unified frosted glass and artwork-reactive ambient motion.",
-      authenticNote: "Real capture directly from Mussy Desktop v1.0.34 (1280×820)",
-      authenticMobileNote: "Real capture directly from Mussy Android v1.0.0 on physical hardware",
+        "Every preview below is captured straight from Mussy Desktop v1.0.35 on Windows and Mussy Android v1.0.1 on a real device — unified frosted glass and artwork-reactive ambient motion.",
+      authenticNote: "Real capture directly from Mussy Desktop v1.0.35 (1280×820)",
+      authenticMobileNote: "Real capture directly from Mussy Android v1.0.1 on physical hardware",
       platformDesktop: "Desktop",
       platformMobile: "Mobile",
-      mobilePeekBadge: "Android v1.0.0 · View mobile demo",
+      mobilePeekBadge: "Android v1.0.1 · View mobile demo",
       zoomLabel: "Inspect full size",
       clickToExpand: "Click to view fullscreen",
       previewLight: "Preview Light",
@@ -343,15 +343,15 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Official · Native Android APK v1.0.0",
-        title: "Mussy for Android — Silky 120Hz, Multi-Source Lyrics & In-App OTA",
+        badge: "Official · Native Android APK v1.0.1",
+        title: "Mussy for Android — Silky 120Hz, Instant Playback & In-App OTA",
         description:
-          "Built natively in Kotlin, Jetpack Compose & Media3: 1-tap in-app OTA auto-updates (SHA-256 verified + 12h background alerts), 120Hz optimization (ART Baseline Profile + OPUS pre-resolve), parallel multi-source lyrics engine (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth sync), spring player morph, and 32-bit Sound Studio DSP.",
+          "Built natively in Kotlin, Jetpack Compose & Media3: instant ~0.3s playback with silent mid-stream recovery (zero Source error), 1-tap in-app OTA auto-updates (SHA-256 verified), two-way Wi-Fi LAN QR sync with Desktop, 120Hz smoothness, parallel multi-source lyrics, and 32-bit Sound Studio DSP.",
         bullets: [
-          "1-tap in-app OTA auto-updates with SHA-256 verification & 12h background notifications",
+          "Instant ~0.3s track loading & automatic mid-stream 403/410 chunk recovery — eliminating ExoPlayer Source errors",
+          "1-tap in-app OTA auto-updates (SHA-256 + 12h alerts) & two-way Wi-Fi LAN QR / .mussy-sync.json sync with Desktop",
           "Parallel multi-source lyrics (YouTube Music Timed, LRCLIB, NetEase, YouTube CC) + MV, Slowed & Bluetooth sync",
-          "True 120Hz optimization: zero-recomposition ambient/waveform, 128 MB Coil3 cache & ART Baseline Profile",
-          "Spring MiniPlayer↔Player morphing, WCAG Dynamic Accent, swipeable rows & 32-bit Sound Studio DSP",
+          "True 120Hz optimization: spring MiniPlayer↔Player morph, WCAG Dynamic Accent, ART Baseline Profile & 32-bit DSP",
         ],
         downloadCta: "Download Android APK",
       },
@@ -429,7 +429,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Signed standalone APK",
         status: "Available",
         description:
-          "Official v1.0.0 native Android app built with Jetpack Compose & Media3: in-app 1-tap OTA auto-updates, 120Hz smoothness, multi-source Ultra-Sync lyrics, floating genre cards, 32-bit Sound Studio DSP, and YouTube Music sync.",
+          "v1.0.1 native Android app built with Jetpack Compose & Media3: instant ~0.3s playback (zero Source error), 1-tap in-app OTA auto-updates, two-way Wi-Fi LAN sync with Desktop, 120Hz smoothness, multi-source Ultra-Sync lyrics & 32-bit Sound Studio DSP.",
         downloadCta: "Download directly (.APK)",
         downloadingCta: "Starting APK download...",
         sourceCta: "Browse Android source",
@@ -449,7 +449,7 @@ export const COPY = {
         step1: "Open the downloaded installer from your browser downloads bar.",
         step2:
           "If Windows SmartScreen prompts for a new open-source binary, choose \"More info\" → \"Run anyway\".",
-        apkStep1: "Open Mussy-v1.0.0-release.apk from your Android notification bar or Files app.",
+        apkStep1: "Open Mussy-v1.0.1-release.apk from your Android notification bar or Files app.",
         apkStep2:
           "If Android asks for install permission, enable \"Allow from this source\" and tap Install.",
         fallbackLink: "Retry or open GitHub Release page",
@@ -467,11 +467,11 @@ export const COPY = {
       roadmapTitle: "Active release roadmap",
       roadmapItems: [
         {
-          title: "Official Android APK (v1.0.0)",
+          title: "Official Android APK (v1.0.1) & Two-Way LAN Sync",
           status: "Shipped",
           tone: "ready" as const,
           detail:
-            "Official v1.0.0 120Hz native APK featuring 1-tap in-app OTA auto-updates, multi-source Ultra-Sync Lyrics (SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth sync), Shared Element Player morph, WCAG Dynamic Accent & Sound Studio DSP.",
+            "v1.0.1 native APK delivering instant ~0.3s playback with silent mid-stream recovery (zero Source error), 1-tap in-app OTA auto-updates, 1:1 Wi-Fi LAN QR / .mussy-sync.json sync with Desktop v1.0.35, 120Hz smoothness, multi-source lyrics & 32-bit DSP.",
         },
         {
           title: "Sound Studio DSP & 4 Full-Bleed Desktop Widgets",

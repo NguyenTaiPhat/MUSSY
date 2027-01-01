@@ -1,15 +1,15 @@
 {
-  "version": "1.0.0",
-  "versionCode": 11,
-  "tag": "android-v1.0.0",
-  "publishedAt": "2027-01-01T08:50:00Z",
-  "titleVi": "Mussy Android v1.0.0 — Bản Phát Hành Chính Thức",
-  "titleEn": "Mussy Android v1.0.0 — Official Release",
-  "notesVi": "• Tự động thông báo & cập nhật 1 chạm ngay trong ứng dụng (OTA + xác thực SHA-256 + kiểm tra nền mỗi 12 giờ)\n• Bộ máy Lời bài hát đua song song đa nguồn (YouTube Music Timed Lyrics, LRCLIB, NetEase, YouTube CC) + tự bù Intro MV SponsorBlock, co giãn Slowed/Sped-Up, 1-Tap Anchor Sync & tự bù trễ Bluetooth\n• Siêu mượt 120Hz thực sự: nền động 0 recomposition, Coil3 128 MB, pre-resolve OPUS bài kế tiếp & ART Baseline Profile\n• Biến hình Trình phát MiniPlayer↔Player, màu nhấn thích ứng WCAG, vuốt dòng nhạc, Sound Studio DSP 32-bit, Recap Studio, Đồng bộ LAN/JSON & 4 Widget Glance",
-  "notesEn": "• 1-tap in-app OTA auto-updates with SHA-256 verification & 12h background update alerts\n• Parallel multi-source lyrics engine (YouTube Music Timed Lyrics, LRCLIB, NetEase, YouTube CC) + SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth latency sync\n• True 120Hz performance: zero-recomposition ambient/waveform, 128 MB Coil3 cache, next-track OPUS pre-resolve & ART Baseline Profile\n• Spring MiniPlayer↔Player morphing, WCAG Dynamic Accent, swipeable track rows, 32-bit Sound Studio DSP, Recap Studio, LAN/JSON Sync & 4 Glance Widgets",
-  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.0-release.apk",
-  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.0/Mussy-v1.0.0-release.apk",
-  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.0",
-  "sizeBytes": 4524987,
-  "sha256": "cba0b8cf9e124ec2f2613246687468f49eab73c12312d732c86a891277413fa4"
+  "version": "1.0.1",
+  "versionCode": 12,
+  "tag": "android-v1.0.1",
+  "publishedAt": "2027-01-01T10:25:00Z",
+  "titleVi": "Mussy Android v1.0.1 — Hết lỗi Source error & Phát nhạc tức thì (~0.3s)",
+  "titleEn": "Mussy Android v1.0.1 — Zero Source Error & Instant Track Loading (~0.3s)",
+  "notesVi": "• Xóa sổ chuỗi 50–60+ yêu cầu HTTP tuần tự & vòng lặp thử lại 3 lần: kiểm tra byte cuối EOF ngay request đầu (~120ms), dừng ngay profile bị chặn 403, đua song song ANDROID_VR 1.65.10 / IOS 20.14.2 và gộp request trùng (singleflight)\n• Tự khởi động sẵn WebPO ngầm ngay khi mở app (MussyApplication), lấy visitorData thật qua /sw.js_data + gửi serviceIntegrityDimensions.poToken + dự phòng 2 loại pot trên cùng URL — chuyển bài chỉ ~0.3 giây\n• Tự động làm mới luồng ngầm ngay trong trình đọc chunk 512 KB khi gặp HTTP 403/410 hoặc rớt mạng 5xx giữa bài — loại bỏ triệt để lỗi đỏ Source error\n• Đồng bộ 2 chiều Wi-Fi LAN QR / .mussy-sync.json tương thích 1:1 với Mussy Desktop v1.0.35",
+  "notesEn": "• Eliminated 50–60+ sequential HTTP probes & triple retry waterfall: 1-request EOF-first preflight (~120ms), instant profile abort on 403, parallel ANDROID_VR 1.65.10 / IOS 20.14.2 & singleflight deduplication\n• Silent startup WebPO pre-warming (MussyApplication), real /sw.js_data visitorData + serviceIntegrityDimensions.poToken + dual pot fallback on the same deciphered URL (~0.3s warm resolve)\n• Seamless mid-stream recovery inside the 512 KB chunk reader on HTTP 403/410 or transient 5xx drops — eliminating red ExoPlayer Source errors\n• Full 1:1 two-way Wi-Fi LAN QR & .mussy-sync.json sync parity with Mussy Desktop v1.0.35",
+  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.1-release.apk",
+  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.1/Mussy-v1.0.1-release.apk",
+  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.1",
+  "sizeBytes": 4535375,
+  "sha256": "6d7610fd874e5d5b9c188613b3956e94c030b7913355558e227b5cdd953bae28"
 }

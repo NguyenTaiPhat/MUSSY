@@ -388,7 +388,7 @@ class MussyPlaybackService : MediaLibraryService() {
                 retryAttempts += 1
                 val resumePosition = activePlayer.currentPosition.coerceAtLeast(0L)
                 val index = activePlayer.currentMediaItemIndex
-                audioStreamResolver.evict(videoId)
+                audioStreamResolver.reportDirectStreamForbidden(videoId)
                 activePlayer.seekTo(index, resumePosition)
                 activePlayer.prepare()
                 activePlayer.play()

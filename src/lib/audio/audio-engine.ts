@@ -8,6 +8,8 @@ import { findSponsorBlockSkipTarget } from "@/lib/audio/sponsorblock";
 import { useListeningStatsStore } from "@/stores/listening-stats-store";
 import {
   isDevServerProxyAvailable,
+  isDirectRustBlocked,
+  markDirectRustBlocked,
   resolveYtmAudioStream,
   type ResolvedAudioStream,
 } from "@/lib/desktop/audio-stream-bridge";
@@ -229,6 +231,7 @@ export class MussyAudioEngine {
   private streamRefreshAttemptedTrackIds = new Set<string>();
   private nativeFailedTrackIds = new Set<string>();
   private rustResolveFailedTrackIds = new Set<string>();
+  private directNativeBlockedUntilMs = 0;
   private startEpoch = 0;
   private nativeActive = false;
   private nativeTrackId: string | null = null;
@@ -509,12 +512,14 @@ export class MussyAudioEngine {
     ) {
       this.streamRefreshAttemptedTrackIds.add(track.id);
       this.descriptorCache.delete(track.id);
+      markDirectRustBlocked();
       const videoId = track.externalVideoId;
       state.setStatus("retrying");
       void resolveYtmAudioStream(
         videoId,
         useAudioDspStore.getState().audioQuality,
         true,
+        { skipRustResolve: true },
       ).then((refreshed) => {
         if (this.destroyed) return;
         const latest = usePlayerStore.getState();
@@ -977,6 +982,7 @@ export class MussyAudioEngine {
     this.streamRefreshAttemptedTrackIds.clear();
     this.nativeFailedTrackIds.clear();
     this.rustResolveFailedTrackIds.clear();
+    this.directNativeBlockedUntilMs = 0;
     this.lastNativeLoadSeq = 0;
     this.localNativeTransportIntent = null;
     this.pendingNativeTrackId = null;
@@ -2241,15 +2247,24 @@ export class MussyAudioEngine {
     this.resetDeck(deckIndex, deck);
     this.deckTrackIds[deckIndex] = track.id;
 
-    let skipRustResolve = this.rustResolveFailedTrackIds.has(track.id);
+    let skipRustResolve =
+      this.rustResolveFailedTrackIds.has(track.id) ||
+      (track.audioSourceType === "youtube_embed" && isDirectRustBlocked());
+
+    const skipNativeForDirectCliff =
+      track.audioSourceType === "youtube_embed" &&
+      Date.now() < this.directNativeBlockedUntilMs;
 
     try {
       // Level 2: Prefer Pure-Rust Symphonia + CPAL WASAPI playback inside Tauri desktop so
       // WebView2 Audio/Media pipelines stay idle and the main window can safely TrySuspend in Tray.
+      // Skip doomed Rust direct-profile probes on YouTube tracks when direct clients already tripped
+      // YouTube's 1.5MB/EOF PoToken cliff (local files still go straight through Native Rust).
       if (
         isTauriRuntime() &&
         !this.shouldRouteToYouTubeIframe(track) &&
-        !this.nativeFailedTrackIds.has(track.id)
+        !this.nativeFailedTrackIds.has(track.id) &&
+        !skipNativeForDirectCliff
       ) {
         const dspState = useAudioDspStore.getState();
         const storeBeforeNative = usePlayerStore.getState();
@@ -2387,6 +2402,13 @@ export class MussyAudioEngine {
         ) {
           this.rustResolveFailedTrackIds.add(track.id);
           skipRustResolve = true;
+          if (
+            reason === "NATIVE_RESOLVE_FAILED" &&
+            track.audioSourceType === "youtube_embed"
+          ) {
+            this.directNativeBlockedUntilMs = Date.now() + 20 * 60_000;
+            markDirectRustBlocked();
+          }
         }
         if (this.nativeActive) {
           this.localNativeTransportIntent = {

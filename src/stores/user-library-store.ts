@@ -96,6 +96,24 @@ interface UserLibraryState extends PersistedLibraryData {
   setCustomLyrics: (trackId: string, lyricsText: string | null) => void;
   setLyricsOffset: (trackId: string, offsetSec: number) => void;
   getLyricsOffset: (trackId: string) => number;
+  mergeSyncedLibrary: (patch: {
+    likedTracks?: PlayerTrack[];
+    playlists?: LocalPlaylist[];
+    savedAlbums?: SavedAlbum[];
+    followedArtists?: string[];
+    recentlyPlayed?: PlayerTrack[];
+    importedTracks?: PlayerTrack[];
+    customLyricsByTrackId?: Record<string, string>;
+    lyricsOffsetByTrackId?: Record<string, number>;
+  }) => {
+    likedAdded: number;
+    playlistsMerged: number;
+    albumsAdded: number;
+    artistsAdded: number;
+    recentAdded: number;
+    importedAdded: number;
+    customLyricsAdded: number;
+  };
 }
 
 const MAX_RECENT_TRACKS = 30;
@@ -677,5 +695,160 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
 
   getLyricsOffset: (trackId) => {
     return get().lyricsOffsetByTrackId[trackId] ?? 0;
+  },
+
+  mergeSyncedLibrary: (patch) => {
+    const current = get();
+    const trackKey = (t: PlayerTrack) =>
+      t.externalVideoId ? `vid:${t.externalVideoId}` : `id:${t.id}`;
+
+    // Merge likedTracks (preserve existing order, prepend genuinely new incoming tracks)
+    const existingLikedKeys = new Set(current.likedTracks.map(trackKey));
+    const incomingLiked = sanitizeTrackList(patch.likedTracks ?? [], 500).filter(
+      (t) => !existingLikedKeys.has(trackKey(t)),
+    );
+    const likedTracks = [...incomingLiked, ...current.likedTracks];
+
+    // Merge importedTracks
+    const existingImpKeys = new Set(current.importedTracks.map(trackKey));
+    const incomingImp = sanitizeTrackList(patch.importedTracks ?? [], 500).filter(
+      (t) => !existingImpKeys.has(trackKey(t)),
+    );
+    const importedTracks = [...incomingImp, ...current.importedTracks];
+
+    // Merge recentlyPlayed (keep up to MAX_RECENT_TRACKS)
+    const existingRecentKeys = new Set(current.recentlyPlayed.map(trackKey));
+    const incomingRecent = sanitizeTrackList(
+      patch.recentlyPlayed ?? [],
+      MAX_RECENT_TRACKS,
+    ).filter((t) => !existingRecentKeys.has(trackKey(t)));
+    const recentlyPlayed = [...current.recentlyPlayed, ...incomingRecent].slice(
+      0,
+      MAX_RECENT_TRACKS,
+    );
+
+    // Merge playlists by id or case-insensitive title, preserving existing tracks + appending new unique ones
+    let playlistsMerged = 0;
+    const playlists = [...current.playlists];
+    for (const incomingPl of patch.playlists ?? []) {
+      const cleanTracks = sanitizeTrackList(incomingPl.tracks, 500);
+      const normTitle = incomingPl.title.trim().toLowerCase();
+      const idx = playlists.findIndex(
+        (existing) =>
+          existing.id === incomingPl.id ||
+          (normTitle.length > 0 && existing.title.trim().toLowerCase() === normTitle),
+      );
+      if (idx >= 0) {
+        const existing = playlists[idx]!;
+        const seen = new Set(existing.tracks.map(trackKey));
+        const extra = cleanTracks.filter((t) => !seen.has(trackKey(t)));
+        playlists[idx] = {
+          ...existing,
+          description: existing.description || incomingPl.description,
+          tracks: [...existing.tracks, ...extra],
+        };
+        playlistsMerged += 1;
+      } else {
+        playlists.unshift({
+          id: incomingPl.id || `pl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: incomingPl.title.trim().slice(0, 80) || "Synced Playlist",
+          description: incomingPl.description.slice(0, 300),
+          tracks: cleanTracks,
+          createdAt: incomingPl.createdAt || new Date().toISOString(),
+        });
+        playlistsMerged += 1;
+      }
+    }
+
+    // Merge savedAlbums
+    const savedAlbums = [...current.savedAlbums];
+    let albumsAdded = 0;
+    for (const incomingAlbum of patch.savedAlbums ?? []) {
+      const normTitle = incomingAlbum.title.trim().toLowerCase();
+      const normArtist = incomingAlbum.artistName.trim().toLowerCase();
+      const exists = savedAlbums.some(
+        (a) =>
+          a.id === incomingAlbum.id ||
+          (incomingAlbum.browseId && a.browseId === incomingAlbum.browseId) ||
+          (normTitle &&
+            a.title.trim().toLowerCase() === normTitle &&
+            a.artistName.trim().toLowerCase() === normArtist),
+      );
+      if (!exists) {
+        savedAlbums.unshift({
+          ...incomingAlbum,
+          tracks: sanitizeTrackList(incomingAlbum.tracks, 200),
+        });
+        albumsAdded += 1;
+      }
+    }
+
+    // Merge followedArtists
+    const existingArtistSet = new Set(
+      current.followedArtists.map((a) => a.trim().toLowerCase()),
+    );
+    const newArtists: string[] = [];
+    for (const artist of patch.followedArtists ?? []) {
+      const clean = artist.trim();
+      if (!clean) continue;
+      const lower = clean.toLowerCase();
+      if (!existingArtistSet.has(lower)) {
+        existingArtistSet.add(lower);
+        newArtists.push(clean);
+      }
+    }
+    const followedArtists = [...newArtists, ...current.followedArtists];
+
+    // Merge customLyricsByTrackId & lyricsOffsetByTrackId
+    const customLyricsByTrackId = { ...current.customLyricsByTrackId };
+    let customLyricsAdded = 0;
+    for (const [tid, text] of Object.entries(patch.customLyricsByTrackId ?? {})) {
+      if (tid && typeof text === "string" && text.trim()) {
+        if (customLyricsByTrackId[tid] !== text.trim()) {
+          customLyricsAdded += 1;
+        }
+        customLyricsByTrackId[tid] = text.trim();
+      }
+    }
+
+    const lyricsOffsetByTrackId = { ...current.lyricsOffsetByTrackId };
+    for (const [tid, offset] of Object.entries(patch.lyricsOffsetByTrackId ?? {})) {
+      if (tid && typeof offset === "number" && Number.isFinite(offset) && Math.abs(offset) >= 0.05) {
+        lyricsOffsetByTrackId[tid] = Math.round(offset * 10) / 10;
+      }
+    }
+
+    const nextState = {
+      ...current,
+      likedTracks,
+      importedTracks,
+      recentlyPlayed,
+      playlists,
+      savedAlbums,
+      followedArtists,
+      customLyricsByTrackId,
+      lyricsOffsetByTrackId,
+    };
+    set({
+      likedTracks,
+      importedTracks,
+      recentlyPlayed,
+      playlists,
+      savedAlbums,
+      followedArtists,
+      customLyricsByTrackId,
+      lyricsOffsetByTrackId,
+    });
+    saveToStorage(nextState);
+
+    return {
+      likedAdded: incomingLiked.length,
+      playlistsMerged,
+      albumsAdded,
+      artistsAdded: newArtists.length,
+      recentAdded: incomingRecent.length,
+      importedAdded: incomingImp.length,
+      customLyricsAdded,
+    };
   },
 }));

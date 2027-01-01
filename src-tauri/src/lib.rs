@@ -1,4 +1,5 @@
 mod audio_stream;
+mod lan_sync;
 mod local_music;
 mod media_integrations;
 mod native_audio;
@@ -601,6 +602,7 @@ pub fn run() {
         .manage(media_integrations::MediaIntegrationState::new())
         .manage(local_music::LocalMusicState::new())
         .manage(audio_stream::AudioStreamState::new())
+        .manage(lan_sync::LanSyncState::new())
         .register_uri_scheme_protocol("mussy-local", |ctx, request| {
             let state = ctx.app_handle().state::<local_music::LocalMusicState>();
             local_music::handle_local_audio_protocol(&state, &request)
@@ -719,6 +721,14 @@ pub fn run() {
             audio_stream::fetch_sponsorblock_segments,
             audio_stream::search_autoeq_profiles,
             audio_stream::fetch_autoeq_profile,
+            lan_sync::lan_sync_start,
+            lan_sync::lan_sync_stop,
+            lan_sync::lan_sync_status,
+            lan_sync::lan_sync_update_snapshot,
+            lan_sync::lan_sync_pull_from_peer,
+            lan_sync::lan_sync_push_to_peer,
+            lan_sync::export_sync_bundle_file,
+            lan_sync::import_sync_bundle_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mussy desktop application");

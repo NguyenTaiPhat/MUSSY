@@ -4,11 +4,18 @@ import {
   emitPlaybackSync,
   isTauriRuntime,
   listenEvent,
+  updateLanSyncSnapshot,
   updateNativeMediaState,
   updateTrayTooltip,
   type PlaybackSyncPayload,
   type RemoteCommandPayload,
 } from "@/lib/desktop/tauri-bridge";
+import { resetDirectRustBlock } from "@/lib/desktop/audio-stream-bridge";
+import {
+  exportMussySyncBundleJson,
+  importMussySyncBundleJson,
+} from "@/lib/sync/mussy-sync-bundle";
+import { useOptionalToast } from "@/components/ui/ToastProvider";
 import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
@@ -166,17 +173,36 @@ export function DesktopSyncBridge() {
   const miniLyricsOpen = useDesktopStore((s) => s.miniLyricsOpen);
   const discordRpcEnabled = useDesktopStore((s) => s.discordRpcEnabled);
   const nativeAudioActive = useAudioDspStore((s) => s.nativeAudioActive);
+  const toastCtx = useOptionalToast();
+  const toastRef = useRef(toastCtx?.toast);
+  toastRef.current = toastCtx?.toast;
 
-  // Hydrate desktop settings, check YT Music status, and silently check for updates on boot
+  // Hydrate desktop settings, check YT Music status, pre-warm WebPO resolver, and silently check for updates on boot
   useEffect(() => {
     void useDesktopStore.getState().hydrate();
     void useYtMusicStore.getState().checkStatus();
+    const warmUpTimer = setTimeout(() => {
+      if (
+        isTauriRuntime() &&
+        (typeof process === "undefined" || process.env?.NODE_ENV !== "test")
+      ) {
+        const dsp = useAudioDspStore.getState();
+        if (dsp.directAudioEnabled && !dsp.preferVideoPlayback) {
+          void import("@/lib/audio/ytm-webpo-resolver")
+            .then((mod) => mod.warmUpWebPoResolver())
+            .catch(() => {});
+        }
+      }
+    }, 1500);
     const updateTimer = setTimeout(() => {
       if (useDesktopStore.getState().autoUpdateEnabled) {
         void useDesktopStore.getState().checkForUpdates(true);
       }
     }, 4500);
-    return () => clearTimeout(updateTimer);
+    return () => {
+      clearTimeout(warmUpTimer);
+      clearTimeout(updateTimer);
+    };
   }, []);
 
   // Update Windows System Tray tooltip & SMTC/Discord when JS/WebView owns playback.
@@ -221,6 +247,7 @@ export function DesktopSyncBridge() {
     let unlistenAuth: (() => void) | null = null;
     let unlistenWinState: (() => void) | null = null;
     let unlistenPin: (() => void) | null = null;
+    let unlistenLanSync: (() => void) | null = null;
 
     void listenEvent<RemoteCommandPayload>("mussy:remote-command", (cmd) => {
       const store = usePlayerStore.getState();
@@ -290,6 +317,7 @@ export function DesktopSyncBridge() {
     });
 
     void listenEvent("ytm:auth-changed", () => {
+      resetDirectRustBlock();
       void useYtMusicStore.getState().checkStatus();
     }).then((fn) => {
       if (disposed) fn();
@@ -318,12 +346,36 @@ export function DesktopSyncBridge() {
       else unlistenPin = fn;
     });
 
+    void listenEvent<string>("mussy:lan-sync-received", (rawJson) => {
+      if (typeof rawJson !== "string" || !rawJson.trim()) return;
+      try {
+        const report = importMussySyncBundleJson(rawJson);
+        void updateLanSyncSnapshot(exportMussySyncBundleJson());
+        toastRef.current?.({
+          title: `Đồng bộ LAN hoàn tất (+${report.totalItems} mục${report.sourceDevice ? ` từ ${report.sourceDevice}` : ""})`,
+          tone: "positive",
+        });
+      } catch (err) {
+        toastRef.current?.({
+          title:
+            err instanceof Error
+              ? err.message
+              : "Gói đồng bộ LAN không hợp lệ",
+          tone: "negative",
+        });
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlistenLanSync = fn;
+    });
+
     return () => {
       disposed = true;
       unlistenCmd?.();
       unlistenAuth?.();
       unlistenWinState?.();
       unlistenPin?.();
+      unlistenLanSync?.();
     };
   }, []);
 

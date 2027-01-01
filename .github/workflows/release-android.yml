@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. android-v1.0.0)"
+        description: "Release tag (e.g. android-v1.0.1)"
         required: true
-        default: "android-v1.0.0"
+        default: "android-v1.0.1"
 
 permissions:
   contents: write
@@ -37,32 +37,16 @@ jobs:
           fi
           echo "Publishing ${TAG} with ${APK_PATH}"
 
-          # Clean up superseded pre-reset Android test releases so android-v1.0.0 is the sole clean official Android release
-          if [ "${TAG}" = "android-v1.0.0" ]; then
-            for OLD_TAG in android-v1.1.1 android-v1.1.0; do
-              if gh release view "${OLD_TAG}" >/dev/null 2>&1; then
-                echo "Removing superseded Android release & tag ${OLD_TAG}"
-                gh release delete "${OLD_TAG}" --yes --cleanup-tag || true
-              fi
-            done
-            # Recreate android-v1.0.0 cleanly (keeping the freshly pushed tag) so published_at & assets are fresh
-            if gh release view "${TAG}" >/dev/null 2>&1; then
-              echo "Replacing previous ${TAG} release cleanly"
-              gh release delete "${TAG}" --yes || true
-            fi
-          fi
+          cat <<EOF | sed 's/^          //' > /tmp/android-release-notes.md
+          ### Mussy Android ${VERSION} — Vá triệt để Source error & Tăng tốc phát nhạc tức thì
 
-          cat <<'EOF' | sed 's/^          //' > /tmp/android-release-notes.md
-          ### Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (APK ký số · Tự cập nhật OTA · 120Hz · Lời đa nguồn)
+          Bản cập nhật tối ưu tốc độ tải và độ ổn định phát nhạc cho Mussy Android (hỗ trợ tự động cập nhật 1 chạm OTA cho người dùng đang ở v1.0.0):
 
-          Toàn bộ các bản thử nghiệm trước (`v0.3.0-beta` → `v0.9.0-beta`) đã được tổng hợp và ổn định thành bản chính thức **Mussy Android v1.0.0**:
+          - **Phát nhạc gần như tức thì (~0.3 giây):** Khởi động sẵn WebPO ngầm ngay sau khi mở app (`MussyApplication`), cắt bỏ chuỗi 50–60+ request HTTP tuần tự và vòng lặp thử lại 3 lần (từng gây treo tải tới 66 giây); kiểm tra byte cuối `EOF` ngay lượt đầu (~120ms), gộp request trùng bằng `singleflight` và đua song song `ANDROID_VR 1.65.10` / `IOS 20.14.2`.
+          - **Sửa triệt để lỗi đỏ `Source error` giữa bài:** Nâng cấp WebPO lấy `visitorData` thật từ `/sw.js_data` kèm `serviceIntegrityDimensions.poToken` + dự phòng 2 loại `pot` trên cùng URL giải mã, đồng thời bổ sung tự làm mới luồng ngầm ngay trong trình đọc chunk `512 KB` khi gặp `HTTP 403/410` hoặc rớt mạng `5xx` giữa chừng.
+          - **Tương thích Đồng bộ 2 chiều với Desktop `v1.0.35`:** Đồng bộ mượt qua Wi-Fi LAN QR / PIN 6 số và tệp sao lưu `.mussy-sync.json`.
 
-          - **Tự động thông báo & Cập nhật 1 chạm ngay trong ứng dụng (OTA):** Tự kiểm tra bản mới không giới hạn lượt gọi (`android-latest.json` + dự phòng GitHub), tự hiện bảng cập nhật 1 chạm với thanh `%` tải, xác thực `SHA-256`, tự tiếp tục cài đặt sau khi cấp quyền nguồn và tự gửi thông báo nền định kỳ mỗi 12 giờ (`WorkManager`).
-          - **Lời bài hát siêu chuẩn nhịp đa nguồn:** Đua song song **YouTube Music `ANDROID_MUSIC` Timed Lyrics**, **LRCLIB**, **NetEase (`YRC`/`LRC`)**, **YouTube Captions (`json3`)** và `Lyrics.ovh`; tự bù Intro MV qua **SponsorBlock**, tự co giãn nhịp cho nhạc `Slowed / Sped-Up`, **1-Tap Anchor Sync** nhấn giữ khóa nhịp `±0.05s` và tự bù trễ tai nghe Bluetooth (`BT −180ms`).
-          - **Kiến trúc siêu mượt 120Hz & Biến hình Trình phát:** 0 recomposition nền động/Aurora/sóng nhạc, tách luồng `PlaybackProgress`, `Coil3` RAM/Disk 128 MB, tự pre-resolve luồng `OPUS` bài kế tiếp, nhúng **ART Baseline Profile** (`baseline.prof`), biến hình lò xo `MiniPlayer ↔ Player` (`SharedTransitionLayout` + Predictive Back Android 14–16) và màu nhấn thích ứng WCAG theo ảnh bìa.
-          - **Hệ sinh thái đầy đủ ngang hàng Desktop + Độc quyền Android:** Chọn gu lần đầu, 12 thẻ thể loại 3 ảnh bay GPU, Sound Studio PCM 32-bit DSP (10-Band EQ, AutoEQ, 8D, Reverb, Stereo Delay), cử chỉ vuốt dòng nhạc & nút Thả tim màn hình khóa, Recap Studio Story PNG, Đồng bộ Wi-Fi LAN QR + `.mussy-sync.json`, 4 Widget Glance, Car Mode & Android Auto.
-
-          Tải tệp `Mussy-v1.0.0-release.apk` bên dưới (Android 8.0+ / API 26+). Từ bản `v1.0.0` trở đi, mọi bản cập nhật sau sẽ tự động thông báo ngay trên điện thoại của bạn.
+          Tải tệp \`Mussy-${VERSION}-release.apk\` bên dưới (Android 8.0+ / API 26+) hoặc cập nhật 1 chạm ngay trong ứng dụng Mussy.
           EOF
 
           if gh release view "${TAG}" >/dev/null 2>&1; then

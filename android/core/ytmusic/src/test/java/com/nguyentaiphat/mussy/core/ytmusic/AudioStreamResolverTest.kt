@@ -2,7 +2,10 @@ package com.nguyentaiphat.mussy.core.ytmusic
 
 import com.nguyentaiphat.mussy.core.database.prefs.CookieStore
 import com.nguyentaiphat.mussy.core.model.StreamQuality
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -153,6 +156,120 @@ class AudioStreamResolverTest {
             val resolved = resolver.resolve("dQw4w9WgXcQ", StreamQuality.HIGH_OPUS)
             assertNotNull(resolved)
             assertEquals("UA-GOOD", resolved!!.userAgent)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun failsFastOnEof403InSingleProbeAndSkipsRemainingItagsOnBlockedProfile() = runTest {
+        val server = MockWebServer()
+        val badProbeCount = AtomicInteger(0)
+        val firstBadRange = mutableListOf<String>()
+        try {
+            server.start()
+            val bad251 = server.url("/bad251?expire=4102444800").toString()
+            val bad140 = server.url("/bad140?expire=4102444800").toString()
+            val goodUrl = server.url("/good?expire=4102444800").toString()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val range = request.getHeader("Range").orEmpty()
+                    return when (request.path) {
+                        "/visitor" -> MockResponse().setBody("""{"visitorData":"CgtTEST_VD"}""")
+                        "/p_blocked" -> MockResponse().setBody(
+                            """{"videoDetails":{"lengthSeconds":"200"},"streamingData":{"adaptiveFormats":[
+                                {"itag":251,"url":"$bad251","mimeType":"audio/webm; codecs=\"opus\"","averageBitrate":160000,"contentLength":"3200000"},
+                                {"itag":140,"url":"$bad140","mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","averageBitrate":128000,"contentLength":"2800000"}
+                            ]}}""",
+                        )
+                        "/p_clean" -> MockResponse().setBody(
+                            """{"videoDetails":{"lengthSeconds":"200"},"streamingData":{"adaptiveFormats":[
+                                {"itag":251,"url":"$goodUrl","mimeType":"audio/webm; codecs=\"opus\"","averageBitrate":160000,"contentLength":"3200000"}
+                            ]}}""",
+                        )
+                        "/bad251?expire=4102444800", "/bad140?expire=4102444800" -> {
+                            badProbeCount.incrementAndGet()
+                            synchronized(firstBadRange) { firstBadRange += range }
+                            MockResponse().setResponseCode(403)
+                        }
+                        "/good?expire=4102444800" -> MockResponse()
+                            .setResponseCode(206)
+                            .addHeader("Content-Range", "bytes 0-1/3200000")
+                            .setBody("OK")
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+
+            val resolver = AudioStreamResolver(
+                okHttpClient = OkHttpClient(),
+                cookieStore = fakeCookieStore,
+                json = Json { ignoreUnknownKeys = true },
+                allowLoopbackForTest = true,
+                visitorDataUrl = server.url("/visitor").toString(),
+                customProfiles = listOf(
+                    PlayerClientProfile("BLOCKED_CLIENT", "UA-BLOCKED", server.url("/p_blocked").toString(), false, mapOf("clientName" to "IOS")),
+                    PlayerClientProfile("CLEAN_CLIENT", "UA-CLEAN", server.url("/p_clean").toString(), false, mapOf("clientName" to "ANDROID_VR")),
+                ),
+            )
+
+            val resolved = resolver.resolve("dQw4w9WgXcQ", StreamQuality.HIGH_OPUS)
+            assertNotNull(resolved)
+            assertEquals("UA-CLEAN", resolved!!.userAgent)
+            // Must probe EOF FIRST (bytes=3199998-3199999) and abort profile after 1 single 403 (never probing bad140)
+            assertEquals(1, badProbeCount.get())
+            assertEquals("bytes=3199998-3199999", firstBadRange.first())
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun deduplicatesConcurrentResolvesViaSingleflight() = runTest {
+        val server = MockWebServer()
+        val playerHits = AtomicInteger(0)
+        try {
+            server.start()
+            val goodUrl = server.url("/good?expire=4102444800").toString()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    return when (request.path) {
+                        "/visitor" -> MockResponse().setBody("""{"visitorData":"CgtTEST_VD"}""")
+                        "/p_ok" -> {
+                            playerHits.incrementAndGet()
+                            Thread.sleep(120L)
+                            MockResponse().setBody(
+                                """{"videoDetails":{"lengthSeconds":"200"},"streamingData":{"adaptiveFormats":[
+                                    {"itag":251,"url":"$goodUrl","mimeType":"audio/webm; codecs=\"opus\"","averageBitrate":160000,"contentLength":"2048000"}
+                                ]}}""",
+                            )
+                        }
+                        "/good?expire=4102444800" -> MockResponse()
+                            .setResponseCode(206)
+                            .addHeader("Content-Range", "bytes 0-1/2048000")
+                            .setBody("OK")
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+
+            val resolver = AudioStreamResolver(
+                okHttpClient = OkHttpClient(),
+                cookieStore = fakeCookieStore,
+                json = Json { ignoreUnknownKeys = true },
+                allowLoopbackForTest = true,
+                visitorDataUrl = server.url("/visitor").toString(),
+                customProfiles = listOf(
+                    PlayerClientProfile("OK_CLIENT", "UA-OK", server.url("/p_ok").toString(), false, mapOf("clientName" to "ANDROID_VR")),
+                ),
+            )
+
+            val results = (1..4).map {
+                async { resolver.resolve("dQw4w9WgXcQ", StreamQuality.HIGH_OPUS) }
+            }.awaitAll()
+
+            assertTrue(results.all { it != null && it.userAgent == "UA-OK" })
+            assertEquals(1, playerHits.get())
         } finally {
             server.shutdown()
         }

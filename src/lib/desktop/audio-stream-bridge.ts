@@ -77,6 +77,21 @@ export interface ResolveAudioStreamOptions {
   skipRustResolve?: boolean;
 }
 
+const DIRECT_RUST_BLOCKED_TTL_MS = 20 * 60_000;
+let preferWebPoUntilMs = 0;
+
+export function markDirectRustBlocked(): void {
+  preferWebPoUntilMs = Date.now() + DIRECT_RUST_BLOCKED_TTL_MS;
+}
+
+export function resetDirectRustBlock(): void {
+  preferWebPoUntilMs = 0;
+}
+
+export function isDirectRustBlocked(): boolean {
+  return Date.now() < preferWebPoUntilMs;
+}
+
 export async function resolveYtmAudioStream(
   videoId: string,
   quality: StreamAudioQuality = "high_opus",
@@ -86,9 +101,12 @@ export async function resolveYtmAudioStream(
   const cleaned = videoId.trim();
   if (!cleaned || !canResolveAudioStream()) return null;
 
-  // In Tauri desktop, resolve directly in Rust FIRST so the heavy ~717KB youtubei.js + BotGuard VM
-  // chunk never loads into WebView2 memory unless every Rust player profile fails.
-  if (isTauriRuntime() && !options?.skipRustResolve) {
+  const shouldTryRust =
+    isTauriRuntime() && !options?.skipRustResolve && !isDirectRustBlocked();
+
+  // In Tauri desktop, try direct Rust first unless direct clients recently tripped
+  // YouTube's 1.5MB/EOF PoToken cliff (preferWebPoUntilMs circuit breaker).
+  if (shouldTryRust) {
     const rustResolved = await invokeTauriCommand<ResolvedAudioStream | null>(
       "ytm_resolve_audio_stream",
       {
@@ -112,6 +130,9 @@ export async function resolveYtmAudioStream(
       forceRefresh,
     );
     if (webPoResolved?.streamUrl) {
+      if (shouldTryRust) {
+        markDirectRustBlocked();
+      }
       return webPoResolved;
     }
   } catch (err) {

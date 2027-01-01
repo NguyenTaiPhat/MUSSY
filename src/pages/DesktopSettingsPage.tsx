@@ -210,8 +210,8 @@ export function DesktopSettingsPage() {
         id: "system",
         label: isVi ? "Tài khoản & Hệ thống" : "Account & System",
         subtitle: isVi
-          ? "Đồng bộ YouTube Music, khởi động Windows, Discord RPC và cập nhật."
-          : "YouTube Music sync, Windows startup, Discord Rich Presence, and updates.",
+          ? "Đồng bộ YouTube Music, sao lưu JSON/LAN QR với Android, Windows startup và cập nhật."
+          : "YouTube Music sync, JSON/Wi-Fi LAN QR backup with Android, Windows startup, and updates.",
         icon: ShieldCheck,
         keywords: [
           "tai khoan",
@@ -220,6 +220,19 @@ export function DesktopSettingsPage() {
           "ytm",
           "sync",
           "dong bo",
+          "sao luu",
+          "backup",
+          "khoi phuc",
+          "restore",
+          "json",
+          "lan",
+          "wifi",
+          "qr",
+          "android",
+          "export",
+          "import",
+          "xuat",
+          "nhap",
           "windows",
           "startup",
           "discord",

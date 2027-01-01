@@ -4,7 +4,10 @@ import android.util.Log
 import com.nguyentaiphat.mussy.core.database.prefs.CookieStore
 import com.nguyentaiphat.mussy.core.model.ResolvedAudioStream
 import com.nguyentaiphat.mussy.core.model.StreamQuality
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -22,6 +25,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -74,11 +78,19 @@ class AudioStreamResolver(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedAudioStream>?): Boolean =
             size > MAX_CACHE_ENTRIES
     }
+    private val inFlightResolves = ConcurrentHashMap<String, CompletableDeferred<ResolvedAudioStream?>>()
 
     @Volatile
     private var cachedVisitorData: Pair<Long, String>? = null
     @Volatile
     private var preferWebPoUntilMs: Long = 0L
+
+    /**
+     * Triggers background warm-up of Chromium WebView + BotGuard WebPO + Innertube player.
+     */
+    fun warmUpAsync() {
+        webPoStreamResolver?.warmUpAsync()
+    }
 
     suspend fun resolve(
         videoId: String,
@@ -91,83 +103,177 @@ class AudioStreamResolver(
         val cacheKey = "${trimmed}_${quality.wireKey}"
         if (!forceRefresh) {
             getCachedStream(cacheKey)?.let { return@withContext it }
+            val myDeferred = CompletableDeferred<ResolvedAudioStream?>()
+            val existing = inFlightResolves.putIfAbsent(cacheKey, myDeferred)
+            if (existing != null) {
+                return@withContext existing.await()
+            }
+            var result: ResolvedAudioStream? = null
+            try {
+                result = resolveUncached(trimmed, quality, cacheKey, forceRefresh = false)
+                result
+            } finally {
+                if (!myDeferred.isCompleted) {
+                    myDeferred.complete(result)
+                }
+                inFlightResolves.remove(cacheKey, myDeferred)
+            }
         } else {
             evict(trimmed)
+            resolveUncached(trimmed, quality, cacheKey, forceRefresh = true)
         }
+    }
 
-        // Fast-path: if YouTube recently enforced 1MB PoToken on direct clients, try warm WebPO first
+    private data class ProfileAttemptResult(
+        val resolved: ResolvedAudioStream? = null,
+        val fallbackWithoutPreflight: ResolvedAudioStream? = null,
+        val sawForbidden: Boolean = false,
+    )
+
+    private fun tryProfile(
+        trimmed: String,
+        profile: PlayerClientProfile,
+        visitorData: String?,
+        quality: StreamQuality,
+    ): ProfileAttemptResult {
+        val candidates = fetchPlayerCandidates(trimmed, profile, visitorData)
+        if (candidates.isEmpty()) return ProfileAttemptResult()
+
+        var fallbackWithoutPreflight: ResolvedAudioStream? = null
+        var sawForbidden = false
+        val ordered = orderCandidatesForQuality(candidates, quality)
+        for (candidate in ordered) {
+            if (!isAllowedStreamUrl(candidate.url, allowLoopbackForTest)) continue
+            val preflight = preflightStreamUrl(candidate.url, profile.userAgent, candidate.contentLength)
+            if (preflight.explicitlyForbidden) {
+                sawForbidden = true
+                runCatching { Log.w("MussyWebPO", "preflight 403 on ${profile.name} itag=${candidate.itag} for $trimmed — aborting profile") }
+                // Once a client profile hits YouTube's PoToken 403 cliff, all remaining itags
+                // from the same profile share the same blocked client session: abort immediately.
+                break
+            }
+            if (!preflight.ok) {
+                if (fallbackWithoutPreflight == null) {
+                    fallbackWithoutPreflight = ResolvedAudioStream(
+                        streamUrl = candidate.url,
+                        userAgent = profile.userAgent,
+                        mimeType = candidate.mimeType,
+                        bitrateKbps = ((candidate.bitrateBps / 1000L).toInt()).coerceAtLeast(32),
+                        itag = candidate.itag,
+                        codec = candidate.codec,
+                        durationSec = candidate.durationSec,
+                        contentLength = candidate.contentLength,
+                        expiresAtMs = parseExpireMsFromUrl(candidate.url),
+                    )
+                }
+                continue
+            }
+            val resolved = ResolvedAudioStream(
+                streamUrl = candidate.url,
+                userAgent = profile.userAgent,
+                mimeType = candidate.mimeType,
+                bitrateKbps = ((candidate.bitrateBps / 1000L).toInt()).coerceAtLeast(32),
+                itag = candidate.itag,
+                codec = candidate.codec,
+                durationSec = candidate.durationSec,
+                contentLength = preflight.contentLength.takeIf { it > 0L } ?: candidate.contentLength,
+                expiresAtMs = parseExpireMsFromUrl(candidate.url),
+            )
+            runCatching { Log.i("MussyWebPO", "direct preflight OK on ${profile.name} itag=${candidate.itag} len=${resolved.contentLength} for $trimmed") }
+            return ProfileAttemptResult(resolved = resolved)
+        }
+        return ProfileAttemptResult(
+            fallbackWithoutPreflight = fallbackWithoutPreflight,
+            sawForbidden = sawForbidden,
+        )
+    }
+
+    private suspend fun resolveUncached(
+        trimmed: String,
+        quality: StreamQuality,
+        cacheKey: String,
+        forceRefresh: Boolean,
+    ): ResolvedAudioStream? {
+        // Fast-path: if YouTube recently enforced PoToken on direct clients, try warm WebPO first
         if (customProfiles == null && webPoStreamResolver != null && System.currentTimeMillis() < preferWebPoUntilMs) {
             resolveViaWebPo(trimmed, quality, forceRefresh)?.let { resolved ->
                 putCachedStream(cacheKey, resolved)
-                return@withContext resolved
+                return resolved
             }
         }
 
         val visitorData = getOrFetchVisitorData()
         val hasCookies = !cookieStore.loadCookies().isNullOrBlank()
         val wantsPremium = quality == StreamQuality.HIGH_OPUS || quality == StreamQuality.HIGH_AAC
-        val profiles = customProfiles ?: buildDefaultProfiles(wantsPremium && hasCookies)
 
         var fallbackWithoutPreflight: ResolvedAudioStream? = null
+        var sawForbidden = false
 
-        for (profile in profiles) {
-            val candidates = fetchPlayerCandidates(trimmed, profile, visitorData)
-            if (candidates.isEmpty()) continue
-
-            val ordered = orderCandidatesForQuality(candidates, quality)
-            for (candidate in ordered) {
-                if (!isAllowedStreamUrl(candidate.url, allowLoopbackForTest)) continue
-                val preflight = preflightStreamUrl(candidate.url, profile.userAgent, candidate.contentLength)
-                if (preflight.explicitlyForbidden) {
-                    runCatching { Log.w("MussyWebPO", "preflight 403 on ${profile.name} itag=${candidate.itag} for $trimmed") }
-                    continue
+        if (customProfiles != null) {
+            for (profile in customProfiles) {
+                val attempt = tryProfile(trimmed, profile, visitorData, quality)
+                attempt.resolved?.let { resolved ->
+                    putCachedStream(cacheKey, resolved)
+                    return resolved
                 }
-                if (!preflight.ok) {
-                    if (fallbackWithoutPreflight == null) {
-                        fallbackWithoutPreflight = ResolvedAudioStream(
-                            streamUrl = candidate.url,
-                            userAgent = profile.userAgent,
-                            mimeType = candidate.mimeType,
-                            bitrateKbps = ((candidate.bitrateBps / 1000L).toInt()).coerceAtLeast(32),
-                            itag = candidate.itag,
-                            codec = candidate.codec,
-                            durationSec = candidate.durationSec,
-                            contentLength = candidate.contentLength,
-                            expiresAtMs = parseExpireMsFromUrl(candidate.url),
-                        )
+                if (fallbackWithoutPreflight == null) {
+                    fallbackWithoutPreflight = attempt.fallbackWithoutPreflight
+                }
+                if (attempt.sawForbidden) sawForbidden = true
+            }
+        } else {
+            val profiles = buildDefaultProfiles(wantsPremium && hasCookies)
+            val authProfiles = profiles.filter { it.useAuth }
+            val unauthProfiles = profiles.filterNot { it.useAuth }
+
+            for (profile in authProfiles) {
+                val attempt = tryProfile(trimmed, profile, visitorData, quality)
+                attempt.resolved?.let { resolved ->
+                    putCachedStream(cacheKey, resolved)
+                    return resolved
+                }
+                if (fallbackWithoutPreflight == null) {
+                    fallbackWithoutPreflight = attempt.fallbackWithoutPreflight
+                }
+                if (attempt.sawForbidden) sawForbidden = true
+            }
+
+            if (unauthProfiles.isNotEmpty()) {
+                val attempts = coroutineScope {
+                    unauthProfiles.map { profile ->
+                        async(Dispatchers.IO) { tryProfile(trimmed, profile, visitorData, quality) }
+                    }.map { it.await() }
+                }
+                for (attempt in attempts) {
+                    attempt.resolved?.let { resolved ->
+                        putCachedStream(cacheKey, resolved)
+                        return resolved
                     }
-                    continue
+                    if (fallbackWithoutPreflight == null) {
+                        fallbackWithoutPreflight = attempt.fallbackWithoutPreflight
+                    }
+                    if (attempt.sawForbidden) sawForbidden = true
                 }
-                val resolved = ResolvedAudioStream(
-                    streamUrl = candidate.url,
-                    userAgent = profile.userAgent,
-                    mimeType = candidate.mimeType,
-                    bitrateKbps = ((candidate.bitrateBps / 1000L).toInt()).coerceAtLeast(32),
-                    itag = candidate.itag,
-                    codec = candidate.codec,
-                    durationSec = candidate.durationSec,
-                    contentLength = preflight.contentLength.takeIf { it > 0L } ?: candidate.contentLength,
-                    expiresAtMs = parseExpireMsFromUrl(candidate.url),
-                )
-                runCatching { Log.i("MussyWebPO", "direct preflight OK on ${profile.name} itag=${candidate.itag} len=${resolved.contentLength} for $trimmed") }
-                putCachedStream(cacheKey, resolved)
-                return@withContext resolved
             }
         }
-        // Direct clients were blocked (e.g. YouTube PoToken cliff): use Chromium WebView BotGuard WebPO
+
+        // Direct clients were blocked (e.g. YouTube 1.5MB/EOF PoToken cliff): use Chromium WebView BotGuard WebPO
         if (customProfiles == null && webPoStreamResolver != null) {
+            if (sawForbidden) {
+                preferWebPoUntilMs = System.currentTimeMillis() + WEBPO_PREFER_WINDOW_MS
+            }
             resolveViaWebPo(trimmed, quality, forceRefresh)?.let { resolved ->
                 preferWebPoUntilMs = System.currentTimeMillis() + WEBPO_PREFER_WINDOW_MS
                 putCachedStream(cacheKey, resolved)
-                return@withContext resolved
+                return resolved
             }
         }
 
         // Only return un-preflighted fallback if preflight failed due to transient timeout (never cache explicit 403s)
         if (fallbackWithoutPreflight != null && customProfiles == null) {
-            return@withContext fallbackWithoutPreflight
+            return fallbackWithoutPreflight
         }
-        null
+        return null
     }
 
     private suspend fun resolveViaWebPo(
@@ -175,13 +281,43 @@ class AudioStreamResolver(
         quality: StreamQuality,
         forceRefresh: Boolean,
     ): ResolvedAudioStream? {
-        val candidate = webPoStreamResolver?.resolve(videoId, quality, forceRefresh) ?: return null
-        if (!isAllowedStreamUrl(candidate.streamUrl, allowLoopbackForTest)) return null
-        val preflight = preflightStreamUrl(candidate.streamUrl, candidate.userAgent, candidate.contentLength)
-        if (preflight.explicitlyForbidden) return null
-        return candidate.copy(
-            contentLength = preflight.contentLength.takeIf { it > 0L } ?: candidate.contentLength,
-        )
+        suspend fun attempt(force: Boolean): ResolvedAudioStream? {
+            val result = webPoStreamResolver?.resolveWithFallback(videoId, quality, force) ?: return null
+            val candidate = result.stream
+            if (!isAllowedStreamUrl(candidate.streamUrl, allowLoopbackForTest)) return null
+
+            val primaryPreflight = preflightStreamUrl(candidate.streamUrl, candidate.userAgent, candidate.contentLength)
+            if (primaryPreflight.ok) {
+                return candidate.copy(
+                    contentLength = primaryPreflight.contentLength.takeIf { it > 0L } ?: candidate.contentLength,
+                )
+            }
+
+            // If videoId-bound pot got 403 at EOF, immediately test visitorData-bound sessionPot on the SAME URL
+            val altUrl = result.altStreamUrl
+            if (primaryPreflight.explicitlyForbidden && !altUrl.isNullOrBlank() && isAllowedStreamUrl(altUrl, allowLoopbackForTest)) {
+                val altPreflight = preflightStreamUrl(altUrl, candidate.userAgent, candidate.contentLength)
+                if (altPreflight.ok) {
+                    return candidate.copy(
+                        streamUrl = altUrl,
+                        contentLength = altPreflight.contentLength.takeIf { it > 0L } ?: candidate.contentLength,
+                        expiresAtMs = parseExpireMsFromUrl(altUrl) ?: candidate.expiresAtMs,
+                    )
+                }
+            }
+
+            // Transient network error during preflight (not explicit 403/410) -> still hand off to ExoPlayer
+            if (!primaryPreflight.explicitlyForbidden) {
+                return candidate
+            }
+            return null
+        }
+
+        attempt(forceRefresh)?.let { return it }
+        if (!forceRefresh) {
+            return attempt(force = true)
+        }
+        return null
     }
 
     fun evict(videoId: String) = synchronized(cacheLock) {
@@ -309,8 +445,9 @@ class AudioStreamResolver(
     )
 
     /**
-     * Verifies stream readability across initial and 512KB offsets to reject
-     * throttled or 403-after-first-chunk streams before handing off to ExoPlayer.
+     * Verifies stream readability across EOF, head, and 1 MB offsets to catch YouTube's
+     * 1 MB / 1.5 MB..EOF PoToken cliffs. When `expectedContentLength > 1.5 MB`, probes EOF
+     * FIRST so blocked direct clients fail fast in a single HTTP request (~120ms).
      */
     private fun preflightStreamUrl(
         url: String,
@@ -332,28 +469,44 @@ class AudioStreamResolver(
             }
         }
 
+        if (expectedContentLength != null && expectedContentLength > EOF_CLIFF_MIN_BYTES) {
+            val eofStart = expectedContentLength - 2L
+            val eofEnd = expectedContentLength - 1L
+            val (statusEof, _) = probe("bytes=$eofStart-$eofEnd") ?: return PreflightResult(ok = false)
+            if (statusEof == 403 || statusEof == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
+            if (statusEof >= 400 && statusEof != 416) return PreflightResult(ok = false)
+
+            val (status0, contentRange0) = probe("bytes=0-1") ?: return PreflightResult(ok = false)
+            if (status0 == 403 || status0 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
+            if (status0 >= 400) return PreflightResult(ok = false)
+            val totalLen = parseTotalFromContentRange(contentRange0) ?: expectedContentLength
+
+            val (status2, _) = probe("bytes=1048576-1048577") ?: return PreflightResult(ok = false)
+            if (status2 == 403 || status2 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
+            if (status2 >= 400 && status2 != 416) return PreflightResult(ok = false)
+            return PreflightResult(ok = true, contentLength = totalLen)
+        }
+
         val (status0, contentRange0) = probe("bytes=0-1") ?: return PreflightResult(ok = false)
         if (status0 == 403 || status0 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
         if (status0 >= 400) return PreflightResult(ok = false)
         val totalLen = parseTotalFromContentRange(contentRange0) ?: expectedContentLength ?: 0L
 
-        if (totalLen == 0L || totalLen > 524_289L) {
-            val (status1, _) = probe("bytes=524288-524289") ?: return PreflightResult(ok = false)
-            if (status1 == 403 || status1 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
-            if (status1 >= 400 && status1 != 416) return PreflightResult(ok = false)
-        }
-        // Reject PoToken/throttle-gated clients that serve 0..1MB then 403 past 1MB or near EOF
-        if (totalLen == 0L || totalLen > 1_048_577L) {
-            val (status2, _) = probe("bytes=1048576-1048577") ?: return PreflightResult(ok = false)
-            if (status2 == 403 || status2 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
-            if (status2 >= 400 && status2 != 416) return PreflightResult(ok = false)
-        }
-        if (totalLen > 1_572_864L) {
+        if (totalLen > EOF_CLIFF_MIN_BYTES) {
             val eofStart = totalLen - 2L
             val eofEnd = totalLen - 1L
             val (status3, _) = probe("bytes=$eofStart-$eofEnd") ?: return PreflightResult(ok = false)
             if (status3 == 403 || status3 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
             if (status3 >= 400 && status3 != 416) return PreflightResult(ok = false)
+        }
+        if (totalLen == 0L || totalLen > 1_048_577L) {
+            val (status2, _) = probe("bytes=1048576-1048577") ?: return PreflightResult(ok = false)
+            if (status2 == 403 || status2 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
+            if (status2 >= 400 && status2 != 416) return PreflightResult(ok = false)
+        } else if (totalLen > 524_289L) {
+            val (status1, _) = probe("bytes=524288-524289") ?: return PreflightResult(ok = false)
+            if (status1 == 403 || status1 == 410) return PreflightResult(ok = false, explicitlyForbidden = true)
+            if (status1 >= 400 && status1 != 416) return PreflightResult(ok = false)
         }
         return PreflightResult(ok = true, contentLength = totalLen)
     }
@@ -362,7 +515,8 @@ class AudioStreamResolver(
         private const val MAX_CACHE_ENTRIES = 128
         private const val EXPIRE_SAFETY_MARGIN_MS = 120_000L
         private const val VISITOR_DATA_TTL_MS = 30L * 60L * 1000L
-        private const val WEBPO_PREFER_WINDOW_MS = 15L * 60L * 1000L
+        private const val WEBPO_PREFER_WINDOW_MS = 20L * 60L * 1000L
+        private const val EOF_CLIFF_MIN_BYTES = 1_572_864L
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         fun isAllowedStreamUrl(rawUrl: String, allowLoopback: Boolean = false): Boolean {
@@ -528,45 +682,6 @@ class AudioStreamResolver(
                     "deviceModel" to "iPhone16,2",
                     "osName" to "iPhone",
                     "osVersion" to "18.3.2.22D82",
-                    "hl" to "en",
-                    "gl" to "US",
-                ),
-            )
-            list += PlayerClientProfile(
-                name = "ANDROID",
-                userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-                endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-                useAuth = false,
-                clientFields = mapOf(
-                    "clientName" to "ANDROID",
-                    "clientVersion" to "20.10.38",
-                    "androidSdkVersion" to 34,
-                    "osName" to "Android",
-                    "osVersion" to "14",
-                    "hl" to "en",
-                    "gl" to "US",
-                ),
-            )
-            list += PlayerClientProfile(
-                name = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-                userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
-                endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-                useAuth = false,
-                clientFields = mapOf(
-                    "clientName" to "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-                    "clientVersion" to "2.0",
-                    "hl" to "en",
-                    "gl" to "US",
-                ),
-            )
-            list += PlayerClientProfile(
-                name = "WEB_EMBEDDED_PLAYER",
-                userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-                useAuth = false,
-                clientFields = mapOf(
-                    "clientName" to "WEB_EMBEDDED_PLAYER",
-                    "clientVersion" to "1.20250310.01.00",
                     "hl" to "en",
                     "gl" to "US",
                 ),
