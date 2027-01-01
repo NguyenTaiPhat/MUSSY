@@ -25,129 +25,130 @@ data class ChangelogEntry(
 )
 
 /**
- * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.1.1).
+ * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.0 Official).
  */
 object MussyChangelog {
-    const val CURRENT_VERSION = "1.1.1"
-    const val CURRENT_TAG = "android-v1.1.1"
+    const val CURRENT_VERSION = "1.0.0"
+    const val CURRENT_TAG = "android-v1.0.0"
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
-            version = "1.1.1",
-            tag = "android-v1.1.1",
+            version = "1.0.0",
+            tag = "android-v1.0.0",
             date = "2027-01-01",
-            titleVi = "Mussy Android v1.1.1 — Lời bài hát siêu chuẩn nhịp 6 nguồn, Bù MV & Bluetooth Sync",
-            titleEn = "Mussy Android v1.1.1 — 6-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
-            summaryVi = "Đại tu toàn bộ bộ máy Lời bài hát: đua song song 6 nguồn tăng độ phủ lên mức tối đa, tự bù intro MV qua SponsorBlock, tự co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp ngay (1-Tap Anchor Sync) và tự bù trễ tai nghe Bluetooth.",
-            summaryEn = "Overhauled lyrics engine: parallel 6-source race for maximum song coverage, automatic SponsorBlock MV intro offset, Slowed/Sped-Up time-scaling, 1-Tap Anchor Sync on long-press, and automatic Bluetooth latency compensation.",
+            titleVi = "Mussy Android v1.0.0 — Bản Chính Thức (Tự cập nhật OTA, 120Hz & Lời 6 nguồn)",
+            titleEn = "Mussy Android v1.0.0 — Official Release (OTA Auto-Update, 120Hz & 6-Source Lyrics)",
+            summaryVi = "Bản phát hành chính thức v1.0.0 hoàn chỉnh nhất của Mussy Android (hội tụ toàn bộ bản thử nghiệm Beta): bổ sung hệ thống tự động thông báo & cập nhật 1 chạm trong app (OTA + thông báo nền 12h + xác thực SHA-256), tối ưu 120Hz thực sự và bộ máy Lời bài hát siêu chuẩn nhịp 6 nguồn.",
+            summaryEn = "Official v1.0.0 production release consolidating every Beta milestone: adds 1-tap in-app OTA auto-updates (12h background notifications + SHA-256 checksum), true 120Hz performance, and the parallel 6-source Ultra-Sync Lyrics engine.",
             changes = listOf(
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
-                    "Đua song song 6 nguồn lời (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB, NetEase YRC/LRC, YouTube Video Captions json3 & Lyrics.ovh) với bảng điểm ưu tiên độ khớp tuyệt đối theo videoId và độ dài ≤ 2s.",
-                    "Parallel 6-source lyrics race (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube TimedText json3 Captions & Lyrics.ovh) scored globally for videoId and duration accuracy.",
+                    "Tự động cập nhật 1 chạm trong app (OTA): tự kiểm tra bản mới qua manifest tốc độ cao không giới hạn lượt gọi, tự hiện bảng cập nhật kèm % tải, xác thực SHA-256, tự tiếp tục cài đặt sau khi cấp quyền nguồn và gửi thông báo nền định kỳ mỗi 12 giờ (WorkManager).",
+                    "1-tap in-app OTA Auto-Updater: rate-limit-free manifest check on launch, bottom sheet with live progress & SHA-256 verification, automatic install resume after granting source permission, and 12h background update notifications via WorkManager.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
-                    "Tự động bù lệch Intro MV qua SponsorBlock (music_offtopic / intro) và tự co giãn tỷ lệ nhịp (timeScale) cho nhạc Slowed + Reverb / Sped Up / Nightcore để lời chạy khớp từ đầu tới cuối bài.",
-                    "Automatic MV intro offset compensation via SponsorBlock (music_offtopic / intro) plus proportional timeScale adjustment for Slowed + Reverb / Sped Up / Nightcore tracks.",
-                ),
-                ChangelogItem(
-                    ChangelogCategory.UI,
-                    "Khớp nhịp 1 chạm (1-Tap Anchor Sync): nhấn giữ câu ca sĩ đang hát → bấm Khớp ngay để khóa nhịp chính xác tới 0.05s (±45s); bước chỉnh tinh ±0.1s/±0.5s, nút tải lại lời, badge trạng thái đồng bộ và chế độ Tự cuộn cho lời phẳng.",
-                    "1-Tap Anchor Sync: long-press the lyric line being sung to lock beat to 0.05s precision (±45s); fine ±0.1s/±0.5s steppers, reload action, clear sync badges, and Auto-Pace scroll for plain lyrics.",
+                    "Bộ máy Lời bài hát đua song song 6 nguồn (YouTube Music Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) + tự bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp (±0.05s) và tự bù trễ tai nghe Bluetooth (−180ms).",
+                    "Parallel 6-source lyrics engine (YouTube Music Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube json3 Captions & Lyrics.ovh) with SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync (±0.05s), and automatic Bluetooth latency compensation (−180ms).",
                 ),
                 ChangelogItem(
                     ChangelogCategory.SYSTEM,
-                    "Tự nhận diện tai nghe/loa Bluetooth (A2DP/BLE) để tự lùi lời bài hát bù trễ âm thanh không dây (mặc định −180ms, tùy chỉnh 100–350ms ngay trong Cài đặt).",
-                    "Automatic Bluetooth audio output detection (A2DP/BLE) with wireless latency lyrics compensation (−180ms default, tunable 100–350ms in Settings).",
-                ),
-            ),
-        ),
-        ChangelogEntry(
-            version = "1.1.0",
-            tag = "android-v1.1.0",
-            date = "2026-12-31",
-            titleVi = "Mussy Android v1.1.0 — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng",
-            titleEn = "Mussy Android v1.1.0 — 120Hz Performance, Player Morph & Dynamic Accent",
-            summaryVi = "Đại tu hiệu năng 120Hz (0 recomposition nền động, tách luồng tiến trình, Coil3 cache + Pre-resolve OPUS + ART Baseline Profile) kết hợp Shared Element Morph MiniPlayer↔Player, Dynamic Accent, cử chỉ vuốt dòng nhạc, Pull-to-Refresh và nút Thả tim trên màn hình khóa.",
-            summaryEn = "120Hz performance overhaul (zero-recomposition ambient backdrop, decoupled playback progress, Coil3 cache + OPUS pre-resolve + ART Baseline Profile) paired with Shared Element Player Morph, Dynamic Accent, track swipe gestures, Pull-to-Refresh, and lockscreen Like button.",
-            changes = listOf(
-                ChangelogItem(
-                    ChangelogCategory.SYSTEM,
-                    "Tối ưu 120Hz toàn app: đưa AmbientTrackBackdrop, LiquidAuroraOverlay và MiniAudioWaveform vào pha vẽ (0 recomposition/giây), downsample ảnh nền 128px, tách PlaybackProgress flow riêng, cấu hình Coil3 RAM/Disk 128MB + Pre-resolve bài kế tiếp và nhúng ART Baseline Profile.",
-                    "App-wide 120Hz optimization: draw-phase zero-recomposition ambient/aurora/waveform, 128px downsampled ambient blur, decoupled PlaybackProgress flow, 128MB Coil3 cache + next-track OPUS pre-resolve, and embedded ART Baseline Profile.",
+                    "Kiến trúc siêu mượt 120Hz: 0 recomposition nền động/Aurora/sóng nhạc, tách luồng PlaybackProgress, Coil3 RAM/Disk 128 MB, tự pre-resolve luồng OPUS bài kế tiếp và nhúng sẵn ART Baseline Profile (baseline.prof) trong bản Release R8.",
+                    "True 120Hz pipeline: zero-recomposition ambient/aurora/waveform, decoupled PlaybackProgress flow, 128 MB Coil3 cache, next-track OPUS pre-resolve, and embedded ART Baseline Profile in the signed R8 Release APK.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.UI,
-                    "Hiệu ứng biến hình ảnh bìa & khung kính mượt có lò xo (SharedTransitionLayout) giữa MiniPlayer và Trình phát đầy đủ, kéo xuống theo tay trực tiếp và hỗ trợ vuốt lùi Predictive Back chuẩn Android 14–16.",
-                    "Spring Shared Element cover & surface morphing between MiniPlayer and Expanded Player, live finger-following drag-to-dismiss, and native Android 14–16 Predictive Back.",
-                ),
-                ChangelogItem(
-                    ChangelogCategory.FEATURE,
-                    "Màu nhấn thích ứng theo ảnh bìa chuẩn tương phản WCAG (bật/tắt trong Cài đặt), cử chỉ vuốt trên từng dòng bài hát (vuốt phải Phát tiếp theo, vuốt trái Thích/Bỏ thích kèm haptic), tim nảy lò xo, Pull-to-Refresh ở Trang chủ & Khám phá, và nút Thả tim ngay trên thông báo / màn hình khóa.",
-                    "WCAG contrast-safe artwork Dynamic Accent (toggleable in Settings), swipeable track rows (swipe right Play Next, swipe left Like/Unlike with haptics), spring-pop heart button, Home/Explore Pull-to-Refresh, and lockscreen/notification Like action.",
+                    "Biến hình ảnh bìa & khung kính MiniPlayer↔Player có lò xo (SharedTransitionLayout + Predictive Back Android 14–16), màu nhấn thích ứng WCAG theo ảnh bìa, vuốt dòng bài hát (Phát tiếp / Thích), 12 thẻ thể loại 3 ảnh bay GPU, Sound Studio DSP 32-bit, Recap Studio, Đồng bộ LAN/JSON, 4 Widget Glance & Android Auto.",
+                    "Spring Shared Element MiniPlayer↔Player morphing (SharedTransitionLayout + Android 14–16 Predictive Back), WCAG artwork Dynamic Accent, swipeable track rows, 12 GPU floating 3-cover genre cards, 32-bit Sound Studio DSP, Recap Studio, LAN/JSON Sync, 4 Glance Widgets & Android Auto.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.FIX,
-                    "Sửa lỗi kẹt khi bấm Trang chủ từ màn Cài đặt, sửa lỗi hủy tìm kiếm hiện thông báo 'StandaloneCoroutine was cancelled' khi gõ nhanh, và sửa trình kiểm tra cập nhật tự động nhận đúng release android-v*.",
-                    "Fixed navigation getting stuck when tapping Home from Settings, eliminated 'StandaloneCoroutine was cancelled' flash on rapid search typing, and updated the in-app APK updater to target android-v* releases.",
+                    "Vá triệt để lỗi kẹt khi bấm Trang chủ từ Cài đặt, loại bỏ lỗi hủy tìm kiếm khi gõ nhanh, chống chồng màn hình khi bấm chuyển tab liên tục và chặn bản lời lệch độ dài thắng bản khớp nhịp.",
+                    "Fixed Settings-to-Home navigation lock, eliminated rapid-typing search cancellation flashes, stopped rapid tab-switch screen stacking, and prevented mismatched-duration lyrics from outranking exact-sync tracks.",
                 ),
             ),
         ),
         ChangelogEntry(
-            version = "1.0.0",
-            tag = "v1.0.0",
+            version = "0.9.0-beta",
+            tag = "v0.9.0-beta",
             date = "2026-12-31",
-            titleVi = "Mussy Android v1.0.0 — Recap Studio, Đồng bộ LAN/JSON, Auto-Updater & Release R8",
-            titleEn = "Mussy Android v1.0.0 — Recap Studio, LAN/JSON Sync, APK Updater & Release R8",
-            summaryVi = "Bản phát hành chính thức v1.0.0 hoàn thiện 100% tính năng ngang hàng Mussy Windows Desktop kèm 6 nâng cấp độc quyền Android và bản build Release R8 tối ưu.",
-            summaryEn = "Official v1.0.0 production release reaching full parity with Mussy Windows Desktop plus 6 Android-exclusive upgrades and an R8-optimized Release build.",
+            titleVi = "Beta v0.9.0-beta — Lời bài hát 6 nguồn, Tự bù MV & Bluetooth Sync",
+            titleEn = "Beta v0.9.0-beta — 6-Source Lyrics Engine, MV Auto-Offset & Bluetooth Sync",
+            summaryVi = "Bản thử nghiệm đại tu toàn bộ bộ máy Lời bài hát với 6 nguồn đua song song, bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, 1-Tap Anchor Sync và bù trễ tai nghe Bluetooth.",
+            summaryEn = "Beta overhaul introducing the parallel 6-source lyrics race, SponsorBlock MV intro compensation, Slowed/Sped-Up time-scaling, 1-Tap Anchor Sync, and Bluetooth latency compensation.",
             changes = listOf(
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
-                    "Recap Studio hoàn chỉnh: thống kê 7 ngày / 30 ngày / Tất cả, Radar Sound DNA 5 trục, biểu đồ nhịp nghe 24 giờ, Top bài hát / Nghệ sĩ và xuất/chia sẻ ảnh Story PNG 1080×1920.",
-                    "Full Recap Studio: 7-day / 30-day / All-time analytics, 5-axis Sound DNA radar, 24-hour listening rhythm chart, Top Tracks & Artists, and crisp 1080×1920 Story PNG export/share.",
-                ),
-                ChangelogItem(
-                    ChangelogCategory.FEATURE,
-                    "Đồng bộ đa thiết bị: xuất/nhập tệp .mussy-sync.json chuẩn hóa và Đồng bộ Wi-Fi LAN tức thì qua mã QR + Web Portal trực tiếp trên trình duyệt Windows/Mac.",
-                    "Cross-device Sync: standardized .mussy-sync.json export/import plus instant Wi-Fi LAN sync via QR code and built-in Web Portal for desktop browsers.",
-                ),
-                ChangelogItem(
-                    ChangelogCategory.FEATURE,
-                    "Cập nhật APK tự động trong app từ GitHub Releases (FileProvider), Nhật ký phiên bản song ngữ Việt/Anh và mã VietQR TPBank ủng hộ tác giả.",
-                    "In-app GitHub Releases APK Auto-Updater via FileProvider, bilingual VI/EN Changelog viewer, and NAPAS EMVCo VietQR support card.",
+                    "Đua song song 6 nguồn lời (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) với chấm điểm ưu tiên khớp videoId và độ dài ≤ 2s.",
+                    "Parallel 6-source lyrics race (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase YRC/LRC, YouTube json3 Captions & Lyrics.ovh) scored for exact videoId and duration match.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.UI,
-                    "Nâng cấp màn Đang phát kéo xuống mở thẳng Lời bài hát (VerticalPager), sửa tự trượt lời mượt theo chữ với mặt nạ tan chữ BlendMode.DstIn, thiết kế lại Sound Studio chuẩn Hi-Fi & nền đặc toàn bộ Bottom Sheet.",
-                    "Upgraded Now Playing vertical swipe-to-Lyrics flow, fixed hands-free synced lyric auto-scroll with BlendMode.DstIn fade masks, redesigned Hi-Fi Sound Studio console & solid opaque bottom sheets.",
-                ),
-                ChangelogItem(
-                    ChangelogCategory.SYSTEM,
-                    "Hoàn thiện luật ProGuard/R8 cho Kotlinx.Serialization, Room v4 (MIGRATION_3_4), Media3, Glance Widgets và WebPO @JavascriptInterface.",
-                    "Hardened ProGuard/R8 rules for Kotlinx.Serialization, Room v4 (MIGRATION_3_4), Media3, Glance Widgets, and WebPO @JavascriptInterface.",
+                    "1-Tap Anchor Sync nhấn giữ khóa nhịp ±0.05s, bước chỉnh tinh ±0.1s/±0.5s, chế độ Tự cuộn cho lời phẳng và tự bù trễ tai nghe Bluetooth (−180ms).",
+                    "Long-press 1-Tap Anchor Sync (±0.05s), fine ±0.1s/±0.5s steppers, plain-lyrics Auto-Pace scroll, and automatic Bluetooth latency compensation (−180ms).",
                 ),
             ),
         ),
         ChangelogEntry(
-            version = "0.5.0-rc",
-            tag = "v0.5.0-rc",
+            version = "0.8.0-beta",
+            tag = "v0.8.0-beta",
+            date = "2026-12-31",
+            titleVi = "Beta v0.8.0-beta — Siêu mượt 120Hz, Biến hình Trình phát & Dynamic Accent",
+            titleEn = "Beta v0.8.0-beta — 120Hz Performance, Player Morph & Dynamic Accent",
+            summaryVi = "Bản thử nghiệm tối ưu 120Hz (0 recomposition nền động, ART Baseline Profile, Pre-resolve OPUS) cùng biến hình MiniPlayer↔Player, Dynamic Accent WCAG, vuốt dòng nhạc và nút Tim trên màn hình khóa.",
+            summaryEn = "Beta 120Hz optimization (zero-recomposition ambient/waveform, ART Baseline Profile, OPUS pre-resolve) paired with Shared Element Player Morph, WCAG Dynamic Accent, swipeable rows, and lockscreen Like.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.SYSTEM,
+                    "Đưa AmbientTrackBackdrop, LiquidAuroraOverlay và MiniAudioWaveform vào pha vẽ (0 recomposition/giây), tách PlaybackProgress flow, cấu hình Coil3 128 MB + Pre-resolve OPUS + ART Baseline Profile.",
+                    "Moved ambient, aurora, and waveform animations to draw phase (0 recompositions/sec), decoupled PlaybackProgress, configured 128 MB Coil3 cache, OPUS pre-resolve & ART Baseline Profile.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "SharedTransitionLayout biến hình MiniPlayer↔Player, Predictive Back Android 14–16, màu nhấn thích ứng WCAG, cử chỉ vuốt dòng nhạc, Pull-to-Refresh và nút Tim trên thông báo.",
+                    "SharedTransitionLayout MiniPlayer↔Player morphing, Android 14–16 Predictive Back, WCAG Dynamic Accent, track swipe gestures, Pull-to-Refresh, and lockscreen Like button.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FIX,
+                    "Sửa lỗi kẹt khi bấm Trang chủ từ Cài đặt và sửa lỗi hủy tìm kiếm khi gõ nhanh.",
+                    "Fixed Settings-to-Home navigation lock and rapid-typing search cancellation errors.",
+                ),
+            ),
+        ),
+        ChangelogEntry(
+            version = "0.7.0-beta",
+            tag = "v0.7.0-beta",
+            date = "2026-12-31",
+            titleVi = "Beta v0.7.0-beta — Chọn gu lần đầu, Thẻ thể loại bay, Recap Studio & Đồng bộ LAN",
+            titleEn = "Beta v0.7.0-beta — Taste Onboarding, Floating Genre Cards, Recap Studio & LAN Sync",
+            summaryVi = "Bản thử nghiệm hoàn thiện Chọn gu nghe nhạc lần đầu, 12 thẻ thể loại 3 ảnh bìa bay trên GPU, chuyển trang lướt ngang, Recap Studio 1080×1920, Đồng bộ Wi-Fi LAN/JSON và nền đặc Bottom Sheet.",
+            summaryEn = "Beta milestone adding first-run Taste Onboarding, 12 GPU floating 3-cover genre cards, horizontal slide page transitions, Recap Studio PNG stories, Wi-Fi LAN/JSON Sync, and opaque Bottom Sheets.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Chọn gu 3 bước lần đầu (Nghệ sĩ thịnh hành, 12 Thể loại, 3–5 Bài hát yêu thích), Recap Studio 5 trục Sound DNA + Story PNG 1080×1920, Đồng bộ .mussy-sync.json & Wi-Fi LAN QR Portal.",
+                    "3-step first-run Taste Onboarding, 5-axis Sound DNA Recap Studio with 1080×1920 Story PNG export, and .mussy-sync.json + Wi-Fi LAN QR Portal sync.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "12 thẻ thể loại 3 ảnh bìa bay đa tầng trên GPU, hiệu ứng lướt ngang toàn khung giữa các tab, vòng chỉnh độ đục/độ nhòe kính và Skeleton Loader toàn ứng dụng.",
+                    "12 multi-layer GPU floating 3-cover genre cards, edge-to-edge horizontal tab glide, circular opacity/blur dials, and app-wide Skeleton loaders.",
+                ),
+            ),
+        ),
+        ChangelogEntry(
+            version = "0.5.0-beta",
+            tag = "v0.5.0-beta",
             date = "2026-12-30",
-            titleVi = "4 Widget Màn hình chính, Android Auto, Chế độ Lái xe & Phím cứng",
-            titleEn = "4 Home Widgets, Android Auto, Car Mode & Hardware Controls",
+            titleVi = "Beta v0.5.0-beta — 4 Widget Màn hình chính, Android Auto, Car Mode & Phím cứng",
+            titleEn = "Beta v0.5.0-beta — 4 Home Widgets, Android Auto, Car Mode & Hardware Controls",
             summaryVi = "Đưa Mussy ra màn hình chính Android với 4 kiểu Widget Jetpack Glance, tích hợp Android Auto, giao diện Car Mode OLED nút lớn và điều khiển phím âm lượng / tự phát Bluetooth.",
             summaryEn = "Brought Mussy to the home screen with 4 Jetpack Glance widgets, Android Auto media library browsing, high-contrast OLED Car Mode, volume-key track skip, and Bluetooth Auto-Play.",
             changes = listOf(
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
-                    "4 mẫu Widget màn hình chính Jetpack Glance (Poster, Cinema, Lời nhạc trực tiếp, Thanh gọn Pill) cập nhật tức thì theo bài đang phát.",
-                    "4 Jetpack Glance home screen widgets (Poster, Cinema, Live Lyrics, Pill) updating live with playback.",
-                ),
-                ChangelogItem(
-                    ChangelogCategory.FEATURE,
-                    "Tích hợp Android Auto MediaLibraryService (5 danh mục duyệt nhạc + tìm kiếm giọng nói) và Chế độ Lái xe (Car Mode) giữ sáng màn hình.",
-                    "Android Auto MediaLibraryService (5 browse trees + voice search) and always-on high-contrast Car Mode.",
+                    "4 mẫu Widget màn hình chính Jetpack Glance (Poster, Cinema, Lời nhạc trực tiếp, Thanh gọn Pill), Android Auto MediaLibraryService và Chế độ Lái xe (Car Mode).",
+                    "4 Jetpack Glance home widgets (Poster, Cinema, Live Lyrics, Pill), Android Auto MediaLibraryService, and always-on Car Mode.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.FEATURE,
@@ -160,25 +161,20 @@ object MussyChangelog {
             version = "0.4.0-beta",
             tag = "v0.4.0-beta",
             date = "2026-12-30",
-            titleVi = "Karaoke 60fps, Tải ngoại tuyến, Nền Aurora AGSL & Bộ giải mã WebPO",
-            titleEn = "60fps Karaoke Lyrics, Offline Downloads, AGSL Aurora & WebPO Resolver",
-            summaryVi = "Hoàn thiện lời bài hát Karaoke 4 tầng nguồn, tải nhạc ngoại tuyến bằng bộ giải mã Chromium WebPO vượt chặn 1MB của YouTube 2026, nền động AGSL và chuyển ngôn ngữ Việt/Anh tức thì.",
+            titleVi = "Beta v0.4.0-beta — Karaoke 60fps, Tải ngoại tuyến, Nền Aurora AGSL & WebPO",
+            titleEn = "Beta v0.4.0-beta — 60fps Karaoke Lyrics, Offline Downloads, AGSL Aurora & WebPO",
+            summaryVi = "Hoàn thiện lời bài hát Karaoke 4 tầng nguồn, tải nhạc ngoại tuyến bằng bộ giải mã Chromium WebPO, nền động AGSL và chuyển ngôn ngữ Việt/Anh tức thì.",
             summaryEn = "Shipped 4-tier synced Karaoke lyrics, offline downloads powered by Chromium WebView BotGuard WebPO resolver, AGSL liquid aurora shader, and live instant VI/EN localization.",
             changes = listOf(
                 ChangelogItem(
-                    ChangelogCategory.FEATURE,
-                    "Lời bài hát 4 tầng (NetEase YRC, LRCLIB, YTM, Lyrics.ovh) hỗ trợ quét chữ 60fps, chỉnh độ lệch ±0.5s, tìm khớp lời & dán lời tùy chỉnh.",
-                    "4-tier synced lyrics cascade (NetEase YRC, LRCLIB, YTM, Lyrics.ovh) with 60fps karaoke sweep, ±0.5s offset, manual match & custom paste.",
-                ),
-                ChangelogItem(
                     ChangelogCategory.SYSTEM,
-                    "Tích hợp bộ giải mã Chromium WebView BotGuard WebPO + tải ngoại tuyến nguyên tử & bộ đệm LRU giới hạn dung lượng.",
+                    "Bộ giải mã Chromium WebView BotGuard WebPO + tải ngoại tuyến nguyên tử & bộ đệm LRU giới hạn dung lượng.",
                     "Embedded Chromium WebView BotGuard WebPO resolver plus atomic offline downloads and bounded LRU stream cache.",
                 ),
                 ChangelogItem(
                     ChangelogCategory.UI,
-                    "Nền cực quang AGSL RuntimeShader (Android 13+) và chuyển đổi ngôn ngữ Tiếng Việt / English ngay lập tức không cần khởi động lại.",
-                    "AGSL RuntimeShader liquid aurora backdrop (Android 13+) and live instant Vietnamese/English switching.",
+                    "Nền cực quang AGSL RuntimeShader (Android 13+) và chuyển đổi ngôn ngữ Tiếng Việt / English tức thì.",
+                    "AGSL RuntimeShader liquid aurora backdrop (Android 13+) and instant Vietnamese/English switching.",
                 ),
             ),
         ),
@@ -186,8 +182,8 @@ object MussyChangelog {
             version = "0.3.0-beta",
             tag = "v0.3.0-beta",
             date = "2026-12-30",
-            titleVi = "Sound Studio PCM 32-bit DSP, Dual-Deck Crossfade & SponsorBlock",
-            titleEn = "Sound Studio 32-bit PCM DSP, Dual-Deck Crossfade & SponsorBlock",
+            titleVi = "Beta v0.3.0-beta — Sound Studio PCM 32-bit DSP, Dual-Deck Crossfade & SponsorBlock",
+            titleEn = "Beta v0.3.0-beta — Sound Studio 32-bit PCM DSP, Dual-Deck Crossfade & SponsorBlock",
             summaryVi = "Chuyển thể 1:1 lõi xử lý âm thanh PCM 32-bit của Mussy Desktop lên Android kèm Crossfade 2 kênh, AutoEQ >5.000 tai nghe, SponsorBlock tự động và Bluetooth Auto-Profile.",
             summaryEn = "1:1 zero-allocation port of Mussy Desktop's 32-bit PCM DSP chain plus Dual-Deck equal-power crossfade, 5,000+ AutoEQ profiles, SponsorBlock auto-skip, and Bluetooth Auto-Profile.",
             changes = listOf(

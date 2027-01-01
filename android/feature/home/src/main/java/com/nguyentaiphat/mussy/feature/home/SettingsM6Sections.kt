@@ -50,6 +50,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -279,6 +281,8 @@ internal fun SettingsSyncBackupCard(
 internal fun SettingsAboutUpdaterSupportCard(
     isEn: Boolean,
     updateState: ApkUpdateState,
+    autoUpdateEnabled: Boolean,
+    onToggleAutoUpdate: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: (UpdateReleaseInfo) -> Unit,
     onInstallUpdate: (File) -> Unit,
@@ -325,7 +329,7 @@ internal fun SettingsAboutUpdaterSupportCard(
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = MussyChangelog.CURRENT_TAG,
+                        text = "v${MussyChangelog.CURRENT_VERSION}",
                         style = MussyMonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                         color = colors.accent,
                         modifier = Modifier
@@ -357,7 +361,7 @@ internal fun SettingsAboutUpdaterSupportCard(
                 ) {
                     MussyPulseLoader(color = colors.accent, barWidth = 3.dp, maxHeight = 16.dp)
                     Text(
-                        text = if (isEn) "Checking GitHub Releases…" else "Đang kiểm tra bản mới trên GitHub Releases…",
+                        text = if (isEn) "Checking for latest Mussy update…" else "Đang kiểm tra bản cập nhật Mussy mới…",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -486,6 +490,41 @@ internal fun SettingsAboutUpdaterSupportCard(
             }
 
             ApkUpdateState.Idle -> Unit
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.bgRaised)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEn) "Auto-check & notify updates" else "Tự động kiểm tra & thông báo cập nhật",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = if (isEn) {
+                        "Prompt inside the app & check silently every 12h"
+                    } else {
+                        "Tự hiện bảng cập nhật 1 chạm & báo nền mỗi 12 giờ"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
+                )
+            }
+            Switch(
+                checked = autoUpdateEnabled,
+                onCheckedChange = onToggleAutoUpdate,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.accentInk,
+                    checkedTrackColor = colors.accent,
+                ),
+            )
         }
 
         Row(

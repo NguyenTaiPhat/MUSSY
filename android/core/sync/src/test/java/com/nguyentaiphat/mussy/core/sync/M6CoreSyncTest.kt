@@ -41,13 +41,49 @@ class M6CoreSyncTest {
 
     @Test
     fun `SemVer comparator ranks stable and higher versions accurately`() {
+        assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "0.9.0-beta") > 0)
         assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "0.5.0-rc") > 0)
-        assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "1.0.0-rc") > 0)
+        assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "1.0.0-beta") > 0)
         assertTrue(MussyApkUpdater.compareSemVer("v1.10.0", "1.2.0") > 0)
-        assertTrue(MussyApkUpdater.compareSemVer("android-v1.1.0", "1.0.0") > 0)
-        assertEquals(0, MussyApkUpdater.compareSemVer("android-v1.1.0", "1.1.0"))
+        assertTrue(MussyApkUpdater.compareSemVer("android-v1.0.0", "0.9.0-beta") > 0)
+        assertEquals(0, MussyApkUpdater.compareSemVer("android-v1.0.0", "1.0.0"))
         assertEquals(0, MussyApkUpdater.compareSemVer("v1.0.0", "1.0.0"))
         assertTrue(MussyApkUpdater.compareSemVer("1.0.0", "1.0.1") < 0)
+    }
+
+    @Test
+    fun `Static OTA manifest compares versionCode reliably across version resets and validates metadata`() {
+        val sampleSha = "a".repeat(64)
+        val manifest = StaticUpdateManifestDto(
+            version = "1.0.0",
+            versionCode = 11,
+            tag = "android-v1.0.0",
+            titleVi = "Mussy Android v1.0.0 — Bản Chính Thức",
+            notesVi = "• Tự cập nhật OTA 1 chạm trong app",
+            notesEn = "• 1-tap in-app OTA auto-updates",
+            apkUrl = "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.0-release.apk",
+            fallbackApkUrl = "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.0/Mussy-v1.0.0-release.apk",
+            releasePageUrl = "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.0",
+            sizeBytes = 4_500_000L,
+            sha256 = sampleSha,
+        )
+
+        // Upgrading from prior test build (versionCode 10) to official v1.0.0 (versionCode 11) must trigger update
+        val upgradeFromBeta = MussyApkUpdater.parseStaticManifest(manifest, currentVersion = "1.1.1", currentVersionCode = 10)
+        assertTrue(upgradeFromBeta != null && upgradeFromBeta.isNewerThanCurrent)
+        assertEquals("android-v1.0.0", upgradeFromBeta?.tagName)
+        assertEquals(sampleSha, upgradeFromBeta?.sha256)
+        assertEquals(manifest.fallbackApkUrl, upgradeFromBeta?.fallbackApkDownloadUrl)
+        assertEquals(manifest.notesEn, upgradeFromBeta?.notesEn)
+
+        // Same official v1.0.0 (versionCode 11) must report up to date
+        val alreadyOnOfficial = MussyApkUpdater.parseStaticManifest(manifest, currentVersion = "1.0.0", currentVersionCode = 11)
+        assertTrue(alreadyOnOfficial != null && !alreadyOnOfficial.isNewerThanCurrent)
+
+        // Future v1.0.1 (versionCode 12) must trigger update on v1.0.0 (versionCode 11)
+        val futureManifest = manifest.copy(version = "1.0.1", versionCode = 12, tag = "android-v1.0.1")
+        val upgradeToNext = MussyApkUpdater.parseStaticManifest(futureManifest, currentVersion = "1.0.0", currentVersionCode = 11)
+        assertTrue(upgradeToNext != null && upgradeToNext.isNewerThanCurrent)
     }
 
     @Test

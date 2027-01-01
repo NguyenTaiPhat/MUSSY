@@ -86,6 +86,7 @@ fun SettingsScreen(
     val btAutoPlay by viewModel.btAutoPlayEnabled.collectAsStateWithLifecycle()
     val lyricsBtAutoSync by viewModel.lyricsBtAutoSyncEnabled.collectAsStateWithLifecycle()
     val lyricsBtOffsetMs by viewModel.lyricsBtOffsetMs.collectAsStateWithLifecycle()
+    val autoUpdateEnabled by viewModel.autoUpdateCheckEnabled.collectAsStateWithLifecycle()
     val dsp by viewModel.dspSettings.collectAsStateWithLifecycle()
     val smart by viewModel.smartAudio.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
@@ -1035,6 +1036,8 @@ fun SettingsScreen(
                 SettingsAboutUpdaterSupportCard(
                     isEn = isEn,
                     updateState = apkUpdateState,
+                    autoUpdateEnabled = autoUpdateEnabled,
+                    onToggleAutoUpdate = viewModel::setAutoUpdateCheckEnabled,
                     onCheckUpdate = { viewModel.checkForAppUpdate() },
                     onDownloadUpdate = viewModel::downloadAppUpdate,
                     onInstallUpdate = viewModel::installDownloadedApk,

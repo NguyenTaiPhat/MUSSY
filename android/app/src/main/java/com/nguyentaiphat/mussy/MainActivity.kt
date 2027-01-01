@@ -2,6 +2,7 @@ package com.nguyentaiphat.mussy
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
@@ -16,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -28,6 +30,7 @@ import com.nguyentaiphat.mussy.core.designsystem.theme.rememberDynamicAccentColo
 import com.nguyentaiphat.mussy.core.model.AppearanceSettings
 import com.nguyentaiphat.mussy.core.model.BackgroundMode
 import com.nguyentaiphat.mussy.core.model.MussyThemeMode
+import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
 import com.nguyentaiphat.mussy.navigation.MussyRootShell
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -42,6 +45,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var playbackController: PlaybackController
     @Inject lateinit var userPreferencesStore: UserPreferencesStore
+    @Inject lateinit var apkUpdater: MussyApkUpdater
+
+    private val openUpdateSheetSignal = mutableIntStateOf(0)
 
     @Volatile
     private var volumeKeySkipEnabled: Boolean = false
@@ -62,6 +68,7 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         requestNotificationPermissionIfNeeded()
+        handleUpdateIntent(intent)
         playbackController.restoreLastSession()
         lifecycleScope.launch {
             userPreferencesStore.volumeKeySkipEnabled.collect { enabled ->
@@ -124,8 +131,28 @@ class MainActivity : ComponentActivity() {
                 MussyRootShell(
                     playbackController = playbackController,
                     userPreferencesStore = userPreferencesStore,
+                    apkUpdater = apkUpdater,
+                    openUpdateSignal = openUpdateSheetSignal.intValue,
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        apkUpdater.resumePendingInstallIfPermitted()
+    }
+
+    private fun handleUpdateIntent(incoming: Intent?) {
+        if (incoming?.getBooleanExtra(MussyApkUpdater.EXTRA_OPEN_UPDATE_SHEET, false) == true) {
+            incoming.removeExtra(MussyApkUpdater.EXTRA_OPEN_UPDATE_SHEET)
+            openUpdateSheetSignal.intValue += 1
         }
     }
 

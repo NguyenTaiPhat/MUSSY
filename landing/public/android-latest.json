@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "versionCode": 11,
+  "tag": "android-v1.0.0",
+  "publishedAt": "2027-01-01T08:50:00Z",
+  "titleVi": "Mussy Android v1.0.0 — Bản Phát Hành Chính Thức",
+  "titleEn": "Mussy Android v1.0.0 — Official Release",
+  "notesVi": "• Tự động thông báo & cập nhật 1 chạm ngay trong ứng dụng (OTA + xác thực SHA-256 + kiểm tra nền mỗi 12 giờ)\n• Bộ máy Lời bài hát 6 nguồn song song (YTM Timed Lyrics, SimpMusic, LRCLIB, NetEase, YouTube CC) + tự bù Intro MV SponsorBlock, co giãn Slowed/Sped-Up, 1-Tap Anchor Sync & tự bù trễ Bluetooth\n• Siêu mượt 120Hz thực sự: nền động 0 recomposition, Coil3 128 MB, pre-resolve OPUS bài kế tiếp & ART Baseline Profile\n• Biến hình Trình phát MiniPlayer↔Player, màu nhấn thích ứng WCAG, vuốt dòng nhạc, Sound Studio DSP 32-bit, Recap Studio, Đồng bộ LAN/JSON & 4 Widget Glance",
+  "notesEn": "• 1-tap in-app OTA auto-updates with SHA-256 verification & 12h background update alerts\n• Parallel 6-source lyrics engine (YTM Timed Lyrics, SimpMusic, LRCLIB, NetEase, YouTube CC) + SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth latency sync\n• True 120Hz performance: zero-recomposition ambient/waveform, 128 MB Coil3 cache, next-track OPUS pre-resolve & ART Baseline Profile\n• Spring MiniPlayer↔Player morphing, WCAG Dynamic Accent, swipeable track rows, 32-bit Sound Studio DSP, Recap Studio, LAN/JSON Sync & 4 Glance Widgets",
+  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.0-release.apk",
+  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.0/Mussy-v1.0.0-release.apk",
+  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.0",
+  "sizeBytes": 4524987,
+  "sha256": "cba0b8cf9e124ec2f2613246687468f49eab73c12312d732c86a891277413fa4"
+}

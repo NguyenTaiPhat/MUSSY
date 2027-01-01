@@ -9,16 +9,16 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 export const ANDROID_LATEST_RELEASE = {
-  version: "1.1.1",
-  tag: "v1.1.1",
-  releaseTag: "android-v1.1.1",
-  versionCode: 10,
-  publishedAt: "2026-12-31T21:15:00Z",
-  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.1`,
+  version: "1.0.0",
+  tag: "v1.0.0",
+  releaseTag: "android-v1.0.0",
+  versionCode: 11,
+  publishedAt: "2027-01-01T08:30:00Z",
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
   asset: {
-    name: "Mussy-v1.1.1-release.apk",
-    url: "./downloads/Mussy-v1.1.1-release.apk",
-    sizeBytes: 4_492_036,
+    name: "Mussy-v1.0.0-release.apk",
+    url: "./downloads/Mussy-v1.0.0-release.apk",
+    sizeBytes: 4_524_987,
     downloadCount: 0,
     format: "apk" as const,
   },
@@ -26,69 +26,69 @@ export const ANDROID_LATEST_RELEASE = {
 
 export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
   {
-    version: "1.1.1",
-    tag: "android-v1.1.1",
-    publishedAt: "2026-12-31T21:15:00Z",
+    version: "1.0.0",
+    tag: "android-v1.0.0",
+    publishedAt: "2027-01-01T08:30:00Z",
     title: {
-      vi: "Mussy Android v1.1.1 — Lời bài hát siêu chuẩn nhịp 6 nguồn, Tự bù MV & Bluetooth Sync",
-      en: "Mussy Android v1.1.1 — 6-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
+      vi: "Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (OTA 1 chạm, 120Hz & Lời 6 nguồn)",
+      en: "Mussy Android v1.0.0 — Official Release (1-Tap OTA, 120Hz & 6-Source Lyrics)",
     },
     summary: {
-      vi: "Đại tu toàn bộ hệ thống Lời bài hát: đua song song 6 nguồn tăng độ phủ lên ~95%+, tự bù đoạn intro MV qua SponsorBlock, tự co giãn nhịp cho nhạc Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp ngay (1-Tap Anchor Sync) và tự bù trễ tai nghe Bluetooth.",
-      en: "Complete lyrics engine overhaul: parallel 6-source race for ~95%+ song coverage, automatic SponsorBlock MV intro offset, Slowed/Sped-Up proportional time-scaling, long-press 1-Tap Anchor Sync, and automatic Bluetooth latency compensation.",
+      vi: "Bản phát hành chính thức v1.0.0 hoàn thiện toàn diện sau các bản thử nghiệm Beta: bổ sung hệ thống tự động thông báo & cập nhật 1 chạm trong app (OTA + thông báo nền 12h + xác thực SHA-256), tối ưu 120Hz thực sự và bộ máy Lời bài hát siêu chuẩn nhịp 6 nguồn.",
+      en: "Official v1.0.0 production release consolidating every Beta milestone: introduces 1-tap in-app OTA auto-updates (12h background alerts + SHA-256 verification), true 120Hz smoothness, and the parallel 6-source Ultra-Sync Lyrics engine.",
     },
     highlights: [
       {
-        vi: "Đua song song 6 nguồn (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh) ưu tiên khớp nhịp tuyệt đối",
-        en: "Parallel 6-source race (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh) ranked for exact sync",
+        vi: "Tự động thông báo & cập nhật 1 chạm ngay trong ứng dụng (OTA tốc độ cao, xác thực SHA-256 & kiểm tra nền 12h)",
+        en: "1-tap in-app OTA auto-updates (rate-limit-free manifest, SHA-256 verification & 12h background alerts)",
       },
       {
-        vi: "Tự bù lệch Intro MV qua SponsorBlock & tự co giãn tỷ lệ nhịp cho nhạc Slowed + Reverb / Sped Up / Nightcore",
-        en: "Automatic SponsorBlock MV intro compensation & proportional timeScale for Slowed + Reverb / Sped Up / Nightcore",
+        vi: "Bộ máy Lời bài hát 6 nguồn song song + tự bù Intro MV SponsorBlock, co giãn Slowed/Sped-Up, 1-Tap Anchor Sync & Bluetooth Sync",
+        en: "Parallel 6-source lyrics engine + SponsorBlock MV auto-offset, Slowed/Sped-Up scaling, 1-Tap Anchor Sync & Bluetooth Sync",
       },
       {
-        vi: "Nhấn giữ 1 chạm khóa nhịp (1-Tap Anchor Sync ±0.05s), chỉnh tinh ±0.1s & tự bù trễ tai nghe Bluetooth (−180ms)",
-        en: "Long-press 1-Tap Anchor Sync (±0.05s), fine ±0.1s steppers & automatic Bluetooth audio latency sync (−180ms)",
+        vi: "Kiến trúc 120Hz (0 recomposition nền động + ART Baseline Profile + Pre-resolve OPUS), biến hình Player & Sound Studio DSP 32-bit",
+        en: "True 120Hz pipeline (zero-recomposition ambient + ART Baseline Profile + OPUS pre-resolve), Player Morph & 32-bit Sound Studio DSP",
       },
     ],
     changes: [
       {
         category: "feature",
         text: {
-          vi: "Đua song song 6 nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB kèm biến thể V-Pop/tách nghệ sĩ chính, NetEase YRC/LRC, YouTube TimedText Captions json3 & Lyrics.ovh) với bảng điểm tổng hợp ưu tiên bản khớp videoId và độ dài ≤ 2s.",
-          en: "Parallel 6-source lyrics engine (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB with V-Pop/primary-artist variants, NetEase YRC/LRC, YouTube TimedText json3 captions & Lyrics.ovh) ranked globally for videoId and ≤2s duration accuracy.",
+          vi: "Hệ thống tự động cập nhật OTA 1 chạm trong ứng dụng: tự kiểm tra manifest tốc độ cao mỗi lần mở app, hiện bảng cập nhật kèm % tải, xác thực SHA-256, tự tiếp tục cài đặt sau khi cấp quyền nguồn và gửi thông báo nền định kỳ mỗi 12 giờ qua WorkManager.",
+          en: "1-tap in-app OTA Auto-Updater: checks a fast rate-limit-free manifest on launch, opens an inline update sheet with live progress & SHA-256 verification, auto-resumes install after granting source permission, and runs 12h background checks via WorkManager.",
         },
       },
       {
         category: "feature",
         text: {
-          vi: "Tự động bù lệch Intro MV nhờ kết hợp SponsorBlock (music_offtopic / intro) với độ chênh độ dài MV vs bản Audio, đồng thời tự co giãn tỷ lệ thời gian (timeScale) cho các bản Slowed + Reverb / Sped Up / Nightcore.",
-          en: "Automatic MV intro offset compensation by correlating SponsorBlock (music_offtopic / intro) with MV-vs-studio duration delta, plus proportional timeScale adjustment for Slowed + Reverb / Sped Up / Nightcore tracks.",
-        },
-      },
-      {
-        category: "ui",
-        text: {
-          vi: "Khớp nhịp 1 chạm (1-Tap Anchor Sync): nhấn giữ bất kỳ câu nào ca sĩ đang hát → bấm Khớp ngay để khóa lời chính xác tới 0.05s (±45s); nâng cấp thanh chỉnh tinh ±0.1s / ±0.5s, nút tải lại lời, badge trạng thái đồng bộ và chế độ Tự cuộn cho lời phẳng.",
-          en: "1-Tap Anchor Sync: long-press the lyric line being sung to lock beat to 0.05s precision (±45s), paired with ±0.1s/±0.5s steppers, one-tap lyrics refresh, clear sync badges, and Auto-Pace scroll for plain lyrics.",
+          vi: "Đua song song 6 nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB, NetEase YRC/LRC, YouTube Captions json3 & Lyrics.ovh) + tự bù Intro MV qua SponsorBlock, co giãn nhịp Slowed/Sped-Up, nhấn giữ 1 chạm khóa nhịp (±0.05s) và tự bù trễ tai nghe Bluetooth (−180ms).",
+          en: "Parallel 6-source lyrics race (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube json3 captions & Lyrics.ovh) plus SponsorBlock MV intro offset, Slowed/Sped-Up time-scaling, long-press 1-Tap Anchor Sync (±0.05s), and automatic Bluetooth latency sync (−180ms).",
         },
       },
       {
         category: "system",
         text: {
-          vi: "Tự động phát hiện đầu ra tai nghe/loa Bluetooth (A2DP/BLE) bằng AudioManager để tự lùi lời bài hát bù trễ không dây (mặc định −180ms, chọn nhanh 100–350ms trong Cài đặt).",
-          en: "Automatic Bluetooth A2DP/BLE output monitoring via AudioManager for wireless latency lyrics compensation (−180ms default, configurable 100–350ms in Settings).",
+          vi: "Tối ưu 120Hz toàn app: khử hoàn toàn recompose nền động/Aurora/sóng nhạc, tách luồng PlaybackProgress, Coil3 cache 128 MB, tự pre-resolve luồng OPUS bài kế tiếp và nhúng sẵn ART Baseline Profile (baseline.prof) trong bản Release ký số tối ưu R8.",
+          en: "App-wide 120Hz architecture: zero-recomposition ambient/aurora/waveform, decoupled PlaybackProgress flow, 128 MB Coil3 cache, automatic next-track OPUS pre-resolution, and embedded ART Baseline Profile inside the signed R8 Release APK.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Biến hình ảnh bìa & khung kính MiniPlayer↔Player có lò xo (SharedTransitionLayout + Predictive Back Android 14–16), màu nhấn thích ứng WCAG, vuốt dòng bài hát (Phát tiếp / Thích), 12 thẻ thể loại 3 ảnh bay GPU, Sound Studio DSP 32-bit, Recap Studio, Đồng bộ LAN QR + JSON, 4 Widget Glance & Android Auto.",
+          en: "Spring Shared Element MiniPlayer↔Player morphing (SharedTransitionLayout + Android 14–16 Predictive Back), WCAG Dynamic Accent, swipeable track rows, 12 GPU floating 3-cover genre cards, 32-bit Sound Studio DSP, Recap Studio, Wi-Fi LAN QR + JSON sync, 4 Glance Widgets & Android Auto.",
         },
       },
       {
         category: "fix",
         text: {
-          vi: "Khắc phục triệt để tình trạng bản karaoke YRC lệch độ dài 15s thắng bản LRC khớp nhịp, sửa trôi nhịp trên nhạc Slowed/Sped-Up và giảm độ trễ tải lời khi nguồn đầu timeout nhờ đua song song.",
-          en: "Fixed 15s-mismatched YRC karaoke outranking exact-duration LRC, fixed progressive drift on Slowed/Sped-Up tracks, and eliminated slow lyric stalls via parallel provider racing.",
+          vi: "Tổng hợp toàn bộ bản vá ổn định từ chu kỳ Beta: sửa lỗi kẹt khi bấm Trang chủ từ Cài đặt, loại bỏ lỗi hủy tìm kiếm khi gõ nhanh, chống chồng màn hình khi bấm chuyển tab liên tục và chặn bản karaoke lệch độ dài thắng bản khớp nhịp.",
+          en: "Includes all stability fixes from the Beta cycle: resolved Settings-to-Home navigation lock, eliminated rapid-typing search cancellation flashes, stopped rapid tab-switch screen stacking, and prevented mismatched-duration karaoke from outranking exact-sync lyrics.",
         },
       },
     ],
-    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.1`,
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
     assets: {
       exe: null,
       msi: null,
@@ -98,20 +98,85 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     isLatest: true,
   },
   {
-    version: "1.1.0",
-    tag: "android-v1.1.0",
-    publishedAt: "2026-12-31T14:25:00Z",
+    version: "0.9.0-beta",
+    tag: "v0.9.0-beta",
+    publishedAt: "2026-12-31T21:15:00Z",
     title: {
-      vi: "Mussy Android v1.1.0 — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng",
-      en: "Mussy Android v1.1.0 — 120Hz Performance, Player Morph & Dynamic Accent",
+      vi: "Beta v0.9.0-beta — Lời bài hát siêu chuẩn nhịp 6 nguồn, Tự bù MV & Bluetooth Sync",
+      en: "Beta v0.9.0-beta — 6-Source Ultra-Sync Lyrics, MV Auto-Offset & Bluetooth Sync",
     },
     summary: {
-      vi: "Đại tu toàn diện độ mượt 120Hz (nền động 0 recomposition, tách luồng tiến trình, Coil3 cache 128 MB, pre-resolve bài kế tiếp & ART Baseline Profile) kèm biến hình bìa nhạc MiniPlayer↔Player, màu nhấn thích ứng theo bìa, vuốt dòng nhạc, Pull-to-Refresh và nút Thả tim trên màn hình khóa.",
-      en: "End-to-end 120Hz performance upgrade (zero-recomposition ambient/aurora/waveform, decoupled progress flow, 128 MB Coil3 cache, next-track OPUS pre-resolve & ART Baseline Profile) plus Shared Element Player Morph, WCAG Dynamic Accent, swipeable track rows, Pull-to-Refresh, and lockscreen Like button.",
+      vi: "Bản thử nghiệm đại tu toàn bộ bộ máy Lời bài hát (nay đã tích hợp vào bản chính thức v1.0.0): đua song song 6 nguồn, tự bù intro MV SponsorBlock, co giãn nhịp Slowed/Sped-Up, 1-Tap Anchor Sync và tự bù trễ tai nghe Bluetooth.",
+      en: "Beta lyrics engine overhaul (now consolidated into official v1.0.0): parallel 6-source race, SponsorBlock MV intro offset, Slowed/Sped-Up proportional time-scaling, long-press 1-Tap Anchor Sync, and automatic Bluetooth latency compensation.",
     },
     highlights: [
       {
-        vi: "Kiến trúc 120Hz thực sự: 0 recomposition nền động/sóng nhạc, pre-resolve OPUS bài kế tiếp & ART Baseline Profile",
+        vi: "Đua song song 6 nguồn (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh)",
+        en: "Parallel 6-source race (YTM Timed Lyrics, SimpMusic videoId, LRCLIB, NetEase, YouTube CC & Lyrics.ovh)",
+      },
+      {
+        vi: "Tự bù lệch Intro MV qua SponsorBlock & tự co giãn tỷ lệ nhịp cho nhạc Slowed / Sped Up / Nightcore",
+        en: "Automatic SponsorBlock MV intro offset & proportional timeScale for Slowed / Sped Up / Nightcore",
+      },
+      {
+        vi: "Khớp nhịp 1 chạm (1-Tap Anchor Sync ±0.05s) & tự bù trễ tai nghe Bluetooth (−180ms)",
+        en: "Long-press 1-Tap Anchor Sync (±0.05s) & automatic Bluetooth latency sync (−180ms)",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Đua song song 6 nguồn lời bài hát (YouTube Music ANDROID_MUSIC Timed Lyrics, SimpMusic theo videoId, LRCLIB, NetEase YRC/LRC, YouTube TimedText Captions json3 & Lyrics.ovh) với bảng điểm ưu tiên độ khớp tuyệt đối theo videoId và độ dài ≤ 2s.",
+          en: "Parallel 6-source lyrics engine (YouTube Music ANDROID_MUSIC Timed Lyrics, videoId-keyed SimpMusic, LRCLIB, NetEase YRC/LRC, YouTube TimedText json3 captions & Lyrics.ovh) ranked globally for videoId and ≤2s duration accuracy.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Khớp nhịp 1 chạm (1-Tap Anchor Sync): nhấn giữ câu ca sĩ đang hát → bấm Khớp ngay để khóa nhịp chính xác tới 0.05s (±45s), kèm thanh chỉnh tinh ±0.1s/±0.5s và chế độ Tự cuộn cho lời phẳng.",
+          en: "1-Tap Anchor Sync: long-press the lyric line being sung to lock beat to 0.05s precision (±45s), paired with ±0.1s/±0.5s steppers and Auto-Pace scroll for plain lyrics.",
+        },
+      },
+      {
+        category: "system",
+        text: {
+          vi: "Tự phát hiện đầu ra tai nghe/loa Bluetooth (A2DP/BLE) để lùi lời bài hát bù trễ không dây (−180ms mặc định, tùy chỉnh 100–350ms trong Cài đặt).",
+          en: "Automatic Bluetooth A2DP/BLE output monitoring for wireless latency lyrics compensation (−180ms default, configurable 100–350ms in Settings).",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Khắc phục tình trạng bản karaoke YRC lệch độ dài 15s thắng bản LRC khớp nhịp và sửa trôi nhịp trên nhạc Slowed/Sped-Up.",
+          en: "Fixed 15s-mismatched YRC karaoke outranking exact-duration LRC and fixed progressive drift on Slowed/Sped-Up tracks.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: null,
+    },
+    totalDownloads: 0,
+    isLatest: false,
+  },
+  {
+    version: "0.8.0-beta",
+    tag: "v0.8.0-beta",
+    publishedAt: "2026-12-31T14:25:00Z",
+    title: {
+      vi: "Beta v0.8.0-beta — Siêu mượt 120Hz, Biến hình Trình phát & Màu nhấn thích ứng",
+      en: "Beta v0.8.0-beta — 120Hz Performance, Player Morph & Dynamic Accent",
+    },
+    summary: {
+      vi: "Bản thử nghiệm đại tu độ mượt 120Hz (nay đã tích hợp vào bản chính thức v1.0.0): nền động 0 recomposition, ART Baseline Profile, biến hình bìa nhạc MiniPlayer↔Player, màu nhấn WCAG, vuốt dòng nhạc và nút Thả tim màn khóa.",
+      en: "Beta 120Hz performance upgrade (now consolidated into official v1.0.0): zero-recomposition ambient/waveform, ART Baseline Profile, Shared Element Player Morph, WCAG Dynamic Accent, swipeable track rows, and lockscreen Like.",
+    },
+    highlights: [
+      {
+        vi: "Kiến trúc 120Hz: 0 recomposition nền động/sóng nhạc, pre-resolve OPUS bài kế tiếp & ART Baseline Profile",
         en: "True 120Hz architecture: zero-recomposition ambient/waveform, next-track OPUS pre-resolve & ART Baseline Profile",
       },
       {
@@ -119,7 +184,7 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
         en: "Spring Shared Element MiniPlayer↔Player morphing, live drag-to-dismiss & Android 14–16 Predictive Back",
       },
       {
-        vi: "Màu nhấn thích ứng theo bìa nhạc (WCAG), vuốt dòng bài hát (Phát tiếp theo / Thích), Pull-to-Refresh & nút Tim màn khóa",
+        vi: "Màu nhấn thích ứng WCAG, vuốt dòng bài hát (Phát tiếp / Thích), Pull-to-Refresh & nút Tim màn khóa",
         en: "WCAG Dynamic Accent, swipeable track actions (Play Next / Like), Pull-to-Refresh & lockscreen Like action",
       },
     ],
@@ -127,79 +192,52 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
       {
         category: "system",
         text: {
-          vi: "Khử hoàn toàn recompose 60–120Hz trên AmbientTrackBackdrop, LiquidAuroraOverlay và MiniAudioWaveform (đưa toàn bộ hoạt ảnh vào pha vẽ graphicsLayer/Canvas + downsample ảnh nền blur xuống 128px).",
-          en: "Eliminated 60–120Hz recomposition loops across AmbientTrackBackdrop, LiquidAuroraOverlay, and MiniAudioWaveform (draw-phase graphicsLayer/Canvas + 128px downsampled ambient blur).",
-        },
-      },
-      {
-        category: "system",
-        text: {
-          vi: "Tách luồng PlaybackProgress (positionMs / durationMs / crossfade) khỏi state tổng để MainActivity, MussyNavHost và các màn hình danh sách không bị vẽ lại mỗi 120ms khi nhạc đang phát.",
-          en: "Decoupled high-frequency PlaybackProgress ticks from root PlaybackUiState so MainActivity, NavHost, and list screens never recompose every 120ms during playback.",
-        },
-      },
-      {
-        category: "system",
-        text: {
-          vi: "Cấu hình Coil3 SingletonImageLoader (RAM 25% + Disk 128 MB + prefetch bìa bài tiếp theo), tự pre-resolve sẵn URL OPUS cho bài kế tiếp (~20s trước khi hết bài) và nhúng ART Baseline Profile (baseline.prof) + Compose Stability config.",
-          en: "Configured Coil3 SingletonImageLoader (25% RAM + 128 MB disk cache + next-cover prefetch), added automatic next-track OPUS stream pre-resolution, and embedded ART Baseline Profile + Compose stability config.",
+          vi: "Khử hoàn toàn recompose 60–120Hz trên AmbientTrackBackdrop, LiquidAuroraOverlay và MiniAudioWaveform, tách PlaybackProgress flow, cấu hình Coil3 128 MB + pre-resolve OPUS + ART Baseline Profile.",
+          en: "Eliminated 60–120Hz recomposition loops across ambient/aurora/waveform, decoupled PlaybackProgress flow, configured 128 MB Coil3 cache, OPUS pre-resolution, and embedded ART Baseline Profile.",
         },
       },
       {
         category: "ui",
         text: {
-          vi: "Hiệu ứng biến hình ảnh bìa & khung kính (SharedTransitionLayout) giữa MiniPlayer và Trình phát đầy đủ, kéo xuống đóng mượt theo ngón tay và hỗ trợ cử chỉ vuốt lùi Predictive Back chuẩn Android 14–16.",
-          en: "Added spring Shared Element cover & container morphing (SharedTransitionLayout) between MiniPlayer and Expanded Player, live drag-to-dismiss physics, and native Android 14–16 Predictive Back.",
+          vi: "Hiệu ứng biến hình ảnh bìa & khung kính (SharedTransitionLayout) giữa MiniPlayer và Trình phát đầy đủ, kéo xuống đóng mượt và hỗ trợ Predictive Back Android 14–16.",
+          en: "Spring Shared Element cover & container morphing between MiniPlayer and Expanded Player, live drag-to-dismiss physics, and native Android 14–16 Predictive Back.",
         },
       },
       {
         category: "feature",
         text: {
-          vi: "Màu nhấn thích ứng theo ảnh bìa (Dynamic Accent) chuẩn tương phản WCAG cho cả chế độ Sáng/Tối — tùy chọn bật/tắt kèm chấm màu xem trước ngay trong Cài đặt.",
-          en: "Added WCAG contrast-safe artwork Dynamic Accent for both Dark and Light modes, toggleable with a live color swatch right inside Settings.",
-        },
-      },
-      {
-        category: "feature",
-        text: {
-          vi: "Cử chỉ vuốt trên dòng bài hát (vuốt phải Phát tiếp theo, vuốt trái Thích/Bỏ thích có rung haptic) khắp Khám phá, Tìm kiếm, Thư viện & Playlist, hiệu ứng tim nảy lò xo, Pull-to-Refresh và nút Thả tim trực tiếp trên Thông báo / Màn hình khóa.",
-          en: "Added swipeable track rows (swipe right Play Next, swipe left Like/Unlike with haptics) across Explore, Search, Library & Playlists, spring-pop heart animation, Pull-to-Refresh, and a live Media3 notification/lockscreen Like action.",
+          vi: "Màu nhấn thích ứng WCAG theo ảnh bìa, cử chỉ vuốt dòng bài hát (Phát tiếp / Thích kèm haptic), tim nảy lò xo, Pull-to-Refresh và nút Thả tim trên Thông báo / Màn hình khóa.",
+          en: "WCAG artwork Dynamic Accent, swipeable track rows with haptics, spring-pop heart animation, Pull-to-Refresh, and Media3 notification/lockscreen Like action.",
         },
       },
       {
         category: "fix",
         text: {
-          vi: "Sửa lỗi kẹt khi bấm Trang chủ từ màn Cài đặt, vá lỗi hiện thông báo 'StandaloneCoroutine was cancelled' khi gõ tìm kiếm nhanh và cập nhật trình kiểm tra bản mới trong app nhận đúng các release android-v*.",
-          en: "Fixed navigation getting stuck when tapping Home from Settings, eliminated 'StandaloneCoroutine was cancelled' errors during rapid search input, and updated the in-app APK updater to resolve android-v* releases.",
+          vi: "Sửa lỗi kẹt khi bấm Trang chủ từ màn Cài đặt và vá lỗi hiện thông báo hủy coroutine khi gõ tìm kiếm nhanh.",
+          en: "Fixed navigation getting stuck when tapping Home from Settings and eliminated cancellation flash errors during rapid search input.",
         },
       },
     ],
-    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.1.0`,
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.0`,
     assets: {
       exe: null,
       msi: null,
-      apk: {
-        name: "Mussy-v1.1.0-release.apk",
-        url: `${GITHUB_RELEASES_URL}/download/android-v1.1.0/Mussy-v1.1.0-release.apk`,
-        sizeBytes: 4_459_268,
-        downloadCount: 0,
-        format: "apk",
-      },
+      apk: null,
     },
     totalDownloads: 0,
     isLatest: false,
   },
   {
-    version: "1.0.0",
-    tag: "android-v1.0.0",
+    version: "0.7.0-beta",
+    tag: "v0.7.0-beta",
     publishedAt: "2026-12-31T10:10:00Z",
     title: {
-      vi: "Mussy Android v1.0.0 — Bản phát hành chính thức (APK ký số 4.2 MB)",
-      en: "Mussy Android v1.0.0 — Initial Native Release (Signed 4.2 MB APK)",
+      vi: "Beta v0.7.0-beta — Chọn gu lần đầu, 12 Thẻ thể loại bay, Sound Studio & Recap",
+      en: "Beta v0.7.0-beta — Taste Onboarding, Floating Genre Cards, Sound Studio & Recap",
     },
     summary: {
-      vi: "Ứng dụng Android Native xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: chọn gu nghe nhạc lần đầu, 12 thẻ thể loại 3 ảnh bìa bay bồng trên GPU, chuyển trang lướt ngang mượt, lời đồng bộ LRCLIB và Sound Studio DSP 32-bit.",
-      en: "Native Android music app crafted with Kotlin, Jetpack Compose & Media3: first-run taste onboarding, 12 GPU-animated floating cover genre cards, horizontal slide page transitions, LRCLIB synced lyrics, and 32-bit Sound Studio DSP.",
+      vi: "Bản thử nghiệm nền tảng Android Native Kotlin + Jetpack Compose + Media3 (nay đã hoàn thiện thành bản chính thức v1.0.0): chọn gu nghe nhạc 3 bước, 12 thẻ thể loại 3 ảnh bay GPU, chuyển trang lướt ngang, Sound Studio DSP 32-bit và Recap Studio.",
+      en: "Foundational native Android beta built in Kotlin, Jetpack Compose & Media3 (now graduated into official v1.0.0): 3-step taste onboarding, 12 GPU floating cover genre cards, horizontal slide transitions, 32-bit Sound Studio DSP, and Recap Studio.",
     },
     highlights: [
       {
@@ -211,72 +249,30 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
         en: "12 multi-layer GPU floating cover genre cards & full-width horizontal slide page transitions",
       },
       {
-        vi: "Sound Studio DSP 32-bit (Stereo Delay, Reverb, Bass Boost, EQ 5 băng tần), lời đồng bộ LRCLIB & nguồn phát OPUS",
-        en: "32-bit Sound Studio DSP (Stereo Delay, Reverb, Bass Boost, 5-band EQ), LRCLIB synced lyrics & OPUS audio",
+        vi: "Sound Studio DSP 32-bit, Recap Studio, Đồng bộ LAN/JSON, Car Mode & 4 Widget màn hình chính",
+        en: "32-bit Sound Studio DSP, Recap Studio, LAN/JSON Sync, Car Mode & 4 Home Widgets",
       },
     ],
     changes: [
       {
         category: "feature",
         text: {
-          vi: "Chọn gu âm nhạc lần đầu (Onboarding 3 bước: Nghệ sĩ thịnh hành, 12 Thể loại và 3–5 Bài hát yêu thích) tự động sắp xếp 8 bài Nghe nhanh đa dạng nghệ sĩ, kèm nút Chọn lại gu ngay trên Trang chủ.",
-          en: "First-run 3-step Taste Onboarding (Trending Artists, 12 Genres, and 3–5 Favorite Songs) with diversity-aware ranking for 2×4 Quick Picks and a one-tap Retake button on Home.",
-        },
-      },
-      {
-        category: "feature",
-        text: {
-          vi: "Đồng bộ tài khoản YouTube Music trực tiếp: Trang chủ đề xuất, Bài hát đã thích, Playlist, Tìm kiếm nghệ sĩ chính xác, Trang Nghệ sĩ chi tiết và đồng bộ nút Thích hai chiều.",
-          en: "Direct YouTube Music sync: personalized Home, Liked songs, Playlists, accurate Artist search, full Artist pages, and two-way Like sync.",
-        },
-      },
-      {
-        category: "feature",
-        text: {
-          vi: "Sound Studio DSP 32-bit gốc trên Android Media3 với núm xoay trực quan cho Độ vang (Reverb), Stereo Delay, Tăng Bass, EQ 5 băng tần và Crossfade chuyển bài mượt.",
-          en: "Native 32-bit Sound Studio DSP on Android Media3 featuring tactile rotary knobs for Reverb, Stereo Delay, Bass Boost, 5-band Equalizer, and smooth Crossfade.",
-        },
-      },
-      {
-        category: "feature",
-        text: {
-          vi: "Lời bài hát đồng bộ LRCLIB tích hợp ngay bên dưới màn hình Đang phát, tự cuộn mượt theo từng câu hát, chạm tua trực tiếp và chỉnh lệch ±0.5s.",
-          en: "Auto-scrolling line-by-line LRCLIB synced lyrics placed directly below Now Playing with tap-to-seek and ±0.5s offset calibration.",
+          vi: "Chọn gu âm nhạc lần đầu (3 bước), đồng bộ tài khoản YouTube Music 2 chiều, Sound Studio DSP 32-bit (Reverb, Stereo Delay, 10-Band EQ, AutoEQ, Crossfade), Recap Studio, Đồng bộ LAN QR & 4 Widget Glance.",
+          en: "3-step first-run Taste Onboarding, two-way YouTube Music sync, 32-bit Sound Studio DSP (Reverb, Stereo Delay, 10-Band EQ, AutoEQ, Crossfade), Recap Studio, Wi-Fi LAN QR sync & 4 Glance Widgets.",
         },
       },
       {
         category: "ui",
         text: {
-          vi: "Thẻ thể loại 3 ảnh bìa nghiêng bay bồng đa tầng cho đủ 12 thể loại chuyển động trên GPU (0 recomposition) dùng đồng nhất ở cả Khám phá lẫn Bước 2 Onboarding.",
-          en: "Multi-layer GPU floating 3-cover genre cards across all 12 genres (zero recomposition), shared across Explore and Onboarding Step 2.",
-        },
-      },
-      {
-        category: "ui",
-        text: {
-          vi: "Hiệu ứng chuyển trang lướt ngang toàn khung (230–260ms) giữa 4 tab chính, màn chi tiết và các bước Onboarding; hiệu ứng 2 thẻ tự trao đổi mượt ở 5 giây cuối bài hát.",
-          en: "Full-width edge-to-edge horizontal slide page transitions (230–260ms) across tabs, detail views, and onboarding steps, plus continuous 2-card end-of-track auto-exchange.",
-        },
-      },
-      {
-        category: "ui",
-        text: {
-          vi: "Nền động ambient theo ảnh bìa cho cả Sáng/Tối (theo hệ thống hoặc tùy chọn) với vòng chỉnh độ đục & độ nhòe, Skeleton Loader không dùng vòng xoay, Car Mode, Recap và 4 Widget màn hình chính.",
-          en: "Artwork-reactive Dark/Light ambient backdrop (following system by default) with circular opacity & blur dials, Skeleton loading throughout, Car Mode, Recap, and 4 Android Home Widgets.",
+          vi: "Thẻ thể loại 3 ảnh bìa bay đa tầng trên GPU, hiệu ứng chuyển trang lướt ngang (230–260ms), vòng chỉnh độ đục/độ nhòe kính và Skeleton Loader toàn app.",
+          en: "Multi-layer GPU floating 3-cover genre cards, horizontal slide transitions (230–260ms), circular opacity/blur dials, and app-wide Skeleton loading.",
         },
       },
       {
         category: "fix",
         text: {
-          vi: "Sửa triệt để lỗi chồng nhiều màn hình trong suốt khi bấm chuyển tab liên tục, lỗi cắt chữ khi chuyển bài nhanh và loại bỏ hồ sơ người dùng cá nhân khỏi kết quả tìm kiếm nghệ sĩ.",
-          en: "Eliminated transparent screen stacking during rapid tab switching, fixed text clipping on rapid track skips, and filtered user profile channels out of artist search results.",
-        },
-      },
-      {
-        category: "system",
-        text: {
-          vi: "Đóng gói APK Release ký số (versionCode 7) tối ưu R8 + ShrinkResources chỉ ~4.2 MB, ưu tiên luồng OPUS tiết kiệm pin/dữ liệu và phát nền ổn định qua MediaSessionService (Android 8.0+ / API 26+).",
-          en: "Signed R8 + ShrinkResources Release APK (versionCode 7) at ~4.2 MB with power-efficient OPUS streaming and resilient background playback via MediaSessionService (Android 8.0+ / API 26+).",
+          vi: "Sửa triệt để lỗi chồng nhiều màn hình trong suốt khi bấm chuyển tab liên tục và lọc sạch hồ sơ cá nhân khỏi kết quả tìm kiếm nghệ sĩ.",
+          en: "Eliminated transparent screen stacking during rapid tab switching and filtered user profile channels out of artist search results.",
         },
       },
     ],
@@ -284,13 +280,7 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     assets: {
       exe: null,
       msi: null,
-      apk: {
-        name: "Mussy-v1.0.0-release.apk",
-        url: `${GITHUB_RELEASES_URL}/download/android-v1.0.0/Mussy-v1.0.0-release.apk`,
-        sizeBytes: 4_408_804,
-        downloadCount: 0,
-        format: "apk",
-      },
+      apk: null,
     },
     totalDownloads: 0,
     isLatest: false,

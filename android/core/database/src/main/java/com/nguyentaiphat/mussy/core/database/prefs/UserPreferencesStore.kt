@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nguyentaiphat.mussy.core.model.AppearanceSettings
@@ -87,6 +88,22 @@ class UserPreferencesStore @Inject constructor(
 
     val lyricsBtOffsetMs: Flow<Int> = dataStore.data.map { prefs ->
         (prefs[KEY_LYRICS_BT_OFFSET_MS] ?: 180).coerceIn(0, 450)
+    }
+
+    val autoUpdateCheckEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_AUTO_UPDATE_CHECK] ?: true
+    }
+
+    val dismissedUpdateTag: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_DISMISSED_UPDATE_TAG].orEmpty()
+    }
+
+    val lastUpdateCheckMs: Flow<Long> = dataStore.data.map { prefs ->
+        prefs[KEY_LAST_UPDATE_CHECK_MS] ?: 0L
+    }
+
+    val lastNotifiedUpdateTag: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_LAST_NOTIFIED_UPDATE_TAG].orEmpty()
     }
 
     val tasteProfile: Flow<UserTasteProfile> = dataStore.data.map { prefs ->
@@ -172,6 +189,22 @@ class UserPreferencesStore @Inject constructor(
         dataStore.edit { it[KEY_LYRICS_BT_OFFSET_MS] = ms.coerceIn(0, 450) }
     }
 
+    suspend fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_UPDATE_CHECK] = enabled }
+    }
+
+    suspend fun setDismissedUpdateTag(tag: String) {
+        dataStore.edit { it[KEY_DISMISSED_UPDATE_TAG] = tag }
+    }
+
+    suspend fun setLastUpdateCheckMs(tsMs: Long) {
+        dataStore.edit { it[KEY_LAST_UPDATE_CHECK_MS] = tsMs }
+    }
+
+    suspend fun setLastNotifiedUpdateTag(tag: String) {
+        dataStore.edit { it[KEY_LAST_NOTIFIED_UPDATE_TAG] = tag }
+    }
+
     suspend fun setLanguageCode(lang: String) {
         dataStore.edit { it[KEY_LANGUAGE] = if (lang == "en") "en" else "vi" }
     }
@@ -208,6 +241,10 @@ class UserPreferencesStore @Inject constructor(
         private val KEY_BT_AUTO_PLAY = booleanPreferencesKey("bt_auto_play_enabled")
         private val KEY_LYRICS_BT_AUTO_SYNC = booleanPreferencesKey("lyrics_bt_auto_sync_enabled")
         private val KEY_LYRICS_BT_OFFSET_MS = intPreferencesKey("lyrics_bt_offset_ms")
+        private val KEY_AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check_enabled")
+        private val KEY_DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag")
+        private val KEY_LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        private val KEY_LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
         private val KEY_LANGUAGE = stringPreferencesKey("language_code")
         private val KEY_TASTE_PROFILE = stringPreferencesKey("user_taste_profile_v1")
     }

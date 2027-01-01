@@ -9,6 +9,7 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.nguyentaiphat.mussy.core.sync.MussyUpdateCheckWorker
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -17,6 +18,11 @@ import javax.inject.Inject
 class MussyApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var okHttpClient: OkHttpClient
+
+    override fun onCreate() {
+        super.onCreate()
+        MussyUpdateCheckWorker.schedulePeriodic(this)
+    }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val builder = ImageLoader.Builder(context)

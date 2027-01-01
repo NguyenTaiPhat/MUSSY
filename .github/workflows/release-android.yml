@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. android-v1.1.1)"
+        description: "Release tag (e.g. android-v1.0.0)"
         required: true
-        default: "android-v1.1.1"
+        default: "android-v1.0.0"
 
 permissions:
   contents: write
@@ -37,16 +37,32 @@ jobs:
           fi
           echo "Publishing ${TAG} with ${APK_PATH}"
 
+          # Clean up superseded pre-reset Android test releases so android-v1.0.0 is the sole clean official Android release
+          if [ "${TAG}" = "android-v1.0.0" ]; then
+            for OLD_TAG in android-v1.1.1 android-v1.1.0; do
+              if gh release view "${OLD_TAG}" >/dev/null 2>&1; then
+                echo "Removing superseded Android release & tag ${OLD_TAG}"
+                gh release delete "${OLD_TAG}" --yes --cleanup-tag || true
+              fi
+            done
+            # Recreate android-v1.0.0 cleanly (keeping the freshly pushed tag) so published_at & assets are fresh
+            if gh release view "${TAG}" >/dev/null 2>&1; then
+              echo "Replacing previous ${TAG} release cleanly"
+              gh release delete "${TAG}" --yes || true
+            fi
+          fi
+
           cat <<'EOF' | sed 's/^          //' > /tmp/android-release-notes.md
-          ### Mussy Android v1.1.1 — Lời bài hát siêu chuẩn nhịp 6 nguồn, Tự bù MV & Bluetooth Sync (APK ký số · ~4.25 MB)
+          ### Mussy Android v1.0.0 — Bản Phát Hành Chính Thức (APK ký số · Tự cập nhật OTA · 120Hz · Lời 6 nguồn)
 
-          - **Đua song song 6 nguồn lời tăng độ phủ tối đa:** Gọi đồng thời **YouTube Music `ANDROID_MUSIC` Timed Lyrics** (`timedLyricsData`), **SimpMusic Lyrics** (khớp trực tiếp `videoId`, phủ cực mạnh V-Pop & MV), **LRCLIB** (tách nghệ sĩ chính + tiêu đề V-Pop/không dấu), **NetEase (`YRC`/`LRC`)**, **YouTube Video Captions (`json3`)** (cứu cánh cho MV, Live, Rap Việt, Indie) và dự phòng `Lyrics.ovh`.
-          - **Bảng điểm chuẩn nhịp tuyệt đối:** Bản khớp `videoId` hoặc khớp độ dài `≤ 2s` luôn được ưu tiên hơn bản lệch nhịp — chấm dứt tình trạng lời chạy sớm 15–20 giây.
-          - **Tự bù Intro MV qua SponsorBlock & Tự co giãn nhịp `Slowed / Sped-Up`:** Tự nhận diện đoạn thoại mở đầu MV (`music_offtopic`/`intro`) để cộng offset tự động; nhận diện tag `Slowed / Sped Up / Nightcore` để co giãn tỷ lệ mốc giờ `timeScale` khớp nhịp trọn bài.
-          - **1-Tap Anchor Sync & Chỉnh tinh `±0.1s`:** Nhấn giữ đúng câu ca sĩ đang hát → bấm **Khớp ngay** để khóa nhịp chính xác tới `0.05s` (`±45s`), kèm bước chỉnh tinh `±0.1s` / `±0.5s`, nút tải lại lời, badge trạng thái đồng bộ và chế độ **Tự cuộn** cho lời phẳng.
-          - **Tự bù trễ tai nghe Bluetooth (`BT −180ms`):** Tự phát hiện đầu ra A2DP/BLE để lùi lời khớp nhịp trống khi nghe không dây (tùy chỉnh `100–350ms` ngay trong Cài đặt).
+          Toàn bộ các bản thử nghiệm trước (`v0.3.0-beta` → `v0.9.0-beta`) đã được tổng hợp và ổn định thành bản chính thức **Mussy Android v1.0.0**:
 
-          Tải tệp `.apk` bên dưới hoặc bấm **Kiểm tra cập nhật** ngay trong Cài đặt Mussy (Android 8.0+ / API 26+).
+          - **Tự động thông báo & Cập nhật 1 chạm ngay trong ứng dụng (OTA):** Tự kiểm tra bản mới không giới hạn lượt gọi (`android-latest.json` + dự phòng GitHub), tự hiện bảng cập nhật 1 chạm với thanh `%` tải, xác thực `SHA-256`, tự tiếp tục cài đặt sau khi cấp quyền nguồn và tự gửi thông báo nền định kỳ mỗi 12 giờ (`WorkManager`).
+          - **Lời bài hát siêu chuẩn nhịp 6 nguồn:** Đua song song **YouTube Music `ANDROID_MUSIC` Timed Lyrics**, **SimpMusic (`videoId`)**, **LRCLIB**, **NetEase (`YRC`/`LRC`)**, **YouTube Captions (`json3`)** và `Lyrics.ovh`; tự bù Intro MV qua **SponsorBlock**, tự co giãn nhịp cho nhạc `Slowed / Sped-Up`, **1-Tap Anchor Sync** nhấn giữ khóa nhịp `±0.05s` và tự bù trễ tai nghe Bluetooth (`BT −180ms`).
+          - **Kiến trúc siêu mượt 120Hz & Biến hình Trình phát:** 0 recomposition nền động/Aurora/sóng nhạc, tách luồng `PlaybackProgress`, `Coil3` RAM/Disk 128 MB, tự pre-resolve luồng `OPUS` bài kế tiếp, nhúng **ART Baseline Profile** (`baseline.prof`), biến hình lò xo `MiniPlayer ↔ Player` (`SharedTransitionLayout` + Predictive Back Android 14–16) và màu nhấn thích ứng WCAG theo ảnh bìa.
+          - **Hệ sinh thái đầy đủ ngang hàng Desktop + Độc quyền Android:** Chọn gu lần đầu, 12 thẻ thể loại 3 ảnh bay GPU, Sound Studio PCM 32-bit DSP (10-Band EQ, AutoEQ, 8D, Reverb, Stereo Delay), cử chỉ vuốt dòng nhạc & nút Thả tim màn hình khóa, Recap Studio Story PNG, Đồng bộ Wi-Fi LAN QR + `.mussy-sync.json`, 4 Widget Glance, Car Mode & Android Auto.
+
+          Tải tệp `Mussy-v1.0.0-release.apk` bên dưới (Android 8.0+ / API 26+). Từ bản `v1.0.0` trở đi, mọi bản cập nhật sau sẽ tự động thông báo ngay trên điện thoại của bạn.
           EOF
 
           if gh release view "${TAG}" >/dev/null 2>&1; then

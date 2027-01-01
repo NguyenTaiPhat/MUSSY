@@ -20,7 +20,6 @@ import com.nguyentaiphat.mussy.core.model.YtmAccountStatus
 import com.nguyentaiphat.mussy.core.sync.ApkUpdateState
 import com.nguyentaiphat.mussy.core.sync.LanSyncServerState
 import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
-import com.nguyentaiphat.mussy.core.sync.MussyChangelog
 import com.nguyentaiphat.mussy.core.sync.MussyLanSyncBridge
 import com.nguyentaiphat.mussy.core.sync.MussySyncManager
 import com.nguyentaiphat.mussy.core.sync.UpdateReleaseInfo
@@ -70,6 +69,9 @@ class SettingsViewModel @Inject constructor(
 
     val lyricsBtOffsetMs: StateFlow<Int> = userPreferencesStore.lyricsBtOffsetMs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 180)
+
+    val autoUpdateCheckEnabled: StateFlow<Boolean> = userPreferencesStore.autoUpdateCheckEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     val dspSettings: StateFlow<DspSettings> = dspPreferencesStore.dspSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DspSettings())
@@ -175,6 +177,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { userPreferencesStore.setLyricsBtOffsetMs(ms) }
     }
 
+    fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesStore.setAutoUpdateCheckEnabled(enabled) }
+    }
+
     fun clearStreamCache() {
         viewModelScope.launch {
             offlineDownloadManager.clearStreamCache()
@@ -254,15 +260,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun checkForAppUpdate(currentVersion: String = MussyChangelog.CURRENT_VERSION) {
+    fun checkForAppUpdate() {
         viewModelScope.launch {
-            apkUpdater.checkForUpdates(currentVersion)
+            apkUpdater.checkForUpdates()
         }
     }
 
     fun downloadAppUpdate(release: UpdateReleaseInfo) {
         viewModelScope.launch {
-            apkUpdater.downloadApk(release)
+            apkUpdater.downloadApk(release, autoLaunchInstaller = true)
         }
     }
 

@@ -49,8 +49,9 @@
 -keep class com.nguyentaiphat.mussy.core.audio.AndroidAutoLibraryCallback { *; }
 -keep class com.nguyentaiphat.mussy.core.audio.dsp.** { *; }
 
-# 4. Jetpack Glance Home Screen Widgets & BroadcastReceiver
+# 4. Jetpack Glance Home Screen Widgets, BroadcastReceiver & WorkManager OTA Worker
 -keep class com.nguyentaiphat.mussy.widget.** { *; }
+-keep class com.nguyentaiphat.mussy.core.sync.MussyUpdateCheckWorker { *; }
 
 # 5. Room Database & Entities
 -keep class * extends androidx.room.RoomDatabase { *; }

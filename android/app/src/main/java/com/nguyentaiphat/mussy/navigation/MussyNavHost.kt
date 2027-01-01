@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,7 @@ import com.nguyentaiphat.mussy.core.designsystem.component.AmbientTrackBackdrop
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyStrings
 import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
+import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
 import com.nguyentaiphat.mussy.feature.artist.AlbumDetailScreen
 import com.nguyentaiphat.mussy.feature.artist.ArtistScreen
 import com.nguyentaiphat.mussy.feature.artist.PlaylistDetailScreen
@@ -97,6 +99,7 @@ import com.nguyentaiphat.mussy.feature.soundstudio.SoundStudioScreen
 import com.nguyentaiphat.mussy.feature.soundstudio.SoundStudioTab
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private object MussyRoutes {
     const val HOME = "home"
@@ -162,6 +165,8 @@ private val M2Tabs = listOf(
 fun MussyRootShell(
     playbackController: PlaybackController,
     userPreferencesStore: UserPreferencesStore,
+    apkUpdater: MussyApkUpdater,
+    openUpdateSignal: Int = 0,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -190,6 +195,20 @@ fun MussyRootShell(
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val autoPromptRelease by apkUpdater.autoPromptRelease.collectAsStateWithLifecycle()
+    val apkUpdateState by apkUpdater.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        delay(2_200L)
+        apkUpdater.checkForUpdatesOnLaunch(force = false)
+    }
+
+    LaunchedEffect(openUpdateSignal) {
+        if (openUpdateSignal > 0) {
+            apkUpdater.checkForUpdatesOnLaunch(force = true)
+        }
+    }
 
     // Prefetch upcoming track artwork into Coil3 RAM/disk cache before track switch
     val upcomingCoverUrl = remember(
@@ -748,6 +767,32 @@ fun MussyRootShell(
                     )
                 }
             }
+        }
+
+        autoPromptRelease?.let { release ->
+            MussyUpdatePromptSheet(
+                release = release,
+                updateState = apkUpdateState,
+                isEn = strings.langCode == "en",
+                onDownloadAndInstall = { rel ->
+                    coroutineScope.launch {
+                        apkUpdater.downloadApk(rel, autoLaunchInstaller = true)
+                    }
+                },
+                onInstallReadyApk = { file ->
+                    apkUpdater.launchApkInstaller(file).onFailure { err ->
+                        playbackController.emitStatusToast(
+                            err.localizedMessage ?: "Không mở được trình cài đặt APK",
+                        )
+                    }
+                },
+                onDismissForLater = { rel ->
+                    coroutineScope.launch {
+                        apkUpdater.dismissUpdateTag(rel.tagName)
+                    }
+                },
+                onDismissOnce = { apkUpdater.clearAutoPromptOnly() },
+            )
         }
         }
     }
