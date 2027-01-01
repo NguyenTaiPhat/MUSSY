@@ -15,6 +15,7 @@ interface DownloadHubProps {
   source: ReleasesResult["source"];
   onDownloadAsset: (release: ReleaseEntry, asset: ReleaseAsset) => void;
   onDownloadAndroidApk: () => void;
+  onOpenInstallGuide?: (platform: "windows" | "android") => void;
 }
 
 export function DownloadHub({
@@ -22,6 +23,7 @@ export function DownloadHub({
   source,
   onDownloadAsset,
   onDownloadAndroidApk,
+  onOpenInstallGuide,
 }: DownloadHubProps) {
   const { lang, t } = useLanguage();
   const [selectedFormat, setSelectedFormat] = useState<"exe" | "msi">("exe");
@@ -202,12 +204,12 @@ export function DownloadHub({
                   })}
                 </div>
 
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="space-y-3">
                   <MagneticButton
                     type="button"
                     onClick={handleDownloadClick}
                     disabled={!activeAsset}
-                    className="flex flex-1 items-center justify-center gap-2.5 rounded-full bg-[var(--cta-bg)] px-6 py-3.5 text-sm font-semibold text-[var(--cta-ink)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                    className="flex w-full items-center justify-center gap-2.5 rounded-full bg-[var(--cta-bg)] px-6 py-3.5 text-sm font-semibold text-[var(--cta-ink)] transition-opacity hover:opacity-90 disabled:opacity-50"
                   >
                     {justTriggered ? (
                       <>
@@ -224,15 +226,24 @@ export function DownloadHub({
                     )}
                   </MagneticButton>
 
-                  <a
-                    href={latest.htmlUrl || GITHUB_RELEASES_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1 px-2 py-2 text-xs font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
-                  >
-                    <span>{t.download.windows.allReleases}</span>
-                    <ArrowUpRight size={13} />
-                  </a>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
+                    <a
+                      href="#install-guide"
+                      onClick={() => onOpenInstallGuide?.("windows")}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] no-underline transition-colors hover:underline"
+                    >
+                      <span>{t.download.windows.guideLink}</span>
+                    </a>
+                    <a
+                      href={latest.htmlUrl || GITHUB_RELEASES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
+                    >
+                      <span>{t.download.windows.allReleases}</span>
+                      <ArrowUpRight size={13} />
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -316,15 +327,24 @@ export function DownloadHub({
                   )}
                 </MagneticButton>
 
-                <a
-                  href={ANDROID_LATEST_RELEASE.htmlUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-1 text-xs font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
-                >
-                  <span>{t.download.android.sourceCta}</span>
-                  <ArrowUpRight size={13} />
-                </a>
+                <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+                  <a
+                    href="#install-guide"
+                    onClick={() => onOpenInstallGuide?.("android")}
+                    className="inline-flex items-center justify-center gap-1 text-xs font-medium text-[var(--accent)] no-underline transition-colors hover:underline"
+                  >
+                    <span>{t.download.android.guideLink}</span>
+                  </a>
+                  <a
+                    href={ANDROID_LATEST_RELEASE.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1 text-xs font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
+                  >
+                    <span>{t.download.android.sourceCta}</span>
+                    <ArrowUpRight size={13} />
+                  </a>
+                </div>
               </div>
             </div>
           </SpotlightCard>

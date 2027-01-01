@@ -7,6 +7,10 @@ import {
   type ActiveDownloadInfo,
 } from "@/components/download/DownloadGuideToast";
 import { DownloadHub } from "@/components/download/DownloadHub";
+import {
+  InstallGuide,
+  type InstallGuidePlatform,
+} from "@/components/download/InstallGuide";
 import { HeroSection } from "@/components/hero/HeroSection";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
@@ -25,6 +29,12 @@ import type { ReleaseAsset, ReleaseEntry } from "@/types/release";
 function LandingShell() {
   const { releases, latest, source } = useReleases();
   const [activeDownload, setActiveDownload] = useState<ActiveDownloadInfo | null>(null);
+  const [installGuidePlatform, setInstallGuidePlatform] =
+    useState<InstallGuidePlatform>(() =>
+      typeof navigator !== "undefined" && /android/i.test(navigator.userAgent)
+        ? "android"
+        : "windows",
+    );
   const [supportOpen, setSupportOpen] = useState(false);
   const [lightboxState, setLightboxState] = useState<{
     id: AppScreenId | null;
@@ -92,6 +102,14 @@ function LandingShell() {
           source={source}
           onDownloadAsset={handleDownloadAsset}
           onDownloadAndroidApk={handleDownloadAndroidApk}
+          onOpenInstallGuide={setInstallGuidePlatform}
+        />
+        <InstallGuide
+          platform={installGuidePlatform}
+          onPlatformChange={setInstallGuidePlatform}
+          latest={latest}
+          onDownloadAsset={handleDownloadAsset}
+          onDownloadAndroidApk={handleDownloadAndroidApk}
         />
         <UpdatesSpotlight latest={latest} onDownloadAsset={handleDownloadAsset} />
         <ChangelogTimeline
@@ -105,6 +123,7 @@ function LandingShell() {
       <DownloadGuideToast
         download={activeDownload}
         onDismiss={() => setActiveDownload(null)}
+        onOpenInstallGuide={setInstallGuidePlatform}
       />
 
       <ScreenshotLightbox

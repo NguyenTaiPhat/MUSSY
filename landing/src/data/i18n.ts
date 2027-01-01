@@ -6,6 +6,7 @@ export const COPY = {
       overview: "Giới thiệu",
       experience: "Giao diện",
       download: "Tải về",
+      installGuide: "Cài đặt",
       updates: "Cập nhật",
       changelog: "Changelog",
       downloadNow: "Tải ngay",
@@ -137,6 +138,7 @@ export const COPY = {
         downloadCta: "Tải trực tiếp ngay",
         downloadingCta: "Đang khởi tạo tải xuống...",
         allReleases: "Xem tất cả tệp trên GitHub",
+        guideLink: "Hướng dẫn cài đặt",
         downloadsCount: "lượt tải bản này",
         sizeLabel: "Dung lượng",
         versionLabel: "Phiên bản",
@@ -161,6 +163,7 @@ export const COPY = {
         downloadCta: "Tải trực tiếp (.APK)",
         downloadingCta: "Đang tải tệp APK...",
         sourceCta: "Xem mã nguồn Android",
+        guideLink: "Hướng dẫn cài APK",
         versionLabel: "Phiên bản",
         sizeLabel: "Dung lượng",
       },
@@ -181,7 +184,178 @@ export const COPY = {
         apkStep2:
           "Nếu Android hỏi quyền cài ứng dụng không xác định, bật \"Cho phép từ nguồn này\" rồi bấm Cài đặt.",
         fallbackLink: "Tải lại hoặc mở trang GitHub Release",
+        fullGuideLink: "Xem hướng dẫn chi tiết",
         close: "Đóng thông báo",
+      },
+    },
+    installGuide: {
+      headingLead: "Hướng dẫn cài đặt",
+      headingAccent: "cho cả 2 thiết bị.",
+      subtitle:
+        "Hoàn tất trong chưa tới 1 phút trên Windows 10/11 và Android 8.0+. Bao gồm cách xử lý cảnh báo bảo mật cho phần mềm mã nguồn mở và ghép đôi PC ↔ Điện thoại bằng Mussy Connect.",
+      tablistLabel: "Chọn thiết bị cần hướng dẫn cài đặt",
+      tabs: {
+        windows: {
+          label: "Windows 10 / 11",
+          meta: "PC · .exe / .msi",
+        },
+        android: {
+          label: "Android (APK)",
+          meta: "Điện thoại · Android 8.0+",
+        },
+      },
+      windows: {
+        summaryTitle: "Mussy cho Windows",
+        summaryNote: "Bộ cài NSIS (.exe) cài trực tiếp cho người dùng hiện tại, không cần quyền Administrator và tự động cập nhật về sau.",
+        downloadCta: "Tải bộ cài Windows (.exe)",
+        specs: [
+          { label: "Hệ điều hành", value: "Windows 10 / 11 (64-bit)" },
+          { label: "Định dạng", value: ".exe (NSIS) · .msi" },
+          { label: "Quyền cài đặt", value: "Không cần Admin (.exe)" },
+          { label: "Cập nhật", value: "Tự động ký số trong app" },
+        ],
+        steps: [
+          {
+            number: "01",
+            title: "Tải bộ cài .exe (khuyên dùng) hoặc .msi",
+            description:
+              "Bấm tải trực tiếp tệp .exe (NSIS) ở mục Tải về hoặc nút bên cạnh. Gói .exe nhẹ, cài cho tài khoản hiện tại và không yêu cầu quyền quản trị; gói .msi phù hợp khi bạn cần cài chuẩn Windows Installer cho nhiều tài khoản.",
+            cueLabel: "Khuyên dùng cho hầu hết máy",
+            cuePath: ["Tải .exe (NSIS)", "Mở tệp vừa tải"],
+          },
+          {
+            number: "02",
+            title: "Vượt qua màn hình Windows SmartScreen (nếu xuất hiện)",
+            description:
+              "Vì Mussy là dự án mã nguồn mở độc lập phát hành miễn phí (không dùng chứng chỉ ký số thương mại EV), Windows Defender SmartScreen có thể hiện thông báo \"Windows protected your PC\" ở lần chạy đầu tiên.",
+            cueLabel: "Thao tác trên hộp thoại SmartScreen",
+            cuePath: ["More info (Thông tin thêm)", "Run anyway (Vẫn chạy)"],
+          },
+          {
+            number: "03",
+            title: "Chạy trình cài đặt & WebView2 tự động",
+            description:
+              "Chọn ngôn ngữ Tiếng Việt hoặc English rồi bấm Tiếp tục (Next) để hoàn tất trong vài giây. Windows 11 đã tích hợp sẵn WebView2; riêng Windows 10 sẽ tự động tải thành phần WebView2 đi kèm nếu máy chưa có.",
+            cueLabel: "Trình cài đặt NSIS",
+            cuePath: ["Chọn Tiếng Việt / English", "Cài đặt", "Hoàn tất"],
+          },
+          {
+            number: "04",
+            title: "Mở Mussy, đồng bộ YouTube Music & tự cập nhật",
+            description:
+              "Bạn có thể tìm và nghe nhạc ngay không cần đăng nhập, hoặc kết nối tài khoản Google trong Cài đặt để đồng bộ Bài hát đã thích, Playlist và Lịch sử nghe 2 chiều. Mọi bản phát hành mới đều tự hiện banner cập nhật ký số 1 chạm ngay trong ứng dụng.",
+            cueLabel: "Thiết lập nhanh sau khi cài",
+            cuePath: ["Cài đặt", "Tài khoản YouTube Music", "Sẵn sàng nghe nhạc"],
+          },
+        ],
+        troubleshootTitle: "Xử lý nhanh sự cố thường gặp (Windows)",
+        faqs: [
+          {
+            question: "Windows Defender hoặc trình duyệt cảnh báo tệp .exe không phổ biến?",
+            answer:
+              "Đây là cảnh báo uy tín mặc định với phần mềm mã nguồn mở phát hành mới. Hãy đảm bảo bạn tải trực tiếp từ trang này hoặc GitHub Releases chính chủ (github.com/NguyenTaiPhat/MUSSY/releases), sau đó chọn Giữ lại (Keep) trên trình duyệt và More info → Run anyway ở SmartScreen.",
+          },
+          {
+            question: "Cửa sổ trắng hoặc báo thiếu WebView2 trên Windows 10?",
+            answer:
+              "Bộ cài Mussy đã nhúng sẵn trình tải WebView2 Bootstrapper. Nếu mạng bị gián đoạn khi cài, hãy cài thủ công Microsoft Edge WebView2 Runtime (Evergreen Standalone) từ trang chủ Microsoft rồi mở lại Mussy.",
+          },
+          {
+            question: "Bấm nút đóng (X) nhưng nhạc vẫn tiếp tục phát?",
+            answer:
+              "Mặc định Mussy thu gọn xuống khay hệ thống (System Tray) góc phải Taskbar để phát nhạc nền và giải phóng RAM tối đa. Bạn có thể bấm chuột phải vào biểu tượng Mussy để Thoát hẳn hoặc đổi hành vi nút đóng trong Cài đặt.",
+          },
+        ],
+      },
+      android: {
+        summaryTitle: "Mussy cho Android",
+        summaryNote: "Tệp APK độc lập đã ký số (4.5 MB), hỗ trợ Android 8.0 đến Android 15 và tự cập nhật OTA 1 chạm kèm xác thực SHA-256.",
+        downloadCta: "Tải ngay Android APK",
+        qrTitle: "Quét QR để tải thẳng về điện thoại",
+        qrHint: "Đang xem trên máy tính? Mở Camera điện thoại quét mã để tải tệp APK trực tiếp.",
+        shaLabel: "Mã xác thực SHA-256",
+        copySha: "Sao chép",
+        copiedSha: "Đã chép",
+        specs: [
+          { label: "Phiên bản Android", value: "Android 8.0+ (API 26–35)" },
+          { label: "Gói ứng dụng", value: "com.nguyentaiphat.mussy" },
+          { label: "Dung lượng APK", value: "4.5 MB · Đã ký số" },
+          { label: "Cập nhật", value: "OTA 1 chạm + SHA-256" },
+        ],
+        steps: [
+          {
+            number: "01",
+            title: "Tải tệp Mussy APK về điện thoại Android",
+            description:
+              "Bấm nút Tải trực tiếp (.APK) nếu bạn đang mở trang này trên điện thoại, hoặc quét mã QR ở khung bên cạnh bằng Camera nếu bạn đang xem trên máy tính. Trình duyệt có thể hiện \"Tệp có thể gây hại\" với mọi file .apk — chọn Vẫn tải xuống (Download anyway).",
+            cueLabel: "Xác nhận trên trình duyệt di động",
+            cuePath: ["Tải .APK", "Vẫn tải xuống", "Mở tệp"],
+          },
+          {
+            number: "02",
+            title: "Cấp quyền \"Cho phép từ nguồn này\" để cài APK",
+            description:
+              "Chạm vào tệp Mussy-v1.0.2-release.apk trong thanh thông báo hoặc ứng dụng Tệp (Files). Khi Android yêu cầu quyền cài ứng dụng ngoài CH Play, chọn Cài đặt (Settings), bật công tắc Cho phép từ nguồn này rồi quay lại bấm Cài đặt (Install).",
+            cueLabel: "Quyền cài đặt chuẩn của Android",
+            cuePath: ["Cài đặt", "Cho phép từ nguồn này", "Cài đặt (Install)"],
+          },
+          {
+            number: "03",
+            title: "Bỏ qua cảnh báo Google Play Protect (nếu có)",
+            description:
+              "Do Mussy phân phối độc lập không qua Google Play Store, Google Play Protect có thể đề nghị quét hoặc hiện cảnh báo \"Ứng dụng không xác định\". Chọn Thông tin chi tiết (More details) → Vẫn cài đặt (Install anyway). Bạn cũng có thể đối chiếu mã SHA-256 bên cạnh để yên tâm tuyệt đối.",
+            cueLabel: "Hộp thoại Google Play Protect",
+            cuePath: ["Thông tin chi tiết", "Vẫn cài đặt"],
+          },
+          {
+            number: "04",
+            title: "Chọn gu âm nhạc, cấp quyền thông báo & OTA 1 chạm",
+            description:
+              "Ở lần mở đầu tiên, chọn nhanh vài nghệ sĩ/thể loại bạn thích (hoặc bỏ qua) và cấp quyền Thông báo (Android 13+) để điều khiển nhạc ngoài màn hình khóa. Từ các bản sau, Mussy tự thông báo và cập nhật OTA 1 chạm ngay trong ứng dụng.",
+            cueLabel: "Sẵn sàng sử dụng",
+            cuePath: ["Cho phép Thông báo", "Đăng nhập YouTube Music (tùy chọn)"],
+          },
+        ],
+        troubleshootTitle: "Xử lý nhanh sự cố thường gặp (Android)",
+        faqs: [
+          {
+            question: "Báo \"Ứng dụng chưa được cài đặt\" (App not installed)?",
+            answer:
+              "Trường hợp này thường xảy ra nếu trước đó bạn từng cài bản thử nghiệm Debug/Beta ký bằng khóa cũ hoặc bộ nhớ trống quá thấp. Hãy gỡ bản Mussy cũ đi trước rồi cài lại tệp Release chính thức v1.0.2 (các bản Release về sau cập nhật đè mượt không mất dữ liệu).",
+          },
+          {
+            question: "Không mở được tệp hoặc báo \"Sự cố khi phân tích cú pháp gói\"?",
+            answer:
+              "Kiểm tra thiết bị đang chạy Android 8.0 trở lên. Nếu tệp tải bị ngắt mạng giữa chừng (nhỏ hơn 4.5 MB), hãy xóa tệp cũ và tải lại đầy đủ hoặc kiểm tra mã SHA-256 bên trên.",
+          },
+          {
+            question: "Nhạc bị tắt sau vài phút khóa màn hình trên Xiaomi, Oppo, Vivo, Samsung?",
+            answer:
+              "Một số hãng bật chế độ tiết kiệm pin mạnh cho ứng dụng cài ngoài CH Play. Vào Cài đặt điện thoại → Ứng dụng → Mussy → Pin và chọn Không hạn chế (Unrestricted) để trình phát nền Media3 chạy ổn định liên tục.",
+          },
+        ],
+      },
+      connect: {
+        title: "Cài xong cả 2 thiết bị? Kết nối tức thì với Mussy Connect",
+        description:
+          "Ghép đôi Mussy Desktop (v1.0.36+) và Mussy Android (v1.0.2+) trên cùng mạng Wi-Fi để phát tiếp bài đang nghe đúng từng giây và chuyển loa 1 chạm.",
+        steps: [
+          {
+            step: "1",
+            title: "Cùng một mạng Wi-Fi",
+            detail: "Kết nối máy tính Windows và điện thoại Android vào chung mạng Wi-Fi nội bộ (tự tìm qua UDP 45679, không cần gõ địa chỉ IP).",
+          },
+          {
+            step: "2",
+            title: "Mở Mussy Connect trên cả 2 máy",
+            detail: "Bấm biểu tượng Mussy Connect trên thanh tiêu đề của Windows hoặc thanh trên cùng Trang chủ trên Android.",
+          },
+          {
+            step: "3",
+            title: "Nhập PIN 6 số hoặc quét QR",
+            detail: "Nhập mã PIN 6 số hiện trên thiết bị kia hoặc mở Camera quét QR tích hợp sẵn trong Mussy Android để ghép đôi tức thì.",
+          },
+        ],
       },
     },
     updates: {
@@ -278,6 +452,7 @@ export const COPY = {
       overview: "Overview",
       experience: "Interface",
       download: "Download",
+      installGuide: "Install",
       updates: "Updates",
       changelog: "Changelog",
       downloadNow: "Download",
@@ -409,6 +584,7 @@ export const COPY = {
         downloadCta: "Download directly",
         downloadingCta: "Starting download...",
         allReleases: "Browse all assets on GitHub",
+        guideLink: "Install guide",
         downloadsCount: "downloads on this release",
         sizeLabel: "Size",
         versionLabel: "Version",
@@ -433,6 +609,7 @@ export const COPY = {
         downloadCta: "Download directly (.APK)",
         downloadingCta: "Starting APK download...",
         sourceCta: "Browse Android source",
+        guideLink: "APK install guide",
         versionLabel: "Version",
         sizeLabel: "Size",
       },
@@ -453,7 +630,178 @@ export const COPY = {
         apkStep2:
           "If Android asks for install permission, enable \"Allow from this source\" and tap Install.",
         fallbackLink: "Retry or open GitHub Release page",
+        fullGuideLink: "View full install guide",
         close: "Dismiss notification",
+      },
+    },
+    installGuide: {
+      headingLead: "Installation guide",
+      headingAccent: "for both devices.",
+      subtitle:
+        "Get up and running in under a minute on Windows 10/11 and Android 8.0+. Step-by-step setup, open-source OS security prompts, and instant PC ↔ Phone pairing with Mussy Connect.",
+      tablistLabel: "Choose device installation guide",
+      tabs: {
+        windows: {
+          label: "Windows 10 / 11",
+          meta: "Desktop · .exe / .msi",
+        },
+        android: {
+          label: "Android (APK)",
+          meta: "Phone · Android 8.0+",
+        },
+      },
+      windows: {
+        summaryTitle: "Mussy for Windows",
+        summaryNote: "The NSIS (.exe) installer sets up per-user with no Administrator prompt required and receives signed in-app auto-updates.",
+        downloadCta: "Download Windows (.exe)",
+        specs: [
+          { label: "Operating system", value: "Windows 10 / 11 (64-bit)" },
+          { label: "Installers", value: ".exe (NSIS) · .msi" },
+          { label: "Privileges", value: "No Admin needed (.exe)" },
+          { label: "Updates", value: "Signed in-app updater" },
+        ],
+        steps: [
+          {
+            number: "01",
+            title: "Download the .exe (recommended) or .msi installer",
+            description:
+              "Grab the .exe (NSIS) installer from Download above or the button alongside. It installs cleanly for your current Windows account with zero UAC elevation; choose .msi if you prefer standard Windows Installer packaging.",
+            cueLabel: "Recommended for most PCs",
+            cuePath: ["Download .exe (NSIS)", "Open installer"],
+          },
+          {
+            number: "02",
+            title: "Allow through Windows SmartScreen (if prompted)",
+            description:
+              "Because Mussy is an independent free open-source project without a paid commercial EV certificate, Windows Defender SmartScreen may display \"Windows protected your PC\" on the first launch.",
+            cueLabel: "Inside the SmartScreen prompt",
+            cuePath: ["More info", "Run anyway"],
+          },
+          {
+            number: "03",
+            title: "Complete the wizard & automatic WebView2 check",
+            description:
+              "Pick English or Vietnamese and click Next — installation finishes in seconds. Windows 11 includes WebView2 out of the box; on Windows 10, the bundled bootstrapper installs WebView2 automatically if needed.",
+            cueLabel: "NSIS Setup",
+            cuePath: ["Choose English / Vietnamese", "Install", "Finish"],
+          },
+          {
+            number: "04",
+            title: "Launch Mussy, sync YouTube Music & stay updated",
+            description:
+              "Start listening immediately with no account required, or sign in to YouTube Music inside Settings for two-way Likes, Playlists, and history sync. Future releases appear as a signed 1-click update banner inside Mussy.",
+            cueLabel: "First-run setup",
+            cuePath: ["Settings", "YouTube Music Account", "Ready to listen"],
+          },
+        ],
+        troubleshootTitle: "Common troubleshooting (Windows)",
+        faqs: [
+          {
+            question: "Browser or Windows Defender flags the .exe as uncommon?",
+            answer:
+              "This is standard reputation warning behavior for freshly released open-source binaries. Confirm your download comes from this site or official GitHub Releases (github.com/NguyenTaiPhat/MUSSY/releases), choose Keep in your browser, then click More info → Run anyway on SmartScreen.",
+          },
+          {
+            question: "Blank window or missing WebView2 error on Windows 10?",
+            answer:
+              "The Mussy installer embeds the WebView2 bootstrapper. If your connection dropped during setup, install Microsoft Edge WebView2 Runtime (Evergreen Standalone) from Microsoft and relaunch Mussy.",
+          },
+          {
+            question: "Music keeps playing after clicking the close (X) button?",
+            answer:
+              "By default, Mussy minimizes to the Windows System Tray to keep playback uninterrupted while cutting RAM usage. Right-click the Mussy tray icon to quit completely, or adjust close behavior inside Settings.",
+          },
+        ],
+      },
+      android: {
+        summaryTitle: "Mussy for Android",
+        summaryNote: "Signed standalone APK (4.5 MB) targeting Android 8.0 through Android 15 with 1-tap SHA-256 verified OTA updates.",
+        downloadCta: "Download Android APK",
+        qrTitle: "Scan QR to download straight to your phone",
+        qrHint: "Browsing on desktop? Point your phone camera here to download the APK directly.",
+        shaLabel: "SHA-256 checksum",
+        copySha: "Copy",
+        copiedSha: "Copied",
+        specs: [
+          { label: "Android version", value: "Android 8.0+ (API 26–35)" },
+          { label: "Package ID", value: "com.nguyentaiphat.mussy" },
+          { label: "APK size", value: "4.5 MB · Signed release" },
+          { label: "Updates", value: "1-tap OTA + SHA-256" },
+        ],
+        steps: [
+          {
+            number: "01",
+            title: "Download the Mussy APK onto your Android phone",
+            description:
+              "Tap Download directly (.APK) on your phone, or scan the QR code alongside using your camera if you are viewing on PC. Mobile browsers show a generic \"File might be harmful\" banner for every APK — tap Download anyway.",
+            cueLabel: "Mobile browser confirmation",
+            cuePath: ["Download .APK", "Download anyway", "Open file"],
+          },
+          {
+            number: "02",
+            title: "Enable \"Allow from this source\" for APK install",
+            description:
+              "Tap Mussy-v1.0.2-release.apk in your notification shade or Files app. When Android prompts for unknown app permissions, tap Settings, toggle on Allow from this source, then return and tap Install.",
+            cueLabel: "Standard Android sideload step",
+            cuePath: ["Settings", "Allow from this source", "Install"],
+          },
+          {
+            number: "03",
+            title: "Approve Google Play Protect prompt (if shown)",
+            description:
+              "Because Mussy ships directly outside the Play Store, Google Play Protect may ask to scan or display an unrecognized-app dialog. Tap More details → Install anyway. You can also verify the SHA-256 checksum alongside.",
+            cueLabel: "Google Play Protect dialog",
+            cuePath: ["More details", "Install anyway"],
+          },
+          {
+            number: "04",
+            title: "Pick your taste, allow notifications & 1-tap OTA",
+            description:
+              "On first launch, optionally pick favorite artists and genres, and grant Notifications (Android 13+) for lockscreen playback controls and release alerts. Every future release installs via 1-tap SHA-256 verified OTA inside the app.",
+            cueLabel: "Ready to play",
+            cuePath: ["Allow Notifications", "Sign in to YouTube Music (optional)"],
+          },
+        ],
+        troubleshootTitle: "Common troubleshooting (Android)",
+        faqs: [
+          {
+            question: "Seeing \"App not installed\" when installing the APK?",
+            answer:
+              "This usually happens if an older Debug/Beta build signed with a different key is installed, or storage is nearly full. Uninstall the older build first, then install official release v1.0.2 (future official releases upgrade in place without losing data).",
+          },
+          {
+            question: "\"There was a problem parsing the package\" error?",
+            answer:
+              "Verify your device runs Android 8.0 (API 26) or newer. If the download stopped early (smaller than 4.5 MB), delete the partial file, download again, and verify against the SHA-256 checksum above.",
+          },
+          {
+            question: "Playback stops after locking the screen on Xiaomi, Oppo, Vivo, or Samsung?",
+            answer:
+              "Aggressive OEM battery savers often kill sideloaded media services. Go to Phone Settings → Apps → Mussy → Battery and choose Unrestricted so Media3 background playback stays uninterrupted.",
+          },
+        ],
+      },
+      connect: {
+        title: "Installed on both devices? Pair instantly with Mussy Connect",
+        description:
+          "Link Mussy Desktop (v1.0.36+) and Mussy Android (v1.0.2+) on the same Wi-Fi network for real-time millisecond playback handoff and 1-tap speaker switching.",
+        steps: [
+          {
+            step: "1",
+            title: "Same Wi-Fi network",
+            detail: "Connect your Windows PC and Android phone to the same local Wi-Fi (auto-discovered via UDP 45679, zero IP typing).",
+          },
+          {
+            step: "2",
+            title: "Open Mussy Connect on both",
+            detail: "Tap the Mussy Connect icon in the Windows TitleBar or on the Android Home header.",
+          },
+          {
+            step: "3",
+            title: "Enter 6-digit PIN or scan QR",
+            detail: "Type the 6-digit PIN shown on the other device or scan its QR directly inside Mussy Android to pair instantly.",
+          },
+        ],
       },
     },
     updates: {

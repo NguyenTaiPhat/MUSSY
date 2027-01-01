@@ -28,6 +28,7 @@ export function Navbar({ latestTag, onQuickDownload }: NavbarProps) {
     { href: "#overview", label: t.nav.overview },
     { href: "#experience", label: t.nav.experience },
     { href: "#download", label: t.nav.download },
+    { href: "#install-guide", label: t.nav.installGuide },
     { href: "#updates", label: t.nav.updates },
     { href: "#changelog", label: t.nav.changelog },
   ];

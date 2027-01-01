@@ -13,9 +13,14 @@ export interface ActiveDownloadInfo {
 interface DownloadGuideToastProps {
   download: ActiveDownloadInfo | null;
   onDismiss: () => void;
+  onOpenInstallGuide?: (platform: "windows" | "android") => void;
 }
 
-export function DownloadGuideToast({ download, onDismiss }: DownloadGuideToastProps) {
+export function DownloadGuideToast({
+  download,
+  onDismiss,
+  onOpenInstallGuide,
+}: DownloadGuideToastProps) {
   const { t } = useLanguage();
 
   return (
@@ -85,7 +90,7 @@ export function DownloadGuideToast({ download, onDismiss }: DownloadGuideToastPr
             )}
           </ol>
 
-          <div className="mt-3 flex items-center justify-between border-t border-[var(--border-hairline)] pt-2.5">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
             <a
               href={download.releasePageUrl}
               target="_blank"
@@ -94,6 +99,19 @@ export function DownloadGuideToast({ download, onDismiss }: DownloadGuideToastPr
             >
               <span>{t.download.toast.fallbackLink}</span>
               <ArrowUpRight size={13} />
+            </a>
+            <a
+              href="#install-guide"
+              onClick={() => {
+                const isApk =
+                  download.format === "apk" ||
+                  download.filename.toLowerCase().endsWith(".apk");
+                onOpenInstallGuide?.(isApk ? "android" : "windows");
+                onDismiss();
+              }}
+              className="text-xs font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
+            >
+              {t.download.toast.fullGuideLink}
             </a>
           </div>
         </motion.aside>

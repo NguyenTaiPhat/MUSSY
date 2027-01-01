@@ -148,4 +148,76 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     fireEvent.click(themeBtn);
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
   });
+
+  it("renders installation guide for both Windows and Android with FAQ accordions, QR, SHA-256, and Mussy Connect", async () => {
+    render(<App />);
+    await waitFor(() => {
+      expect(githubReleases.fetchMussyReleases).toHaveBeenCalled();
+    });
+
+    const guideSection = document.getElementById("install-guide") as HTMLElement;
+    expect(guideSection).toBeInTheDocument();
+
+    // Default Windows walkthrough is visible with SmartScreen guidance
+    const tablist = within(guideSection).getByRole("tablist", {
+      name: /Chọn thiết bị cần hướng dẫn cài đặt/i,
+    });
+    const winTab = within(tablist).getByRole("tab", { name: /Windows 10 \/ 11/i });
+    const androidTab = within(tablist).getByRole("tab", { name: /Android \(APK\)/i });
+    expect(winTab).toHaveAttribute("aria-selected", "true");
+    expect(androidTab).toHaveAttribute("aria-selected", "false");
+    expect(
+      within(guideSection).getByText(/Vượt qua màn hình Windows SmartScreen/i),
+    ).toBeInTheDocument();
+
+    // Expand a Windows troubleshooting item
+    const winFaqBtn = within(guideSection).getByRole("button", {
+      name: /Cửa sổ trắng hoặc báo thiếu WebView2/i,
+    });
+    fireEvent.click(winFaqBtn);
+    expect(winFaqBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(guideSection).getByText(/Microsoft Edge WebView2 Runtime/i),
+    ).toBeInTheDocument();
+
+    // Clicking the Android guide link inside DownloadHub switches InstallGuide to Android
+    const downloadSection = document.getElementById("download") as HTMLElement;
+    const androidGuideLink = within(downloadSection).getByRole("link", {
+      name: /Hướng dẫn cài APK/i,
+    });
+    fireEvent.click(androidGuideLink);
+
+    await waitFor(() => {
+      expect(androidTab).toHaveAttribute("aria-selected", "true");
+    });
+
+    // Android walkthrough shows sideload permission, Play Protect, QR image, and SHA-256
+    expect(
+      within(guideSection).getByText(/Cấp quyền "Cho phép từ nguồn này" để cài APK/i),
+    ).toBeInTheDocument();
+    expect(
+      within(guideSection).getByRole("img", {
+        name: /Quét QR để tải thẳng về điện thoại/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(guideSection).getByText(
+        /b79b508ad8fce293f374c6d743ad07c803813b37984cc5c8e4c1c550cd4cb7f9/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Cross-device Mussy Connect bridge stays visible for both platforms
+    expect(
+      within(guideSection).getByText(/Kết nối tức thì với Mussy Connect/i),
+    ).toBeInTheDocument();
+
+    // English language toggle updates InstallGuide copy cleanly
+    fireEvent.click(screen.getByRole("button", { name: /^en$/i }));
+    expect(
+      within(guideSection).getByText(/Installation guide/i),
+    ).toBeInTheDocument();
+    expect(
+      within(guideSection).getByText(/Approve Google Play Protect prompt/i),
+    ).toBeInTheDocument();
+  }, 15_000);
 });

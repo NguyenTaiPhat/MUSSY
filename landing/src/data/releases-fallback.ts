@@ -15,6 +15,8 @@ export const ANDROID_LATEST_RELEASE = {
   versionCode: 13,
   publishedAt: "2027-01-01T11:36:00Z",
   htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.2`,
+  publicDownloadUrl: "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.2-release.apk",
+  sha256: "b79b508ad8fce293f374c6d743ad07c803813b37984cc5c8e4c1c550cd4cb7f9",
   asset: {
     name: "Mussy-v1.0.2-release.apk",
     url: "./downloads/Mussy-v1.0.2-release.apk",
