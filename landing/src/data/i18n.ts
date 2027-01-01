@@ -1,4 +1,13 @@
+import {
+  ANDROID_LATEST_RELEASE,
+  CURATED_RELEASES,
+} from "@/data/releases-fallback";
+
 export type Language = "vi" | "en";
+
+const DESKTOP_VER_TAG = CURATED_RELEASES[0]?.tag ?? "v1.0.37";
+const ANDROID_VER_TAG = ANDROID_LATEST_RELEASE.tag;
+const ANDROID_APK_FILE = ANDROID_LATEST_RELEASE.asset.name;
 
 export const COPY = {
   vi: {
@@ -36,12 +45,12 @@ export const COPY = {
       headingLead: "Giao diện thật,",
       headingAccent: "trên cả máy tính & điện thoại.",
       subtitle:
-        "Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop v1.0.37 (Windows) và Mussy Android v1.0.3 trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.",
-      authenticNote: "Ảnh chụp trực tiếp từ Mussy Desktop v1.0.37 (1280×820)",
-      authenticMobileNote: "Ảnh chụp trực tiếp từ Mussy Android v1.0.3 trên máy thật",
+        `Toàn bộ ảnh demo dưới đây được chụp trực tiếp từ Mussy Desktop ${DESKTOP_VER_TAG} (Windows) và Mussy Android ${ANDROID_VER_TAG} trên máy thật — đồng nhất phong cách kính mờ và nền động theo ảnh bìa.`,
+      authenticNote: `Ảnh chụp trực tiếp từ Mussy Desktop ${DESKTOP_VER_TAG} (1280×820)`,
+      authenticMobileNote: `Ảnh chụp trực tiếp từ Mussy Android ${ANDROID_VER_TAG} trên máy thật`,
       platformDesktop: "Máy tính",
       platformMobile: "Điện thoại",
-      mobilePeekBadge: "Android v1.0.3 · Xem demo điện thoại",
+      mobilePeekBadge: `Android ${ANDROID_VER_TAG} · Xem demo điện thoại`,
       zoomLabel: "Phóng to",
       clickToExpand: "Bấm để xem toàn màn hình",
       previewLight: "Xem bản Sáng",
@@ -72,7 +81,7 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Chính thức · Native Android APK v1.0.3",
+        badge: `Chính thức · Native Android APK ${ANDROID_VER_TAG}`,
         title: "Mussy cho Android — Mussy Connect 6 số, Tìm kiếm thông minh & Siêu mượt 120Hz",
         description:
           "Xây dựng hoàn toàn bằng Kotlin, Jetpack Compose & Media3: trang Nghệ sĩ tải nhẹ 8 bài + bấm thẳng nghệ sĩ ft., Mussy Connect ghép đôi PIN 6 số/QR phát tiếp nhạc 2 chiều với PC, màn hình Tìm kiếm giàu nội dung, phát nhạc ~0.3s không còn Source error và tự cập nhật OTA 1 chạm.",
@@ -159,7 +168,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Tệp APK độc lập đã ký số",
         status: "Sẵn sàng",
         description:
-          "Bản v1.0.3 viết bằng Jetpack Compose & Media3: trang Nghệ sĩ tải gọn (Tải thêm) & bấm thẳng nghệ sĩ ft., Mussy Connect PIN 6 số/QR phát tiếp nhạc 2 chiều với PC, Tìm kiếm thông minh, phát nhạc ~0.3s và cập nhật OTA 1 chạm.",
+          `Bản ${ANDROID_VER_TAG} viết bằng Jetpack Compose & Media3: trang Nghệ sĩ tải gọn (Tải thêm) & bấm thẳng nghệ sĩ ft., Mussy Connect PIN 6 số/QR phát tiếp nhạc 2 chiều với PC, Tìm kiếm thông minh, phát nhạc ~0.3s và cập nhật OTA 1 chạm.`,
         downloadCta: "Tải trực tiếp (.APK)",
         downloadingCta: "Đang tải tệp APK...",
         sourceCta: "Xem mã nguồn Android",
@@ -180,7 +189,7 @@ export const COPY = {
         step1: "Mở tệp cài đặt vừa tải xuống ở góc trình duyệt.",
         step2:
           "Nếu Windows SmartScreen hiện cảnh báo cho phần mềm mã nguồn mở mới, chọn \"More info\" → \"Run anyway\".",
-        apkStep1: "Mở tệp Mussy-v1.0.3-release.apk vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.",
+        apkStep1: `Mở tệp ${ANDROID_APK_FILE} vừa tải trong thanh thông báo hoặc Trình quản lý tệp trên điện thoại.`,
         apkStep2:
           "Nếu Android hỏi quyền cài ứng dụng không xác định, bật \"Cho phép từ nguồn này\" rồi bấm Cài đặt.",
         fallbackLink: "Tải lại hoặc mở trang GitHub Release",
@@ -295,7 +304,7 @@ export const COPY = {
             number: "02",
             title: "Cấp quyền \"Cho phép từ nguồn này\" để cài APK",
             description:
-              "Chạm vào tệp Mussy-v1.0.2-release.apk trong thanh thông báo hoặc ứng dụng Tệp (Files). Khi Android yêu cầu quyền cài ứng dụng ngoài CH Play, chọn Cài đặt (Settings), bật công tắc Cho phép từ nguồn này rồi quay lại bấm Cài đặt (Install).",
+              `Chạm vào tệp ${ANDROID_APK_FILE} trong thanh thông báo hoặc ứng dụng Tệp (Files). Khi Android yêu cầu quyền cài ứng dụng ngoài CH Play, chọn Cài đặt (Settings), bật công tắc Cho phép từ nguồn này rồi quay lại bấm Cài đặt (Install).`,
             cueLabel: "Quyền cài đặt chuẩn của Android",
             cuePath: ["Cài đặt", "Cho phép từ nguồn này", "Cài đặt (Install)"],
           },
@@ -321,7 +330,7 @@ export const COPY = {
           {
             question: "Báo \"Ứng dụng chưa được cài đặt\" (App not installed)?",
             answer:
-              "Trường hợp này thường xảy ra nếu trước đó bạn từng cài bản thử nghiệm Debug/Beta ký bằng khóa cũ hoặc bộ nhớ trống quá thấp. Hãy gỡ bản Mussy cũ đi trước rồi cài lại tệp Release chính thức v1.0.2 (các bản Release về sau cập nhật đè mượt không mất dữ liệu).",
+              `Trường hợp này thường xảy ra nếu trước đó bạn từng cài bản thử nghiệm Debug/Beta ký bằng khóa cũ hoặc bộ nhớ trống quá thấp. Hãy gỡ bản Mussy cũ đi trước rồi cài lại tệp Release chính thức ${ANDROID_VER_TAG} (các bản Release về sau cập nhật đè mượt không mất dữ liệu).`,
           },
           {
             question: "Không mở được tệp hoặc báo \"Sự cố khi phân tích cú pháp gói\"?",
@@ -369,11 +378,11 @@ export const COPY = {
       roadmapTitle: "Lộ trình cập nhật đang triển khai",
       roadmapItems: [
         {
-          title: "Android APK chính thức (v1.0.3) & Mussy Connect 2 chiều",
+          title: `Android APK chính thức (${ANDROID_VER_TAG}) & Mussy Connect 2 chiều`,
           status: "Đã phát hành",
           tone: "ready" as const,
           detail:
-            "Bản v1.0.3 tối ưu trang Nghệ sĩ tải nhẹ (Tải thêm) & bấm thẳng nghệ sĩ ft., kết hợp Mussy Connect (PIN 6 số/QR + phát tiếp 2 chiều với Desktop v1.0.37), trang Tìm kiếm mới & cập nhật OTA 1 chạm.",
+            `Bản ${ANDROID_VER_TAG} tối ưu trang Nghệ sĩ tải nhẹ (Tải thêm) & bấm thẳng nghệ sĩ ft., kết hợp Mussy Connect (PIN 6 số/QR + phát tiếp 2 chiều với Desktop ${DESKTOP_VER_TAG}), trang Tìm kiếm mới & cập nhật OTA 1 chạm.`,
         },
         {
           title: "Sound Studio DSP & 4 Desktop Widget tràn viền",
@@ -482,12 +491,12 @@ export const COPY = {
       headingLead: "The real interface,",
       headingAccent: "across desktop & mobile.",
       subtitle:
-        "Every preview below is captured straight from Mussy Desktop v1.0.37 on Windows and Mussy Android v1.0.3 on a real device — unified frosted glass and artwork-reactive ambient motion.",
-      authenticNote: "Real capture directly from Mussy Desktop v1.0.37 (1280×820)",
-      authenticMobileNote: "Real capture directly from Mussy Android v1.0.3 on physical hardware",
+        `Every preview below is captured straight from Mussy Desktop ${DESKTOP_VER_TAG} on Windows and Mussy Android ${ANDROID_VER_TAG} on a real device — unified frosted glass and artwork-reactive ambient motion.`,
+      authenticNote: `Real capture directly from Mussy Desktop ${DESKTOP_VER_TAG} (1280×820)`,
+      authenticMobileNote: `Real capture directly from Mussy Android ${ANDROID_VER_TAG} on physical hardware`,
       platformDesktop: "Desktop",
       platformMobile: "Mobile",
-      mobilePeekBadge: "Android v1.0.3 · View mobile demo",
+      mobilePeekBadge: `Android ${ANDROID_VER_TAG} · View mobile demo`,
       zoomLabel: "Inspect full size",
       clickToExpand: "Click to view fullscreen",
       previewLight: "Preview Light",
@@ -518,7 +527,7 @@ export const COPY = {
         ],
       },
       mobileRow: {
-        badge: "Official · Native Android APK v1.0.3",
+        badge: `Official · Native Android APK ${ANDROID_VER_TAG}`,
         title: "Mussy for Android — Mussy Connect Handoff, Smart Search & Silky 120Hz",
         description:
           "Built natively in Kotlin, Jetpack Compose & Media3: lightweight Artist pagination + tappable ft. guest artists, Mussy Connect zero-IP 6-digit PIN & QR handoff with PC, redesigned Search Hub, ~0.3s zero-Source-error playback, and 1-tap OTA updates.",
@@ -605,7 +614,7 @@ export const COPY = {
         arch: "Android 8.0+ (API 26+) · Signed standalone APK",
         status: "Available",
         description:
-          "v1.0.3 native Android app built with Jetpack Compose & Media3: lightweight Artist pagination & clickable ft. artists, Mussy Connect 6-digit PIN/QR handoff with PC, smart Search Hub, ~0.3s playback & 1-tap OTA updates.",
+          `${ANDROID_VER_TAG} native Android app built with Jetpack Compose & Media3: lightweight Artist pagination & clickable ft. artists, Mussy Connect 6-digit PIN/QR handoff with PC, smart Search Hub, ~0.3s playback & 1-tap OTA updates.`,
         downloadCta: "Download directly (.APK)",
         downloadingCta: "Starting APK download...",
         sourceCta: "Browse Android source",
@@ -626,7 +635,7 @@ export const COPY = {
         step1: "Open the downloaded installer from your browser downloads bar.",
         step2:
           "If Windows SmartScreen prompts for a new open-source binary, choose \"More info\" → \"Run anyway\".",
-        apkStep1: "Open Mussy-v1.0.3-release.apk from your Android notification bar or Files app.",
+        apkStep1: `Open ${ANDROID_APK_FILE} from your Android notification bar or Files app.`,
         apkStep2:
           "If Android asks for install permission, enable \"Allow from this source\" and tap Install.",
         fallbackLink: "Retry or open GitHub Release page",
@@ -741,7 +750,7 @@ export const COPY = {
             number: "02",
             title: "Enable \"Allow from this source\" for APK install",
             description:
-              "Tap Mussy-v1.0.2-release.apk in your notification shade or Files app. When Android prompts for unknown app permissions, tap Settings, toggle on Allow from this source, then return and tap Install.",
+              `Tap ${ANDROID_APK_FILE} in your notification shade or Files app. When Android prompts for unknown app permissions, tap Settings, toggle on Allow from this source, then return and tap Install.`,
             cueLabel: "Standard Android sideload step",
             cuePath: ["Settings", "Allow from this source", "Install"],
           },
@@ -767,7 +776,7 @@ export const COPY = {
           {
             question: "Seeing \"App not installed\" when installing the APK?",
             answer:
-              "This usually happens if an older Debug/Beta build signed with a different key is installed, or storage is nearly full. Uninstall the older build first, then install official release v1.0.2 (future official releases upgrade in place without losing data).",
+              `This usually happens if an older Debug/Beta build signed with a different key is installed, or storage is nearly full. Uninstall the older build first, then install official release ${ANDROID_VER_TAG} (future official releases upgrade in place without losing data).`,
           },
           {
             question: "\"There was a problem parsing the package\" error?",
@@ -815,11 +824,11 @@ export const COPY = {
       roadmapTitle: "Active release roadmap",
       roadmapItems: [
         {
-          title: "Official Android APK (v1.0.3) & Mussy Connect Handoff",
+          title: `Official Android APK (${ANDROID_VER_TAG}) & Mussy Connect Handoff`,
           status: "Shipped",
           tone: "ready" as const,
           detail:
-            "v1.0.3 native APK with lightweight Artist pagination & tappable ft. artists, Mussy Connect (zero-IP 6-digit PIN, QR scanner & live handoff with Desktop v1.0.37), smart Search Hub & 1-tap OTA updates.",
+            `${ANDROID_VER_TAG} native APK with lightweight Artist pagination & tappable ft. artists, Mussy Connect (zero-IP 6-digit PIN, QR scanner & live handoff with Desktop ${DESKTOP_VER_TAG}), smart Search Hub & 1-tap OTA updates.`,
         },
         {
           title: "Sound Studio DSP & 4 Full-Bleed Desktop Widgets",

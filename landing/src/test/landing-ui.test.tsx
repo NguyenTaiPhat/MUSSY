@@ -202,6 +202,12 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
       }),
     ).toBeInTheDocument();
     expect(
+      within(guideSection).getAllByText(/Mussy-v1\.0\.3-release\.apk/i).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      within(guideSection).queryByText(/Mussy-v1\.0\.2-release\.apk/i),
+    ).not.toBeInTheDocument();
+    expect(
       within(guideSection).getByText(
         /0f8260d02845cf832e7430ab6f74ad8c27e811dea5ae1d9d39a79fb292837d9d/i,
       ),

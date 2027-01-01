@@ -10,6 +10,7 @@ import {
   type DesktopScreenId,
   type MobileScreenId,
 } from "@/data/app-screens";
+import { ANDROID_LATEST_RELEASE } from "@/data/releases-fallback";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
@@ -267,7 +268,7 @@ export function AppShowcaseStage({ onOpenLightbox }: AppShowcaseStageProps) {
                   alt={companionMobileScreen.title[lang]}
                   screenKey={`${companionMobileScreen.id}-${effectiveTheme}`}
                   size="sm"
-                  badgeText="Android v1.0.0"
+                  badgeText={`Android ${ANDROID_LATEST_RELEASE.tag}`}
                   ariaLabel={t.showcase.mobilePeekBadge}
                   onClick={() => {
                     setActiveMobileId(companionMobileScreen.id as MobileScreenId);
