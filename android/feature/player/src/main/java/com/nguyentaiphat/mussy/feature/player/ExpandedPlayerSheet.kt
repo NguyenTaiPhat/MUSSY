@@ -4,14 +4,19 @@ import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -67,8 +72,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,10 +126,12 @@ import com.nguyentaiphat.mussy.core.designsystem.theme.MussyBadgeStyle
 import com.nguyentaiphat.mussy.core.designsystem.theme.MussyMonoStyle
 import com.nguyentaiphat.mussy.core.lyrics.LrcParser
 import com.nguyentaiphat.mussy.core.model.DownloadStatus
+import com.nguyentaiphat.mussy.core.model.LyricsPayload
 import com.nguyentaiphat.mussy.core.model.RepeatMode
 import com.nguyentaiphat.mussy.core.model.SleepTimerMode
 import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -174,6 +183,9 @@ fun ExpandedPlayerSheet(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     val artworkDragX = remember { Animatable(0f) }
+    var dragThresholdTicked by remember { mutableStateOf(false) }
+    val prevKickX = remember { Animatable(0f) }
+    val nextKickX = remember { Animatable(0f) }
     var pendingDirHint by remember { mutableStateOf<TrackTransitionDirection?>(null) }
     val transitionDirection = rememberTrackTransitionDirection(
         trackId = track.id,
@@ -184,6 +196,47 @@ fun ExpandedPlayerSheet(
         serviceHint = state.transitionHint,
         transitionSeq = state.transitionSeq,
     )
+    val nextTrack = remember(state.currentTrack?.id, state.nextIndex, state.currentIndex, state.queue, state.shuffleEnabled, state.repeatMode) {
+        TrackHandoffCalculator.resolveUpcomingTrack(state)
+    }
+    val prevTrack = remember(state.currentTrack?.id, state.currentIndex, state.queue, state.repeatMode) {
+        TrackHandoffCalculator.resolvePreviousTrack(state)
+    }
+    val coverBreathScale by animateFloatAsState(
+        targetValue = if (state.isPlaying || state.isBuffering) 1.0f else 0.89f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+        label = "coverBreathScale",
+    )
+    val coverBreathShadow by animateDpAsState(
+        targetValue = if (state.isPlaying || state.isBuffering) 22.dp else 8.dp,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 360f),
+        label = "coverBreathShadow",
+    )
+    val playBtnCorner by animateDpAsState(
+        targetValue = if (state.isPlaying && !state.isBuffering) 20.dp else 32.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+        label = "playBtnMorph",
+    )
+    val miniPlayCorner by animateDpAsState(
+        targetValue = if (state.isPlaying && !state.isBuffering) 11.dp else 18.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+        label = "miniPlayMorph",
+    )
+    val scrubTimeScale by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.08f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f),
+        label = "scrubTimeScale",
+    )
+    // Cache recent track lyrics payload briefly so outgoing lyrics fade & lift upward cleanly on track change
+    val recentLyricsByTrackId = remember { mutableStateMapOf<String, LyricsPayload>() }
+    LaunchedEffect(lyricsPayload) {
+        val activePayload = lyricsPayload ?: return@LaunchedEffect
+        recentLyricsByTrackId[activePayload.trackId] = activePayload
+        if (recentLyricsByTrackId.size > 3) {
+            val oldest = recentLyricsByTrackId.keys.firstOrNull { it != activePayload.trackId }
+            if (oldest != null) recentLyricsByTrackId.remove(oldest)
+        }
+    }
     val handoffPreview = remember(
         state.currentTrack?.id,
         state.nextIndex,
@@ -571,7 +624,7 @@ fun ExpandedPlayerSheet(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        // Full 1:1 Artwork Deck with 2-Card Deck Swap (640ms) + interactive finger-follow swipe
+                        // Full 1:1 Artwork Deck with Live Next/Prev Peek, Breathing Cover, and seamless handoff
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -580,33 +633,40 @@ fun ExpandedPlayerSheet(
                                 .pointerInput(track.id) {
                                     detectHorizontalDragGestures(
                                         onDragStart = {
+                                            dragThresholdTicked = false
                                             scope.launch { artworkDragX.stop() }
                                         },
                                         onHorizontalDrag = { _, dragAmount ->
-                                            scope.launch {
-                                                artworkDragX.snapTo((artworkDragX.value + dragAmount).coerceIn(-360f, 360f))
+                                            val nextVal = (artworkDragX.value + dragAmount).coerceIn(-360f, 360f)
+                                            val crossed = abs(nextVal) >= 95f
+                                            if (crossed && !dragThresholdTicked) {
+                                                dragThresholdTicked = true
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            } else if (!crossed && dragThresholdTicked) {
+                                                dragThresholdTicked = false
                                             }
+                                            scope.launch { artworkDragX.snapTo(nextVal) }
                                         },
                                         onDragCancel = {
-                                            scope.launch { artworkDragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+                                            dragThresholdTicked = false
+                                            scope.launch { artworkDragX.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 420f)) }
                                         },
                                         onDragEnd = {
                                             val delta = artworkDragX.value
+                                            dragThresholdTicked = false
                                             when {
-                                                delta < -95f -> {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                delta <= -95f -> {
                                                     pendingDirHint = TrackTransitionDirection.NEXT
                                                     scope.launch { artworkDragX.snapTo(0f) }
                                                     viewModel.skipNext()
                                                 }
-                                                delta > 95f -> {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                delta >= 95f -> {
                                                     pendingDirHint = TrackTransitionDirection.PREV
                                                     scope.launch { artworkDragX.snapTo(0f) }
                                                     viewModel.skipPrevious()
                                                 }
                                                 else -> {
-                                                    scope.launch { artworkDragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f)) }
+                                                    scope.launch { artworkDragX.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 420f)) }
                                                 }
                                             }
                                         },
@@ -618,9 +678,14 @@ fun ExpandedPlayerSheet(
                                 track = track,
                                 direction = transitionDirection,
                                 handoff = handoffPreview,
+                                nextTrack = nextTrack,
+                                prevTrack = prevTrack,
                                 cornerRadius = 20.dp,
                                 spreadFraction = 0.14f,
                                 interactiveDragOffsetPx = artworkDragX.value,
+                                dragPeekRangePx = 240f,
+                                breathingScale = coverBreathScale,
+                                baseShadowElevation = coverBreathShadow,
                                 modifier = Modifier
                                     .fillMaxWidth(0.80f)
                                     .aspectRatio(1f)
@@ -643,7 +708,7 @@ fun ExpandedPlayerSheet(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
 
-                        // Title & Artist (Odometer Staggered Slot Reveal +68ms) + Offline Download + 2-Way Like Heart
+                        // Title & Artist (Choreographed Stagger: Cover 0ms -> Title +45ms -> Artist +85ms) + Offline Download + 2-Way Like Heart
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -653,7 +718,7 @@ fun ExpandedPlayerSheet(
                                 MussyTrackSlotReveal(
                                     targetKey = track.id to track.title,
                                     direction = transitionDirection,
-                                    staggerDelayMs = 0,
+                                    staggerDelayMs = 45,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { (_, titleText) ->
                                     ClickableTrackTitleText(
@@ -673,7 +738,7 @@ fun ExpandedPlayerSheet(
                                 MussyTrackSlotReveal(
                                     targetKey = track.id to track.artistName,
                                     direction = transitionDirection,
-                                    staggerDelayMs = 68,
+                                    staggerDelayMs = 85,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { (_, artistText) ->
                                     ClickableArtistCreditsText(
@@ -766,8 +831,14 @@ fun ExpandedPlayerSheet(
                         ) {
                             Text(
                                 text = formatDurationMs(displayPosMs),
-                                style = MussyMonoStyle,
-                                color = colors.textSecondary,
+                                style = MussyMonoStyle.copy(
+                                    fontWeight = if (isScrubbing) FontWeight.SemiBold else FontWeight.Normal,
+                                ),
+                                color = if (isScrubbing) colors.accent else colors.textSecondary,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = scrubTimeScale
+                                    scaleY = scrubTimeScale
+                                },
                             )
                             Text(
                                 text = formatDurationMs(effectiveDurationMs),
@@ -795,6 +866,11 @@ fun ExpandedPlayerSheet(
                             IconButton(
                                 onClick = {
                                     pendingDirHint = TrackTransitionDirection.PREV
+                                    scope.launch {
+                                        prevKickX.snapTo(0f)
+                                        prevKickX.animateTo(-6f, tween(80))
+                                        prevKickX.animateTo(0f, spring(dampingRatio = 0.52f, stiffness = 500f))
+                                    }
                                     viewModel.skipPrevious()
                                 },
                                 modifier = Modifier.size(50.dp),
@@ -803,14 +879,17 @@ fun ExpandedPlayerSheet(
                                     imageVector = Icons.Rounded.SkipPrevious,
                                     contentDescription = "Bài trước",
                                     tint = colors.textPrimary,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .graphicsLayer { translationX = prevKickX.value.dp.toPx() },
                                 )
                             }
 
+                            val bigPlayShape = RoundedCornerShape(playBtnCorner)
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .clip(CircleShape)
+                                    .clip(bigPlayShape)
                                     .background(colors.ctaPrimaryBg),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -840,12 +919,21 @@ fun ExpandedPlayerSheet(
                                             onClick = viewModel::togglePlayPause,
                                             modifier = Modifier.fillMaxSize(),
                                         ) {
-                                            Icon(
-                                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                contentDescription = if (state.isPlaying) "Tạm dừng" else "Phát",
-                                                tint = colors.ctaPrimaryInk,
-                                                modifier = Modifier.size(32.dp),
-                                            )
+                                            AnimatedContent(
+                                                targetState = state.isPlaying,
+                                                transitionSpec = {
+                                                    (fadeIn(tween(150)) + scaleIn(tween(180), initialScale = 0.72f))
+                                                        .togetherWith(fadeOut(tween(110)) + scaleOut(tween(120), targetScale = 0.72f))
+                                                },
+                                                label = "bigPlayIconSwap",
+                                            ) { playing ->
+                                                Icon(
+                                                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = if (playing) "Tạm dừng" else "Phát",
+                                                    tint = colors.ctaPrimaryInk,
+                                                    modifier = Modifier.size(32.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -854,6 +942,11 @@ fun ExpandedPlayerSheet(
                             IconButton(
                                 onClick = {
                                     pendingDirHint = TrackTransitionDirection.NEXT
+                                    scope.launch {
+                                        nextKickX.snapTo(0f)
+                                        nextKickX.animateTo(6f, tween(80))
+                                        nextKickX.animateTo(0f, spring(dampingRatio = 0.52f, stiffness = 500f))
+                                    }
                                     viewModel.skipNext()
                                 },
                                 modifier = Modifier.size(50.dp),
@@ -862,7 +955,9 @@ fun ExpandedPlayerSheet(
                                     imageVector = Icons.Rounded.SkipNext,
                                     contentDescription = "Bài tiếp theo",
                                     tint = colors.textPrimary,
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .graphicsLayer { translationX = nextKickX.value.dp.toPx() },
                                 )
                             }
 
@@ -1079,7 +1174,7 @@ fun ExpandedPlayerSheet(
                                 MussyTrackSlotReveal(
                                     targetKey = track.id to track.title,
                                     direction = transitionDirection,
-                                    staggerDelayMs = 0,
+                                    staggerDelayMs = 45,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { (_, titleText) ->
                                     Text(
@@ -1094,7 +1189,7 @@ fun ExpandedPlayerSheet(
                                 MussyTrackSlotReveal(
                                     targetKey = track.id to track.artistName,
                                     direction = transitionDirection,
-                                    staggerDelayMs = 68,
+                                    staggerDelayMs = 85,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { (_, artistText) ->
                                     Text(
@@ -1110,17 +1205,27 @@ fun ExpandedPlayerSheet(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(miniPlayCorner))
                                     .background(colors.ctaPrimaryBg)
-                                    .clickable(onClick = viewModel::togglePlayPause),
+                                    .clickable {
+                                        if (!state.isBuffering) viewModel.togglePlayPause()
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (state.isPlaying) "Tạm dừng" else "Phát",
-                                    tint = colors.ctaPrimaryInk,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                if (state.isBuffering) {
+                                    MussyPulseLoader(
+                                        color = colors.ctaPrimaryInk,
+                                        barWidth = 2.5.dp,
+                                        maxHeight = 14.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (state.isPlaying) "Tạm dừng" else "Phát",
+                                        tint = colors.ctaPrimaryInk,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
 
@@ -1140,9 +1245,17 @@ fun ExpandedPlayerSheet(
                             contentKey = { it.id },
                             transitionSpec = {
                                 val goingUp = transitionDirection != TrackTransitionDirection.PREV
-                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { h ->
-                                    if (goingUp) (h * 0.04f).toInt() else -(h * 0.04f).toInt()
-                                }).togetherWith(ExitTransition.None)
+                                val lyricsEnterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                val lyricsExitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+                                val enter = fadeIn(tween(340, delayMillis = 65, easing = FastOutSlowInEasing)) +
+                                    slideInVertically(tween(380, delayMillis = 45, easing = lyricsEnterEasing)) { h ->
+                                        if (goingUp) (h * 0.08f).toInt() else -(h * 0.08f).toInt()
+                                    }
+                                val exit = fadeOut(tween(210, easing = FastOutSlowInEasing)) +
+                                    slideOutVertically(tween(240, easing = lyricsExitEasing)) { h ->
+                                        if (goingUp) -(h * 0.07f).toInt() else (h * 0.07f).toInt()
+                                    }
+                                enter.togetherWith(exit)
                             },
                             label = "lyricsTrackSwap",
                             modifier = Modifier
@@ -1150,10 +1263,16 @@ fun ExpandedPlayerSheet(
                                 .weight(1f),
                         ) { animatedTrack ->
                             val matchesCurrent = animatedTrack.id == track.id
+                            val resolvedPayload = if (matchesCurrent) {
+                                lyricsPayload?.takeIf { it.trackId == animatedTrack.id }
+                                    ?: recentLyricsByTrackId[animatedTrack.id]
+                            } else {
+                                recentLyricsByTrackId[animatedTrack.id]
+                            }
                             LyricsPanelView(
                                 track = animatedTrack,
-                                payload = lyricsPayload?.takeIf { it.trackId == animatedTrack.id },
-                                isLoading = lyricsLoading && matchesCurrent,
+                                payload = resolvedPayload,
+                                isLoading = lyricsLoading && matchesCurrent && resolvedPayload == null,
                                 isPlaying = state.isPlaying && matchesCurrent,
                                 positionMs = if (matchesCurrent) progress.positionMs else 0L,
                                 durationMs = if (matchesCurrent) effectiveDurationMs else 0L,
@@ -1225,10 +1344,21 @@ private fun MussyHairlineScrubber(
     onScrubChange: (Float) -> Unit,
     onScrubFinished: (Float) -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     var latestFraction by remember { mutableFloatStateOf(fraction) }
     if (!isDragging) {
         latestFraction = fraction
     }
+    val animatedTrackH by animateDpAsState(
+        targetValue = if (isDragging) 7.dp else 3.5.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        label = "scrubberHeight",
+    )
+    val animatedThumbR by animateDpAsState(
+        targetValue = if (isDragging) 8.5.dp else 5.5.dp,
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = 460f),
+        label = "scrubberThumb",
+    )
 
     Box(
         modifier = Modifier
@@ -1238,6 +1368,7 @@ private fun MussyHairlineScrubber(
                 detectTapGestures { offset ->
                     val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                     latestFraction = f
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onScrubFinished(f)
                 }
             }
@@ -1246,6 +1377,7 @@ private fun MussyHairlineScrubber(
                     onDragStart = { offset ->
                         val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         latestFraction = f
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onScrubChange(f)
                     },
                     onHorizontalDrag = { change, _ ->
@@ -1260,8 +1392,8 @@ private fun MussyHairlineScrubber(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
-            val trackH = if (isDragging) 5.dp.toPx() else 3.5.dp.toPx()
+        Canvas(modifier = Modifier.fillMaxWidth().height(20.dp)) {
+            val trackH = animatedTrackH.toPx()
             val y = (size.height - trackH) / 2f
             val corner = CornerRadius(trackH / 2f, trackH / 2f)
 
@@ -1283,11 +1415,19 @@ private fun MussyHairlineScrubber(
                 )
             }
 
-            val thumbRadius = if (isDragging) 7.5.dp.toPx() else 5.5.dp.toPx()
+            val thumbRadius = animatedThumbR.toPx()
+            val cx = fillW.coerceIn(thumbRadius, (size.width - thumbRadius).coerceAtLeast(thumbRadius))
+            if (isDragging) {
+                drawCircle(
+                    color = activeColor.copy(alpha = 0.26f),
+                    radius = thumbRadius * 1.65f,
+                    center = Offset(cx, size.height / 2f),
+                )
+            }
             drawCircle(
                 color = activeColor,
                 radius = thumbRadius,
-                center = Offset(fillW.coerceIn(thumbRadius, (size.width - thumbRadius).coerceAtLeast(thumbRadius)), size.height / 2f),
+                center = Offset(cx, size.height / 2f),
             )
         }
     }

@@ -20,16 +20,17 @@ class MussyWidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         val pendingResult = goAsync()
+        val appContext = context.applicationContext
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope.launch {
             try {
                 when (action) {
-                    WidgetStateStore.ACTION_WIDGET_TOGGLE_PLAY -> playbackController.togglePlayPause()
-                    WidgetStateStore.ACTION_WIDGET_NEXT -> playbackController.skipNext()
-                    WidgetStateStore.ACTION_WIDGET_PREV -> playbackController.skipPrevious()
+                    WidgetStateStore.ACTION_WIDGET_TOGGLE_PLAY -> playbackController.togglePlayPauseFromWidget()
+                    WidgetStateStore.ACTION_WIDGET_NEXT -> playbackController.skipNextFromWidget()
+                    WidgetStateStore.ACTION_WIDGET_PREV -> playbackController.skipPreviousFromWidget()
                     WidgetStateStore.ACTION_REFRESH_WIDGETS -> Unit
                 }
-                MussyWidgetUpdater.updateAll(context.applicationContext)
+                MussyWidgetUpdater.updateAll(appContext)
             } finally {
                 pendingResult.finish()
             }

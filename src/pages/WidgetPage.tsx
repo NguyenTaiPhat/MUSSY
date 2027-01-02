@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { MussyLogo } from "@/components/brand/MussyLogo";
+import { MussyWaveLoader } from "@/components/ui/MussyWaveLoader";
 import {
   WIDGET_STYLE_STORAGE_KEY,
   emitRemoteCommand,
@@ -242,10 +243,9 @@ export function WidgetPage() {
   }, [state.theme]);
 
   const isLight = state.theme === "light";
-  const isPlaying =
-    state.status === "playing" ||
-    state.status === "loading" ||
-    state.status === "buffering";
+  const isBuffering =
+    state.status === "loading" || state.status === "buffering";
+  const isPlaying = state.status === "playing";
   const repeatMode = state.repeatMode ?? "off";
   const isRepeatActive = repeatMode !== "off";
   const isShuffleActive = Boolean(state.shuffle);
@@ -512,10 +512,15 @@ export function WidgetPage() {
                 onClick={() =>
                   void emitRemoteCommand({ action: "toggle_play" })
                 }
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[#111114] shadow-md transition-transform hover:scale-105 active:scale-95"
+                className={cn(
+                  "flex h-8 w-8 cursor-pointer items-center justify-center bg-white text-[#111114] shadow-md transition-[border-radius,transform] duration-[240ms] hover:scale-105 active:scale-95",
+                  isPlaying && !isBuffering ? "rounded-[10px]" : "rounded-full",
+                )}
                 title={isPlaying ? "Tạm dừng" : "Phát"}
               >
-                {isPlaying ? (
+                {isBuffering ? (
+                  <MussyWaveLoader size="xs" />
+                ) : isPlaying ? (
                   <Pause size={14} fill="currentColor" />
                 ) : (
                   <Play
@@ -653,10 +658,15 @@ export function WidgetPage() {
                   onClick={() =>
                     void emitRemoteCommand({ action: "toggle_play" })
                   }
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[#111114] shadow-md transition-transform hover:scale-105 active:scale-95"
+                  className={cn(
+                    "flex h-8 w-8 cursor-pointer items-center justify-center bg-white text-[#111114] shadow-md transition-[border-radius,transform] duration-[240ms] hover:scale-105 active:scale-95",
+                    isPlaying && !isBuffering ? "rounded-[10px]" : "rounded-full",
+                  )}
                   title={isPlaying ? "Tạm dừng" : "Phát"}
                 >
-                  {isPlaying ? (
+                  {isBuffering ? (
+                    <MussyWaveLoader size="xs" />
+                  ) : isPlaying ? (
                     <Pause size={14} fill="currentColor" />
                   ) : (
                     <Play
@@ -790,10 +800,15 @@ export function WidgetPage() {
                 onClick={() =>
                   void emitRemoteCommand({ action: "toggle_play" })
                 }
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white text-[#111114] shadow-md transition-transform hover:scale-105 active:scale-95"
+                className={cn(
+                  "flex h-8 w-8 cursor-pointer items-center justify-center bg-white text-[#111114] shadow-md transition-[border-radius,transform] duration-[240ms] hover:scale-105 active:scale-95",
+                  isPlaying && !isBuffering ? "rounded-[10px]" : "rounded-full",
+                )}
                 title={isPlaying ? "Tạm dừng" : "Phát"}
               >
-                {isPlaying ? (
+                {isBuffering ? (
+                  <MussyWaveLoader size="xs" />
+                ) : isPlaying ? (
                   <Pause size={14} fill="currentColor" />
                 ) : (
                   <Play
@@ -923,14 +938,17 @@ export function WidgetPage() {
                   void emitRemoteCommand({ action: "toggle_play" })
                 }
                 className={cn(
-                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full shadow transition-transform hover:scale-105 active:scale-95",
+                  "flex h-7 w-7 cursor-pointer items-center justify-center shadow transition-[border-radius,transform] duration-[240ms] hover:scale-105 active:scale-95",
+                  isPlaying && !isBuffering ? "rounded-[9px]" : "rounded-full",
                   isLight
                     ? "bg-[#141417] text-white"
                     : "bg-white text-[#111114]",
                 )}
                 title={isPlaying ? "Tạm dừng" : "Phát"}
               >
-                {isPlaying ? (
+                {isBuffering ? (
+                  <MussyWaveLoader size="xs" />
+                ) : isPlaying ? (
                   <Pause size={12.5} fill="currentColor" />
                 ) : (
                   <Play

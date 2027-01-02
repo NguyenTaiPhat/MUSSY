@@ -15,6 +15,8 @@ import com.nguyentaiphat.mussy.core.sync.DiscoveredLanPeer
 import com.nguyentaiphat.mussy.core.sync.LanSyncServerState
 import com.nguyentaiphat.mussy.core.sync.MussyLanSyncBridge
 import com.nguyentaiphat.mussy.core.sync.PairedLanPeer
+import com.nguyentaiphat.mussy.core.ytmusic.NetworkStatus
+import com.nguyentaiphat.mussy.core.ytmusic.NetworkStatusMonitor
 import com.nguyentaiphat.mussy.core.ytmusic.YtmRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -46,12 +48,14 @@ class HomeViewModel @Inject constructor(
     private val playbackController: PlaybackController,
     private val userPreferencesStore: UserPreferencesStore,
     private val lanSyncBridge: MussyLanSyncBridge,
+    private val networkStatusMonitor: NetworkStatusMonitor,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     val playbackState = playbackController.state
+    val networkStatus: StateFlow<NetworkStatus> = networkStatusMonitor.status
     val lanSyncState: StateFlow<LanSyncServerState> = lanSyncBridge.state
     val pairedPeer: StateFlow<PairedLanPeer?> = lanSyncBridge.pairedPeer
     val discoveredPeers: StateFlow<List<DiscoveredLanPeer>> = lanSyncBridge.discoveredPeers
@@ -91,6 +95,17 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             ytmRepository.authRevision.collect { rev ->
                 refresh(initial = rev == 0)
+            }
+        }
+        viewModelScope.launch {
+            var wasOffline = !networkStatusMonitor.isOnline
+            networkStatusMonitor.status.collect { net ->
+                if (!net.isOnline) {
+                    wasOffline = true
+                } else if (wasOffline) {
+                    wasOffline = false
+                    refresh(initial = false)
+                }
             }
         }
     }

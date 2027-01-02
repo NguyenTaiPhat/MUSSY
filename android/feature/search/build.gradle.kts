@@ -30,6 +30,7 @@ android {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:database"))
     implementation(project(":core:ytmusic"))
     implementation(project(":core:audio"))
     implementation(project(":core:designsystem"))

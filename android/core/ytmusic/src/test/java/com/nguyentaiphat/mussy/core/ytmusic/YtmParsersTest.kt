@@ -413,4 +413,57 @@ class YtmParsersTest {
         val suggestions = YtmParsers.parseSearchSuggestions(fixture, limit = 5)
         assertEquals(listOf("nếu lúc đó tlinh", "nếu lúc đó karaoke"), suggestions)
     }
+
+    @Test
+    fun collectsRelatedArtistsAcrossMplaTitleRunsAndNonUcFallbacks() {
+        val fixture = json.parseToJsonElement(
+            """
+            {
+              "contents": [
+                {
+                  "musicTwoRowItemRenderer": {
+                    "title": { "runs": [{ "text": "tlinh" }] },
+                    "subtitle": { "runs": [{ "text": "1,2M subscribers" }] },
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "MPLAUC1sk5IAQQC3B5fK8CJznIpQ" } }
+                  }
+                },
+                {
+                  "musicTwoRowItemRenderer": {
+                    "title": {
+                      "runs": [{
+                        "text": "Wren Evans",
+                        "navigationEndpoint": { "browseEndpoint": { "browseId": "UCsppqg4lgYAcpa-VMTE9_8Q" } }
+                      }]
+                    },
+                    "subtitle": { "runs": [{ "text": "800K subscribers" }] }
+                  }
+                },
+                {
+                  "musicTwoRowItemRenderer": {
+                    "title": { "runs": [{ "text": "Wxrdie" }] },
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "FEmusic_unknown" } }
+                  }
+                },
+                {
+                  "musicTwoRowItemRenderer": {
+                    "title": { "runs": [{ "text": "TLINH" }] },
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "UC1sk5IAQQC3B5fK8CJznIpQ" } }
+                  }
+                }
+              ]
+            }
+            """.trimIndent(),
+        ) as JsonObject
+
+        val out = mutableListOf<com.nguyentaiphat.mussy.core.model.YtmRelatedArtist>()
+        YtmParsers.collectRelatedArtists(fixture, out, limit = 12)
+
+        assertEquals(3, out.size)
+        assertEquals("tlinh", out[0].name)
+        assertEquals("UC1sk5IAQQC3B5fK8CJznIpQ", out[0].browseId)
+        assertEquals("Wren Evans", out[1].name)
+        assertEquals("UCsppqg4lgYAcpa-VMTE9_8Q", out[1].browseId)
+        assertEquals("Wxrdie", out[2].name)
+        assertNull(out[2].browseId)
+    }
 }

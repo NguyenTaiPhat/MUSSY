@@ -6,7 +6,6 @@ import {
   Disc3,
   Heart,
   ListMusic,
-  Loader2,
   Maximize2,
   Mic2,
   PanelRight,
@@ -22,6 +21,7 @@ import {
   VolumeX,
   type LucideIcon,
 } from "lucide-react";
+import { MussyWaveLoader } from "@/components/ui/MussyWaveLoader";
 import {
   ArtistCredits,
   TrackTitleWithFeat,
@@ -341,13 +341,19 @@ export function PlayerDock() {
                 pulseButton("m-play");
                 togglePlayPause();
               }}
-              className="relative mussy-focus-ring flex h-9 w-9 items-center justify-center rounded-full bg-[var(--mobile-dock-btn-bg)] text-[var(--text-primary)] transition-colors duration-[var(--duration-quick)] hover:bg-[var(--mobile-dock-btn-hover)] disabled:pointer-events-none disabled:opacity-40"
+              className={cn(
+                "relative mussy-focus-ring flex h-9 w-9 items-center justify-center bg-[var(--mobile-dock-btn-bg)] text-[var(--text-primary)] transition-[border-radius,background-color,transform] duration-[260ms] ease-[var(--ease-spring-snap)] hover:bg-[var(--mobile-dock-btn-hover)] active:scale-90 disabled:pointer-events-none disabled:opacity-40",
+                isPlaying && !isBuffering ? "rounded-[12px]" : "rounded-full",
+              )}
             >
               {tapSeq["m-play"] ? (
                 <span
                   key={`r-m-play-${tapSeq["m-play"]}`}
                   aria-hidden="true"
-                  className="animate-btn-ripple pointer-events-none absolute inset-0 rounded-full border border-current"
+                  className={cn(
+                    "animate-btn-ripple pointer-events-none absolute inset-0 border border-current",
+                    isPlaying && !isBuffering ? "rounded-[12px]" : "rounded-full",
+                  )}
                 />
               ) : null}
               <span
@@ -358,11 +364,7 @@ export function PlayerDock() {
                 )}
               >
                 {isBuffering ? (
-                  <Loader2
-                    size={16}
-                    strokeWidth={1.75}
-                    className="animate-spin"
-                  />
+                  <MussyWaveLoader size="sm" />
                 ) : isPlaying ? (
                   <Pause size={16} strokeWidth={0} fill="currentColor" />
                 ) : (
@@ -471,13 +473,19 @@ export function PlayerDock() {
                 pulseButton("play");
                 togglePlayPause();
               }}
-              className="relative mussy-focus-ring mx-0.5 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--dock-cta-bg)] text-[var(--dock-cta-ink)] shadow-md transition-opacity duration-[var(--duration-quick)] hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
+              className={cn(
+                "relative mussy-focus-ring mx-0.5 flex h-9 w-9 items-center justify-center bg-[var(--dock-cta-bg)] text-[var(--dock-cta-ink)] shadow-md transition-[border-radius,opacity,transform] duration-[260ms] ease-[var(--ease-spring-snap)] hover:opacity-90 active:scale-90 disabled:pointer-events-none disabled:opacity-40",
+                isPlaying && !isBuffering ? "rounded-[12px]" : "rounded-full",
+              )}
             >
               {tapSeq.play ? (
                 <span
                   key={`r-play-${tapSeq.play}`}
                   aria-hidden="true"
-                  className="animate-btn-ripple pointer-events-none absolute inset-0 rounded-full border-2 border-[var(--dock-cta-bg)]"
+                  className={cn(
+                    "animate-btn-ripple pointer-events-none absolute inset-0 border-2 border-[var(--dock-cta-bg)]",
+                    isPlaying && !isBuffering ? "rounded-[12px]" : "rounded-full",
+                  )}
                 />
               ) : null}
               <span
@@ -488,10 +496,9 @@ export function PlayerDock() {
                 )}
               >
                 {isBuffering ? (
-                  <Loader2
-                    size={16}
-                    strokeWidth={2}
-                    className="animate-spin text-[var(--dock-cta-ink)]"
+                  <MussyWaveLoader
+                    size="sm"
+                    className="text-[var(--dock-cta-ink)]"
                   />
                 ) : isPlaying ? (
                   <Pause
@@ -594,7 +601,7 @@ export function PlayerDock() {
               <div className="overflow-hidden">
                 <div
                   key={currentTrack?.id ?? "none"}
-                  className={cn("flex min-w-0 items-center gap-1.5", metaMotionClass)}
+                  className="flex min-w-0 items-center gap-1.5"
                 >
                 <div
                   role="button"
@@ -606,7 +613,10 @@ export function PlayerDock() {
                       setExpandedOpen(true);
                     }
                   }}
-                  className="mussy-focus-ring cursor-pointer truncate rounded-[4px] text-left text-[12.5px] font-semibold text-[var(--dock-text)] transition-colors hover:text-[var(--accent)]"
+                  className={cn(
+                    "mussy-focus-ring cursor-pointer truncate rounded-[4px] text-left text-[12.5px] font-semibold text-[var(--dock-text)] transition-colors hover:text-[var(--accent)] animate-track-slot-title",
+                    metaMotionClass,
+                  )}
                 >
                   {currentTrack ? (
                     <TrackTitleWithFeat
@@ -625,14 +635,18 @@ export function PlayerDock() {
                       artistName={currentTrack.artistName}
                       albumTitle={currentTrack.albumTitle}
                       trackTitle={currentTrack.title}
-                      className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--dock-text-muted)]"
+                      className={cn(
+                        "min-w-0 flex-1 truncate text-[11.5px] text-[var(--dock-text-muted)] animate-track-slot-stagger",
+                        metaMotionClass,
+                      )}
                       linkClassName="hover:text-[var(--dock-text)]"
                     />
                   </>
                 ) : (
                   <p
                     className={cn(
-                      "min-w-0 flex-1 truncate text-[11.5px]",
+                      "min-w-0 flex-1 truncate text-[11.5px] animate-track-slot-stagger",
+                      metaMotionClass,
                       status === "error"
                         ? "text-[var(--status-negative)]"
                         : "text-[var(--dock-text-muted)]",

@@ -1,6 +1,7 @@
 "use client";
 
 import { Link } from "@/lib/router";
+import { useMemo } from "react";
 import { Compass } from "lucide-react";
 import { GenreCardsGrid } from "@/components/catalog/GenreCardsGrid";
 import { TrackCard } from "@/components/catalog/TrackCard";
@@ -8,7 +9,9 @@ import { TrackRow } from "@/components/catalog/TrackRow";
 import type { GenreItem } from "@/components/catalog/HomeView";
 import { StateCard } from "@/components/ui/StateCard";
 import { GLOBAL_CURATED_TRACKS } from "@/lib/catalog/curated-youtube-catalog";
+import { orderGenresForTaste } from "@/lib/catalog/taste-profile";
 import { useTranslation } from "@/stores/language-store";
+import { useUserLibraryStore } from "@/stores/user-library-store";
 import type { PlayerTrack } from "@/types/player";
 
 export interface ExploreViewProps {
@@ -25,6 +28,11 @@ export function ExploreView({
   genres,
 }: ExploreViewProps) {
   const { language, t } = useTranslation();
+  const tasteProfile = useUserLibraryStore((s) => s.tasteProfile);
+  const orderedGenres = useMemo(
+    () => orderGenresForTaste(tasteProfile, genres),
+    [tasteProfile, genres],
+  );
 
   const activeTrending =
     language === "vi" && vietnameseTrendingTracks.length > 0
@@ -53,7 +61,7 @@ export function ExploreView({
           {t.genresAndMoods}
         </h2>
         <GenreCardsGrid
-          genres={genres}
+          genres={orderedGenres}
           sampleTracks={[...activeTrending, ...activeFeatured]}
         />
       </section>

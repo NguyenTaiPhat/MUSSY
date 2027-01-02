@@ -2,7 +2,7 @@
 
 import { Link } from "@/lib/router";
 import { useRouter } from "@/lib/router";
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import {
   Disc3,
   Link2,
@@ -10,6 +10,7 @@ import {
   Play,
   Search,
   Shuffle,
+  Sparkles,
   User,
 } from "lucide-react";
 import { GenreCardsGrid } from "@/components/catalog/GenreCardsGrid";
@@ -22,7 +23,14 @@ import {
   GLOBAL_FEATURED_ARTISTS,
   VIETNAMESE_CURATED_TRACKS,
   VIETNAMESE_FEATURED_ARTISTS,
+  type CuratedArtist,
 } from "@/lib/catalog/curated-youtube-catalog";
+import {
+  buildPersonalizedQuickPicks,
+  hasTastePreferences,
+  orderGenresForTaste,
+  rankArtistsForTaste,
+} from "@/lib/catalog/taste-profile";
 import {
   upgradeArtworkUrl,
   useResolvedArtwork,
@@ -223,50 +231,131 @@ export function HomeView({
   const playTrack = usePlayerStore((s) => s.playTrack);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const { language, t } = useTranslation();
+  const isVi = language !== "en";
 
   const hydrate = useUserLibraryStore((s) => s.hydrate);
+  const likedTracks = useUserLibraryStore((s) => s.likedTracks);
   const recentlyPlayed = useUserLibraryStore((s) => s.recentlyPlayed);
   const importedTracks = useUserLibraryStore((s) => s.importedTracks);
+  const tasteProfile = useUserLibraryStore((s) => s.tasteProfile);
+  const tailoredQuickPickTracks = useUserLibraryStore(
+    (s) => s.tailoredQuickPickTracks,
+  );
+  const setTasteModalOpen = useUserLibraryStore((s) => s.setTasteModalOpen);
 
   const [quickSearch, setQuickSearch] = useState("");
   const [filterChip, setFilterChip] = useState<"all" | "trending" | "artists">(
     "all",
   );
 
-  const activeTrendingTracks =
-    language === "vi" && vietnameseTrendingTracks.length > 0
-      ? vietnameseTrendingTracks.slice(0, 12)
-      : trendingTracks;
-  const curatedTracks =
-    language === "vi"
-      ? vietnameseTrendingTracks.length > 12
-        ? vietnameseTrendingTracks.slice(12, 32)
-        : vietnameseTrendingTracks.length > 0
-          ? vietnameseTrendingTracks
-          : VIETNAMESE_CURATED_TRACKS
-      : GLOBAL_CURATED_TRACKS;
+  const hasPersonalTaste = hasTastePreferences(tasteProfile);
+
+  const activeTrendingTracks = useMemo(
+    () =>
+      language === "vi" && vietnameseTrendingTracks.length > 0
+        ? vietnameseTrendingTracks.slice(0, 12)
+        : trendingTracks,
+    [language, vietnameseTrendingTracks, trendingTracks],
+  );
+  const curatedTracks = useMemo(
+    () =>
+      language === "vi"
+        ? vietnameseTrendingTracks.length > 12
+          ? vietnameseTrendingTracks.slice(12, 32)
+          : vietnameseTrendingTracks.length > 0
+            ? vietnameseTrendingTracks
+            : VIETNAMESE_CURATED_TRACKS
+        : GLOBAL_CURATED_TRACKS,
+    [language, vietnameseTrendingTracks],
+  );
   const activeTracks =
     process.env.NODE_ENV === "test" && seedTracks.length > 0
       ? seedTracks
       : curatedTracks;
-  const featuredArtists =
-    language === "vi" ? VIETNAMESE_FEATURED_ARTISTS : GLOBAL_FEATURED_ARTISTS;
+
+  const featuredArtists = useMemo(() => {
+    const base =
+      language === "vi" ? VIETNAMESE_FEATURED_ARTISTS : GLOBAL_FEATURED_ARTISTS;
+    if (!hasPersonalTaste) return base;
+
+    const allKnown = [
+      ...VIETNAMESE_FEATURED_ARTISTS,
+      ...GLOBAL_FEATURED_ARTISTS,
+    ];
+    const knownByName = new Map(
+      allKnown.map((a) => [a.name.toLowerCase(), a]),
+    );
+    const knownById = new Map(
+      allKnown.filter((a) => a.browseId).map((a) => [a.browseId!, a]),
+    );
+
+    const customChosen: CuratedArtist[] = [];
+    const seenNames = new Set(base.map((a) => a.name.toLowerCase()));
+    const total = Math.max(
+      tasteProfile.favoriteArtistIds.length,
+      tasteProfile.favoriteArtistNames.length,
+    );
+    for (let i = 0; i < total; i += 1) {
+      const id = tasteProfile.favoriteArtistIds[i] ?? "";
+      const name = tasteProfile.favoriteArtistNames[i] ?? id;
+      if (!name) continue;
+      const lower = name.toLowerCase();
+      if (seenNames.has(lower)) continue;
+      seenNames.add(lower);
+      const known = knownById.get(id) ?? knownByName.get(lower);
+      customChosen.push(
+        known ?? {
+          name,
+          browseId: id || name,
+          avatarUrl: "",
+          subtitle: isVi ? "Nghệ sĩ bạn chọn" : "Your pick",
+        },
+      );
+    }
+
+    return rankArtistsForTaste(
+      tasteProfile,
+      [...customChosen, ...base],
+      (a) => a.browseId || a.name,
+      (a) => a.name,
+    );
+  }, [language, hasPersonalTaste, tasteProfile, isVi]);
+
+  const orderedGenres = useMemo(
+    () => orderGenresForTaste(tasteProfile, genres),
+    [tasteProfile, genres],
+  );
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
-  const quickPicksPool: PlayerTrack[] = [];
-  const seenIds = new Set<string>();
-  for (const list of [recentlyPlayed, importedTracks, activeTrendingTracks, curatedTracks]) {
-    for (const item of list) {
-      if (seenIds.has(item.id)) continue;
-      seenIds.add(item.id);
-      quickPicksPool.push(item);
-      if (quickPicksPool.length >= 6) break;
-    }
-    if (quickPicksPool.length >= 6) break;
-  }
+  const quickPicksPool = useMemo(
+    () =>
+      buildPersonalizedQuickPicks(
+        tasteProfile,
+        [
+          ...tailoredQuickPickTracks,
+          ...importedTracks,
+          ...activeTrendingTracks,
+          ...curatedTracks,
+        ],
+        {
+          likedTracks,
+          recentlyPlayed,
+          limit: 6,
+        },
+      ),
+    [
+      tasteProfile,
+      tailoredQuickPickTracks,
+      importedTracks,
+      activeTrendingTracks,
+      curatedTracks,
+      likedTracks,
+      recentlyPlayed,
+    ],
+  );
 
   const handleQuickSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -358,7 +447,45 @@ export function HomeView({
 
       {/* Quick-Play Grid */}
       {filterChip === "all" && quickPicksPool.length > 0 ? (
-        <section aria-label="Jump back in">
+        <section aria-label="Jump back in" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
+                {isVi ? "Nghe nhanh" : "Quick picks"}
+              </h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                {hasPersonalTaste
+                  ? isVi
+                    ? "Tự sắp xếp theo gu âm nhạc bạn đã chọn"
+                    : "Sequenced from your personal taste"
+                  : likedTracks.length > 0 || recentlyPlayed.length > 0
+                    ? isVi
+                      ? "Dựa trên nhạc bạn thích & đã nghe — chọn gu để chuẩn xác hơn"
+                      : "Based on your likes & history — pick your taste to refine"
+                    : isVi
+                      ? "Chọn nghệ sĩ & 3–5 bài tủ để gợi ý đúng sở thích của bạn"
+                      : "Pick your favorite artists & 3–5 songs to personalize"}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setTasteModalOpen(true)}
+              className="mussy-focus-ring inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3 text-[12.5px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/18"
+            >
+              <Sparkles size={13} strokeWidth={2} />
+              <span>
+                {hasPersonalTaste
+                  ? isVi
+                    ? "Chọn lại gu"
+                    : "Edit taste"
+                  : isVi
+                    ? "Chọn gu nhạc"
+                    : "Pick your taste"}
+              </span>
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {quickPicksPool.map((track, idx) => (
               <QuickPlayTile
@@ -528,13 +655,13 @@ export function HomeView({
       )}
 
       {/* Browse Genres */}
-      {filterChip === "all" && genres.length > 0 ? (
+      {filterChip === "all" && orderedGenres.length > 0 ? (
         <section aria-label="Browse by genre" className="space-y-3">
           <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
             {t.genresAndMoods}
           </h2>
           <GenreCardsGrid
-            genres={genres}
+            genres={orderedGenres}
             sampleTracks={[...activeTrendingTracks, ...seedTracks]}
           />
         </section>

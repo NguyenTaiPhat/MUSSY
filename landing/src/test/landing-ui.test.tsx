@@ -104,8 +104,8 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     fireEvent.click(apkBtn);
 
     expect(downloadSpy).toHaveBeenCalledWith(
-      "./downloads/Mussy-v1.0.3-release.apk",
-      "Mussy-v1.0.3-release.apk",
+      "./downloads/Mussy-v1.0.4-release.apk",
+      "Mussy-v1.0.4-release.apk",
     );
     expect(await screen.findByText(/Cho phép từ nguồn này/i)).toBeInTheDocument();
   });
@@ -123,10 +123,11 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     expect(within(changelogSection).getByText("v1.0.11")).toBeInTheDocument();
     expect(within(changelogSection).queryByText("v1.0.2")).not.toBeInTheDocument();
 
-    // Switch Changelog to Android mobile release history (v1.0.3 + v1.0.2 + v1.0.1 + v1.0.0 + archived betas)
+    // Switch Changelog to Android mobile release history (v1.0.4 + v1.0.3 + v1.0.2 + v1.0.1 + v1.0.0 + archived betas)
     const androidChangelogBtn = within(changelogSection).getByRole("button", { name: /^Android$/i });
     fireEvent.click(androidChangelogBtn);
     expect(androidChangelogBtn).toHaveAttribute("aria-pressed", "true");
+    expect(within(changelogSection).getByText("android-v1.0.4")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.0.3")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.0.2")).toBeInTheDocument();
     expect(within(changelogSection).getByText("android-v1.0.1")).toBeInTheDocument();
@@ -134,7 +135,7 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
     expect(within(changelogSection).getByText("v0.9.0-beta")).toBeInTheDocument();
     expect(within(changelogSection).getByText("v0.8.0-beta")).toBeInTheDocument();
     expect(within(changelogSection).getByText("v0.7.0-beta")).toBeInTheDocument();
-    expect(within(changelogSection).getAllByRole("button", { name: /Tải \.apk/i })).toHaveLength(4);
+    expect(within(changelogSection).getAllByRole("button", { name: /Tải \.apk/i })).toHaveLength(5);
 
     const enBtn = screen.getByRole("button", { name: /^en$/i });
     fireEvent.click(enBtn);
@@ -202,14 +203,14 @@ describe("Mussy Landing Page UI & Real Desktop + Mobile Showcase", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      within(guideSection).getAllByText(/Mussy-v1\.0\.3-release\.apk/i).length,
+      within(guideSection).getAllByText(/Mussy-v1\.0\.4-release\.apk/i).length,
     ).toBeGreaterThanOrEqual(2);
     expect(
-      within(guideSection).queryByText(/Mussy-v1\.0\.2-release\.apk/i),
+      within(guideSection).queryByText(/Mussy-v1\.0\.3-release\.apk/i),
     ).not.toBeInTheDocument();
     expect(
       within(guideSection).getByText(
-        /0f8260d02845cf832e7430ab6f74ad8c27e811dea5ae1d9d39a79fb292837d9d/i,
+        /64ac22351b50f7f1bd78413b70356eae090f3ebbdf7f1fe659939666221287a7/i,
       ),
     ).toBeInTheDocument();
 

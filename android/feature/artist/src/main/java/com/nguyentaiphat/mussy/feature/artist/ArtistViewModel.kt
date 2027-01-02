@@ -1,5 +1,6 @@
 package com.nguyentaiphat.mussy.feature.artist
 
+import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,7 @@ import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.model.UserPlaylist
 import com.nguyentaiphat.mussy.core.model.YtmArtistDetail
 import com.nguyentaiphat.mussy.core.ytmusic.LibraryRepository
+import com.nguyentaiphat.mussy.core.ytmusic.NetworkStatusMonitor
 import com.nguyentaiphat.mussy.core.ytmusic.YtmRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,9 +50,12 @@ class ArtistViewModel @Inject constructor(
     private val ytmRepository: YtmRepository,
     private val libraryRepository: LibraryRepository,
     private val playbackController: PlaybackController,
+    private val networkStatusMonitor: NetworkStatusMonitor,
 ) : ViewModel() {
 
-    private val artistKey: String = savedStateHandle.get<String>("artistId").orEmpty()
+    private val artistKey: String = safeDecodeNavArg(savedStateHandle.get<String>("artistId").orEmpty())
+    private val artistFallbackName: String? = safeDecodeNavArg(savedStateHandle.get<String>("name").orEmpty())
+        .takeIf { it.isNotBlank() }
 
     private val rawDetail = MutableStateFlow<YtmArtistDetail?>(null)
     private val heroVideoUrl = MutableStateFlow<String?>(null)
@@ -114,10 +119,23 @@ class ArtistViewModel @Inject constructor(
 
     init {
         load()
+        viewModelScope.launch {
+            var wasOffline = !networkStatusMonitor.isOnline
+            networkStatusMonitor.status.collect { net ->
+                if (!net.isOnline) {
+                    wasOffline = true
+                } else if (wasOffline) {
+                    wasOffline = false
+                    if (rawDetail.value == null && !isLoading.value) {
+                        load()
+                    }
+                }
+            }
+        }
     }
 
     fun load() {
-        if (artistKey.isBlank()) {
+        if (artistKey.isBlank() && artistFallbackName.isNullOrBlank()) {
             isLoading.value = false
             errorMsg.value = "Thiếu thông tin nghệ sĩ"
             return
@@ -125,10 +143,17 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch {
             isLoading.value = true
             errorMsg.value = null
-            val detail = ytmRepository.getArtistDetail(artistKey)
+            val detail = ytmRepository.getArtistDetail(
+                idOrName = artistKey.ifBlank { artistFallbackName.orEmpty() },
+                fallbackName = artistFallbackName,
+            )
             if (detail == null) {
                 isLoading.value = false
-                errorMsg.value = "Không tìm thấy hồ sơ nghệ sĩ trên YouTube Music"
+                errorMsg.value = if (!networkStatusMonitor.isOnline) {
+                    "Đang ngoại tuyến — bật mạng để xem hồ sơ nghệ sĩ"
+                } else {
+                    "Không tìm thấy hồ sơ nghệ sĩ trên YouTube Music"
+                }
                 return@launch
             }
             rawDetail.value = detail
@@ -141,6 +166,12 @@ class ArtistViewModel @Inject constructor(
                 heroVideoUrl.value = stream
             }
         }
+    }
+
+    private fun safeDecodeNavArg(raw: String): String {
+        val trimmed = raw.trim()
+        if (!trimmed.contains('%')) return trimmed
+        return runCatching { Uri.decode(trimmed) }.getOrDefault(trimmed).trim()
     }
 
     fun toggleHeroVideo() {

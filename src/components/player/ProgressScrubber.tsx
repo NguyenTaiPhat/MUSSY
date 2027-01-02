@@ -197,7 +197,14 @@ export function ProgressScrubber({
             isDragging ? "text-[var(--ep-text)]" : "text-[var(--ep-text-muted)]",
           )}
         >
-          <span>{formatDuration(displayTime)}</span>
+          <span
+            className={cn(
+              "inline-block origin-left transition-[color,transform] duration-200",
+              isDragging && "scale-105 font-semibold text-[var(--accent)]",
+            )}
+          >
+            {formatDuration(displayTime)}
+          </span>
           <span>{formatDuration(effectiveDuration)}</span>
         </div>
       </div>
@@ -206,7 +213,7 @@ export function ProgressScrubber({
 
   if (layout === "pill") {
     return (
-      <div className={cn("flex w-full items-center gap-2", className)}>
+      <div className={cn("group flex w-full items-center gap-2", className)}>
         <div
           ref={trackBarRef}
           onPointerMove={(e) => updateHoverFromClientX(e.clientX)}
@@ -227,7 +234,14 @@ export function ProgressScrubber({
               {formatDuration(activeTooltip.sec)}
             </span>
           ) : null}
-          <div className="relative h-[2.5px] w-full overflow-hidden rounded-full bg-[var(--dock-scrubber-track)]">
+          <div
+            className={cn(
+              "relative w-full overflow-hidden rounded-full bg-[var(--dock-scrubber-track)] transition-[height] duration-200 ease-[var(--ease-spring-snap)]",
+              isDragging
+                ? "h-[5px]"
+                : "h-[2.5px] group-hover:h-[4px]",
+            )}
+          >
             {hoverInfo && !isDragging ? (
               <div
                 aria-hidden="true"
@@ -236,7 +250,10 @@ export function ProgressScrubber({
               />
             ) : null}
             <div
-              className="relative h-full rounded-full bg-[var(--dock-scrubber-fill)] transition-[width] duration-100"
+              className={cn(
+                "relative h-full rounded-full bg-[var(--dock-scrubber-fill)] transition-[width,filter] duration-100",
+                isDragging && "brightness-110",
+              )}
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -264,7 +281,14 @@ export function ProgressScrubber({
             className="mussy-focus-ring absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
           />
         </div>
-        <span className="font-mono-time shrink-0 text-[10px] tracking-tight text-[var(--dock-text-muted)]">
+        <span
+          className={cn(
+            "font-mono-time shrink-0 text-[10px] tracking-tight transition-colors duration-200",
+            isDragging
+              ? "font-semibold text-[var(--accent)]"
+              : "text-[var(--dock-text-muted)]",
+          )}
+        >
           {formatDuration(displayTime)} / {formatDuration(effectiveDuration)}
         </span>
       </div>

@@ -1,17 +1,25 @@
 package com.nguyentaiphat.mussy.feature.player
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,9 +48,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,8 +91,11 @@ import com.nguyentaiphat.mussy.core.designsystem.theme.MussyMonoStyle
 import com.nguyentaiphat.mussy.core.model.PlaybackProgress
 import com.nguyentaiphat.mussy.core.model.PlaybackUiState
 import com.nguyentaiphat.mussy.core.model.SleepTimerMode
+import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -106,8 +117,11 @@ fun MiniPlayerDock(
     val appearance = LocalMussyAppearance.current
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val dockDragX = remember { Animatable(0f) }
+    val nextKickX = remember { Animatable(0f) }
+    var dragThresholdTicked by remember { mutableStateOf(false) }
     var pendingDirHint by remember { mutableStateOf<TrackTransitionDirection?>(null) }
     val transitionDirection = rememberTrackTransitionDirection(
         trackId = track.id,
@@ -118,10 +132,21 @@ fun MiniPlayerDock(
         serviceHint = state.transitionHint,
         transitionSeq = state.transitionSeq,
     )
+    val nextTrack = remember(state.currentTrack?.id, state.nextIndex, state.currentIndex, state.queue, state.shuffleEnabled, state.repeatMode) {
+        TrackHandoffCalculator.resolveUpcomingTrack(state)
+    }
+    val prevTrack = remember(state.currentTrack?.id, state.currentIndex, state.queue, state.repeatMode) {
+        TrackHandoffCalculator.resolvePreviousTrack(state)
+    }
 
     val hasError = state.errorMessage != null && !state.isBuffering
     val isLiked = track.id in likedIds
     val dockShape = RoundedCornerShape(18.dp)
+    val playBtnCorner by animateDpAsState(
+        targetValue = if (state.isPlaying && !state.isBuffering && !hasError) 12.dp else 19.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 440f),
+        label = "miniPlayMorph",
+    )
 
     val glassOverlayAlpha = when {
         colors.isDark -> (appearance.surfaceOpacity / 100f * 0.72f + 0.18f).coerceIn(0.32f, 0.90f)
@@ -187,22 +212,43 @@ fun MiniPlayerDock(
             .border(width = 1.dp, color = rimColor, shape = dockShape)
             .pointerInput(track.id) {
                 detectHorizontalDragGestures(
-                    onDragStart = { dragAccum = 0f },
-                    onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount },
+                    onDragStart = {
+                        dragThresholdTicked = false
+                        scope.launch { dockDragX.stop() }
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        val nextVal = (dockDragX.value + dragAmount).coerceIn(-160f, 160f)
+                        val crossed = abs(nextVal) >= 84f
+                        if (crossed && !dragThresholdTicked) {
+                            dragThresholdTicked = true
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (!crossed && dragThresholdTicked) {
+                            dragThresholdTicked = false
+                        }
+                        scope.launch { dockDragX.snapTo(nextVal) }
+                    },
+                    onDragCancel = {
+                        dragThresholdTicked = false
+                        scope.launch { dockDragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 440f)) }
+                    },
                     onDragEnd = {
+                        val delta = dockDragX.value
+                        dragThresholdTicked = false
                         when {
-                            dragAccum < -90f -> {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            delta <= -84f -> {
                                 pendingDirHint = TrackTransitionDirection.NEXT
+                                scope.launch { dockDragX.snapTo(0f) }
                                 viewModel.skipNext()
                             }
-                            dragAccum > 90f -> {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            delta >= 84f -> {
                                 pendingDirHint = TrackTransitionDirection.PREV
+                                scope.launch { dockDragX.snapTo(0f) }
                                 viewModel.skipPrevious()
                             }
+                            else -> {
+                                scope.launch { dockDragX.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 440f)) }
+                            }
                         }
-                        dragAccum = 0f
                     },
                 )
             }
@@ -280,11 +326,14 @@ fun MiniPlayerDock(
                     .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Rounded-xl cover art with shared element morph + end-of-track handoff peek
+                // Rounded-xl cover art with shared element morph + live finger-follow peek + end-of-track handoff
                 MiniDockCoverSlot(
                     state = state,
                     progressFlow = viewModel.playbackProgress,
                     transitionDirection = transitionDirection,
+                    nextTrack = nextTrack,
+                    prevTrack = prevTrack,
+                    interactiveDragOffsetPx = dockDragX.value * 0.55f,
                     crossfadeDurationSec = smartAudio.crossfadeDurationSec,
                     sleepEndOfTrack = sleepTimer.mode == SleepTimerMode.END_OF_TRACK,
                     modifier = Modifier
@@ -295,9 +344,14 @@ fun MiniPlayerDock(
 
                 Spacer(Modifier.width(10.dp))
 
-                // Title + Zero-Recomposition Canvas Waveform + Artist & Isolated Live Playback Clock
+                // Title (+45ms) + Zero-Recomposition Canvas Waveform + Artist (+85ms) & Isolated Live Playback Clock
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer {
+                            translationX = dockDragX.value * 0.18f
+                            alpha = (1f - (abs(dockDragX.value) / 260f)).coerceIn(0.65f, 1f)
+                        },
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(
@@ -307,7 +361,7 @@ fun MiniPlayerDock(
                         MussyTrackSlotReveal(
                             targetKey = track.id to track.title,
                             direction = transitionDirection,
-                            staggerDelayMs = 0,
+                            staggerDelayMs = 45,
                             modifier = Modifier.weight(1f, fill = false),
                         ) { (_, titleText) ->
                             Text(
@@ -338,7 +392,7 @@ fun MiniPlayerDock(
                         MussyTrackSlotReveal(
                             targetKey = track.id to subtitle,
                             direction = transitionDirection,
-                            staggerDelayMs = 68,
+                            staggerDelayMs = 85,
                             modifier = Modifier.weight(1f, fill = false),
                         ) { (_, subText) ->
                             Text(
@@ -373,11 +427,12 @@ fun MiniPlayerDock(
 
                 Spacer(Modifier.width(2.dp))
 
-                // Circular Glass Play / Pause / Retry Pill Button
+                // Morphing Glass Play / Pause / Retry Pill Button (circle <-> soft squircle + wave loader)
+                val playBtnShape = RoundedCornerShape(playBtnCorner)
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(CircleShape)
+                        .clip(playBtnShape)
                         .background(
                             if (hasError) colors.accent.copy(alpha = 0.16f)
                             else colors.textPrimary.copy(alpha = if (colors.isDark) 0.12f else 0.08f),
@@ -407,23 +462,37 @@ fun MiniPlayerDock(
                             )
                         }
                         else -> {
-                            Icon(
-                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (state.isPlaying) "Tạm dừng" else "Phát",
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(21.dp),
-                            )
+                            AnimatedContent(
+                                targetState = state.isPlaying,
+                                transitionSpec = {
+                                    (fadeIn(tween(150)) + scaleIn(tween(180), initialScale = 0.72f))
+                                        .togetherWith(fadeOut(tween(110)) + scaleOut(tween(120), targetScale = 0.72f))
+                                },
+                                label = "miniPlayIconSwap",
+                            ) { playing ->
+                                Icon(
+                                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playing) "Tạm dừng" else "Phát",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
                     }
                 }
 
-                // Skip Next Button
+                // Skip Next Button with directional spring kick
                 Box(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
                         .clickable {
                             pendingDirHint = TrackTransitionDirection.NEXT
+                            scope.launch {
+                                nextKickX.snapTo(0f)
+                                nextKickX.animateTo(5f, tween(80))
+                                nextKickX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 520f))
+                            }
                             viewModel.skipNext()
                         },
                     contentAlignment = Alignment.Center,
@@ -432,7 +501,9 @@ fun MiniPlayerDock(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Bài tiếp theo",
                         tint = colors.textSecondary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { translationX = nextKickX.value.dp.toPx() },
                     )
                 }
             }
@@ -480,6 +551,9 @@ private fun MiniDockCoverSlot(
     state: PlaybackUiState,
     progressFlow: StateFlow<PlaybackProgress>,
     transitionDirection: TrackTransitionDirection,
+    nextTrack: Track?,
+    prevTrack: Track?,
+    interactiveDragOffsetPx: Float,
     crossfadeDurationSec: Int,
     sleepEndOfTrack: Boolean,
     modifier: Modifier = Modifier,
@@ -499,8 +573,12 @@ private fun MiniDockCoverSlot(
             track = track,
             direction = transitionDirection,
             handoff = handoff,
+            nextTrack = nextTrack,
+            prevTrack = prevTrack,
             cornerRadius = 11.dp,
             spreadFraction = 0.24f,
+            interactiveDragOffsetPx = interactiveDragOffsetPx,
+            dragPeekRangePx = 110f,
             fallbackIconSize = 20.dp,
             modifier = Modifier.fillMaxSize(),
         )

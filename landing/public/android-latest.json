@@ -1,15 +1,15 @@
 {
-  "version": "1.0.3",
-  "versionCode": 14,
-  "tag": "android-v1.0.3",
-  "publishedAt": "2027-01-01T19:50:00Z",
-  "titleVi": "Mussy Android v1.0.3 — Trang Nghệ sĩ tải nhẹ (Tải thêm) & Bấm thẳng nghệ sĩ ft.",
-  "titleEn": "Mussy Android v1.0.3 — Lighter Artist Pagination & Clickable Feat. Artists",
-  "notesVi": "• Tối ưu trang Nghệ sĩ nhẹ máy & gọn gàng hơn: chỉ tải trước 8 bài hát đầu thay vì đổ toàn bộ danh sách, kèm nút Tải thêm (+12 bài/lần) và nút Thu gọn để dễ lướt xuống Album, Đĩa đơn và Nghệ sĩ tương tự\n• Bấm trực tiếp nghệ sĩ ft. trên bài hát: tự tách mọi nghệ sĩ kết hợp (ft., feat., cùng với, với, &, x) ngay trên tên bài hát, dòng nghệ sĩ và bảng tùy chọn ⋮ — chạm vào tên nghệ sĩ feat mở ngay trang của họ\n• Áp dụng đồng bộ toàn ứng dụng (Trang Nghệ sĩ, Album, Playlist, Tìm kiếm, Khám phá, Thư viện và Trình phát toàn màn hình) cùng tương thích 1:1 với Mussy Desktop v1.0.37",
-  "notesEn": "• Lighter Artist pages: renders the first 8 tracks upfront instead of dumping the full catalog, with Load more (+12) and Show less controls so scrolling to Albums, Singles & Related Artists stays effortless\n• Directly tappable featured (ft.) artists: parses collaborating artists across titles, subtitles, and the ⋮ action sheet so tapping any ft. guest opens their artist profile immediately\n• Works consistently across Artist, Album, Playlist, Search, Explore, Library, and Expanded Player with 1:1 parity alongside Mussy Desktop v1.0.37",
-  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.3-release.apk",
-  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.3/Mussy-v1.0.3-release.apk",
-  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.3",
-  "sizeBytes": 4699371,
-  "sha256": "0f8260d02845cf832e7430ab6f74ad8c27e811dea5ae1d9d39a79fb292837d9d"
+  "version": "1.0.4",
+  "versionCode": 15,
+  "tag": "android-v1.0.4",
+  "publishedAt": "2027-01-02T04:35:00Z",
+  "titleVi": "Mussy Android v1.0.4 — Gợi ý theo gu, Sửa 4 Widget, Online/Offline & Chuyển bài 1:1",
+  "titleEn": "Mussy Android v1.0.4 — Personalized Quick Play, Fixed Widgets, Online/Offline & 1:1 Swipe Motion",
+  "notesVi": "• Gợi ý phát ngay theo gu cá nhân (không còn lấy ngẫu nhiên): tự sắp xếp theo nghệ sĩ, thể loại & 3–5 bài tủ bạn chọn kèm nút 1 chạm Chọn lại gu\n• Sửa triệt để toàn bộ 4 Widget màn hình chính (Poster, Cinema, Lyrics, Pill): cập nhật tức thì theo đúng bài đang phát, hết dính bài/ảnh bìa cũ và bấm Play/Next/Prev mượt ngay cả khi đã đóng app\n• Cập nhật trạng thái Online / Offline trực tiếp toàn app: chip trạng thái trên Trang chủ, thanh báo ngoại tuyến có nút mở nhanh Thư viện nghe nhạc đã tải & tự nạp lại khi có mạng\n• Sửa dứt điểm lỗi bấm Nghệ sĩ tương tự trong trang Nghệ sĩ: mở sang nghệ sĩ mới mượt mà không kẹt màn cũ, tự dự phòng tìm hồ sơ trên YouTube Music\n• Nâng cấp hiệu ứng chuyển bài 120Hz (Gói A + C): vuốt ngang Live Peek 1:1 thấy bìa bài kế/trước dưới tay, Breathing Cover khi Pause/Play, tách pha chữ 45ms/85ms, nút Play morph squircle, Elastic Scrubber & chuyển lời bài hát mượt không trắng khung",
+  "notesEn": "• Personalized Quick Play (never random): sequences tracks, artists, genres & keywords strictly from your chosen taste profile and listening history with a 1-tap Edit Taste button\n• Fixed all 4 Home Screen widgets (Poster, Cinema, Lyrics, Pill): real-time reactive sync eliminates stale tracks/covers and widget controls restore playback cleanly even after app restart\n• Live Online / Offline status across the app: Home status pill, global offline banner with a 1-tap Library shortcut for downloaded/local tracks, and auto-refresh on reconnect\n• Fixed Related Artists navigation on Artist pages: opens new artist profiles reliably with resilient YouTube Music fallback\n• 120Hz track & lyrics motion upgrade: 1:1 finger-follow Live Peek for prev/next covers, Breathing Cover on Pause/Play, 45ms/85ms text stagger, squircle Play morph, Elastic Scrubber & smooth lyrics switching",
+  "apkUrl": "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.4-release.apk",
+  "fallbackApkUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/download/android-v1.0.4/Mussy-v1.0.4-release.apk",
+  "releasePageUrl": "https://github.com/NguyenTaiPhat/MUSSY/releases/tag/android-v1.0.4",
+  "sizeBytes": 4715755,
+  "sha256": "64ac22351b50f7f1bd78413b70356eae090f3ebbdf7f1fe659939666221287a7"
 }

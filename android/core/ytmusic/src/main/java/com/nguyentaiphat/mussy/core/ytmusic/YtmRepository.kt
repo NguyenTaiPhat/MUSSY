@@ -210,24 +210,128 @@ class YtmRepository @Inject constructor(
         }
     }
 
-    suspend fun getArtistDetail(idOrName: String): YtmArtistDetail? {
-        val trimmed = idOrName.trim()
-        if (trimmed.isEmpty()) return null
-
-        val browseId = if (trimmed.startsWith("UC") && trimmed.length >= 18) {
-            trimmed
-        } else {
-            val searchRoot = runCatching {
-                innerTubeClient.postSearch(query = trimmed, params = null)
-            }.getOrNull() ?: return null
-            YtmParsers.findBestArtistBrowseId(searchRoot, trimmed) ?: return null
+    private suspend fun resolveArtistBrowseIdBySearch(query: String): Pair<String?, YtmRelatedArtist?> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return null to null
+        val generalRoot = runCatching {
+            innerTubeClient.postSearch(query = clean, params = null)
+        }.getOrNull()
+        val bestFromGeneral = generalRoot?.let {
+            YtmParsers.parseSearchArtists(generalRoot = it, songsRoot = null, query = clean, limit = 1).firstOrNull()
         }
+        if (bestFromGeneral?.browseId != null) {
+            return bestFromGeneral.browseId to bestFromGeneral
+        }
+        val songsRoot = runCatching {
+            innerTubeClient.postSearch(query = clean, params = InnerTubeClient.SEARCH_SONGS_PARAMS)
+        }.getOrNull()
+        val bestFromSongs = songsRoot?.let {
+            YtmParsers.parseSearchArtists(generalRoot = generalRoot, songsRoot = it, query = clean, limit = 1).firstOrNull()
+        }
+        return bestFromSongs?.browseId to (bestFromSongs ?: bestFromGeneral)
+    }
 
-        val data = runCatching {
-            innerTubeClient.postBrowse(browseId = browseId)
+    private suspend fun buildFallbackArtistDetailFromSearch(
+        displayName: String,
+        preferredId: String?,
+        avatarHint: String?,
+        subtitleHint: String?,
+    ): YtmArtistDetail? {
+        val cleanName = displayName.trim()
+        if (cleanName.isEmpty()) return null
+        val songSearch = runCatching {
+            innerTubeClient.postSearch(query = cleanName, params = InnerTubeClient.SEARCH_SONGS_PARAMS)
         }.getOrNull() ?: return null
 
-        val header = YtmParsers.parseArtistHeader(data, fallbackName = trimmed)
+        val tracks = mutableListOf<Track>()
+        YtmParsers.collectTracksForExactArtist(
+            root = songSearch,
+            browseId = preferredId.orEmpty(),
+            artistName = cleanName,
+            out = tracks,
+            limit = 45,
+        )
+        if (tracks.isEmpty()) {
+            YtmParsers.collectTracksRecursive(songSearch, tracks, 25)
+        }
+        if (tracks.isEmpty()) return null
+
+        val cover = avatarHint ?: tracks.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl
+        val resolvedId = preferredId?.takeIf { it.isNotBlank() }
+            ?: tracks.firstOrNull { !it.artistId.isNullOrBlank() }?.artistId
+            ?: "artist:${ArtistTrackFilters.normalizeVietnamese(cleanName)}"
+
+        return YtmArtistDetail(
+            browseId = resolvedId,
+            name = cleanName,
+            avatarUrl = cover,
+            bannerUrl = cover,
+            subscriberCount = subtitleHint,
+            heroVideoId = null,
+            bio = null,
+            tracks = tracks,
+            videos = emptyList(),
+            albums = emptyList(),
+            singles = emptyList(),
+            relatedArtists = emptyList(),
+        )
+    }
+
+    suspend fun getArtistDetail(
+        idOrName: String,
+        fallbackName: String? = null,
+    ): YtmArtistDetail? {
+        val trimmed = idOrName.trim().removePrefix("MPLA")
+        val cleanFallbackName = fallbackName?.trim()
+            ?.takeIf { it.isNotEmpty() && !(it.startsWith("UC") && it.length >= 16) }
+        if (trimmed.isEmpty() && cleanFallbackName == null) return null
+
+        val isChannelId = trimmed.startsWith("UC") && trimmed.length >= 16
+        var browseId: String? = if (isChannelId) trimmed else null
+        var searchArtistHint: YtmRelatedArtist? = null
+
+        if (browseId == null) {
+            val (foundId, hint) = resolveArtistBrowseIdBySearch(cleanFallbackName ?: trimmed)
+            browseId = foundId
+            searchArtistHint = hint
+        }
+
+        var data: JsonObject? = browseId?.let { bid ->
+            runCatching { innerTubeClient.postBrowse(browseId = bid) }.getOrNull()
+        }
+
+        // If direct UC browseId failed or returned no artist sections (common on some topic / related channels),
+        // retry cleanly by resolving the artist's official channel via their display name.
+        if (data == null || YtmParsers.extractArtistSections(data).isEmpty()) {
+            val retryName = cleanFallbackName ?: searchArtistHint?.name ?: trimmed.takeIf { !isChannelId }
+            if (!retryName.isNullOrBlank()) {
+                val (altId, altHint) = resolveArtistBrowseIdBySearch(retryName)
+                if (altHint != null) searchArtistHint = altHint
+                if (!altId.isNullOrBlank() && altId != browseId) {
+                    val altData = runCatching { innerTubeClient.postBrowse(browseId = altId) }.getOrNull()
+                    if (altData != null && YtmParsers.extractArtistSections(altData).isNotEmpty()) {
+                        browseId = altId
+                        data = altData
+                    }
+                }
+            }
+        }
+
+        if (data == null || browseId.isNullOrBlank()) {
+            val fallbackTitle = cleanFallbackName ?: searchArtistHint?.name ?: trimmed.takeIf { !isChannelId } ?: return null
+            return buildFallbackArtistDetailFromSearch(
+                displayName = fallbackTitle,
+                preferredId = browseId,
+                avatarHint = searchArtistHint?.avatarUrl,
+                subtitleHint = searchArtistHint?.subtitle,
+            )
+        }
+
+        val resolvedBrowseId = browseId
+        val header = YtmParsers.parseArtistHeader(
+            data,
+            fallbackName = cleanFallbackName ?: searchArtistHint?.name ?: trimmed,
+        )
         val tracks = mutableListOf<Track>()
         val videos = mutableListOf<Track>()
         val albums = mutableListOf<YtmArtistRelease>()
@@ -257,7 +361,9 @@ class YtmRepository @Inject constructor(
                 shelfTitle.contains("fans") ||
                     shelfTitle.contains("người hâm mộ") ||
                     shelfTitle.contains("nghệ sĩ") ||
-                    shelfTitle.contains("related") -> {
+                    shelfTitle.contains("related") ||
+                    shelfTitle.contains("tương tự") ||
+                    shelfTitle.contains("might also like") -> {
                     YtmParsers.collectRelatedArtists(carousel, relatedArtists, 12)
                 }
                 else -> {
@@ -334,7 +440,7 @@ class YtmRepository @Inject constructor(
                 )
             }.getOrNull()
             if (songSearch != null) {
-                YtmParsers.collectTracksForExactArtist(songSearch, browseId, header.name, tracks, 90)
+                YtmParsers.collectTracksForExactArtist(songSearch, resolvedBrowseId, header.name, tracks, 90)
             }
         }
 
@@ -385,18 +491,18 @@ class YtmRepository @Inject constructor(
             if (t.artistId == null && ArtistTrackFilters.normalizeVietnamese(t.artistName)
                     .contains(ArtistTrackFilters.normalizeVietnamese(header.name))
             ) {
-                t.copy(artistId = browseId)
+                t.copy(artistId = resolvedBrowseId)
             } else {
                 t
             }
         }
 
         return YtmArtistDetail(
-            browseId = browseId,
+            browseId = resolvedBrowseId,
             name = header.name,
-            avatarUrl = header.avatarUrl,
-            bannerUrl = header.bannerUrl,
-            subscriberCount = header.subscriberCount,
+            avatarUrl = header.avatarUrl ?: searchArtistHint?.avatarUrl,
+            bannerUrl = header.bannerUrl ?: searchArtistHint?.avatarUrl,
+            subscriberCount = header.subscriberCount ?: searchArtistHint?.subtitle,
             heroVideoId = heroVideoId,
             bio = header.bio,
             tracks = normalizedTracks,

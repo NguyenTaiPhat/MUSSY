@@ -10,6 +10,11 @@ import {
   GLOBAL_CURATED_TRACKS,
   VIETNAMESE_CURATED_TRACKS,
 } from "@/lib/catalog/curated-youtube-catalog";
+import {
+  DEFAULT_USER_TASTE_PROFILE,
+  sanitizeTasteProfile,
+  type UserTasteProfile,
+} from "@/lib/catalog/taste-profile";
 import type { PlayerTrack } from "@/types/player";
 
 export const USER_LIBRARY_STORAGE_KEY = "mussy:user-library:v1";
@@ -55,6 +60,7 @@ interface PersistedLibraryData {
   followedArtists?: string[];
   localFolders?: string[];
   localTracks?: PlayerTrack[];
+  tasteProfile?: UserTasteProfile;
 }
 
 interface UserLibraryState extends PersistedLibraryData {
@@ -64,8 +70,14 @@ interface UserLibraryState extends PersistedLibraryData {
   lyricsOffsetByTrackId: Record<string, number>;
   localFolders: string[];
   localTracks: PlayerTrack[];
+  tasteProfile: UserTasteProfile;
+  tasteModalOpen: boolean;
+  tailoredQuickPickTracks: PlayerTrack[];
 
   hydrate: () => void;
+  setTasteProfile: (profile: UserTasteProfile) => void;
+  setTasteModalOpen: (open: boolean) => void;
+  setTailoredQuickPickTracks: (tracks: PlayerTrack[]) => void;
   addLocalFolderTracks: (folder: string, tracks: PlayerTrack[]) => void;
   removeLocalFolder: (folder: string) => void;
   toggleLike: (track: PlayerTrack) => boolean;
@@ -189,6 +201,7 @@ function saveToStorage(state: PersistedLibraryData): void {
       followedArtists: state.followedArtists,
       localFolders: state.localFolders,
       localTracks: state.localTracks,
+      tasteProfile: state.tasteProfile,
     };
     window.localStorage.setItem(
       USER_LIBRARY_STORAGE_KEY,
@@ -213,6 +226,9 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
   followedArtists: [],
   localFolders: [],
   localTracks: [],
+  tasteProfile: { ...DEFAULT_USER_TASTE_PROFILE },
+  tasteModalOpen: false,
+  tailoredQuickPickTracks: [],
 
   hydrate: () => {
     if (get().hydrated || typeof window === "undefined") return;
@@ -324,6 +340,10 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
               )
             : [];
           const localTracks = sanitizeTrackList(parsed.localTracks, 1000);
+          const tasteProfile = sanitizeTasteProfile(
+            parsed.tasteProfile,
+            sanitizeTrackList,
+          );
 
           loaded = {
             likedTracks,
@@ -337,6 +357,7 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
             followedArtists,
             localFolders,
             localTracks,
+            tasteProfile,
           };
         }
       }
@@ -362,7 +383,24 @@ export const useUserLibraryStore = create<UserLibraryState>((set, get) => ({
       followedArtists: loaded.followedArtists ?? [],
       localFolders: hydratedLocalFolders,
       localTracks: loaded.localTracks ?? [],
+      tasteProfile: loaded.tasteProfile ?? { ...DEFAULT_USER_TASTE_PROFILE },
     });
+  },
+
+  setTasteProfile: (profile) => {
+    const current = get();
+    const sanitized = sanitizeTasteProfile(profile, sanitizeTrackList);
+    const next = { ...current, tasteProfile: sanitized };
+    set({ tasteProfile: sanitized });
+    saveToStorage(next);
+  },
+
+  setTasteModalOpen: (open) => {
+    set({ tasteModalOpen: open });
+  },
+
+  setTailoredQuickPickTracks: (tracks) => {
+    set({ tailoredQuickPickTracks: sanitizeTrackList(tracks, 80) });
   },
 
   addLocalFolderTracks: (folder, tracks) => {

@@ -86,4 +86,24 @@ class TrackHandoffCalculatorTest {
         assertTrue(preview.isCrossfading)
         assertTrue(preview.progress >= 0.72f)
     }
+
+    @Test
+    fun resolvesPreviousTrackWithRepeatWrapAndRepeatOneGuard() {
+        val midQueue = PlaybackUiState(
+            currentTrack = trackB,
+            queue = listOf(trackA, trackB),
+            currentIndex = 1,
+            isPlaying = true,
+        )
+        assertEquals(trackA.id, TrackHandoffCalculator.resolvePreviousTrack(midQueue)?.id)
+
+        val firstTrackNoRepeat = midQueue.copy(currentTrack = trackA, currentIndex = 0, repeatMode = RepeatMode.OFF)
+        assertNull(TrackHandoffCalculator.resolvePreviousTrack(firstTrackNoRepeat))
+
+        val firstTrackRepeatAll = firstTrackNoRepeat.copy(repeatMode = RepeatMode.ALL)
+        assertEquals(trackB.id, TrackHandoffCalculator.resolvePreviousTrack(firstTrackRepeatAll)?.id)
+
+        val repeatOne = midQueue.copy(repeatMode = RepeatMode.ONE)
+        assertNull(TrackHandoffCalculator.resolvePreviousTrack(repeatOne))
+    }
 }

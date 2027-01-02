@@ -111,6 +111,8 @@ class MussyPlaybackService : MediaLibraryService() {
     private var activeWidgetLyrics: List<SyncedLyricLine> = emptyList()
     private var activeWidgetLyricOffsetSec: Float = 0f
     private var lastWidgetLyricIdx: Int = Int.MIN_VALUE
+    private var lastWidgetTrackId: String = ""
+    private var lastWidgetCoverUrl: String = ""
     private var lastWidgetCoverPath: String = ""
     private var softFadeJob: Job? = null
     private var crossfadeInProgress = false
@@ -260,6 +262,24 @@ class MussyPlaybackService : MediaLibraryService() {
             }
         }
 
+        // Refresh Home Screen widgets immediately when resolved OPUS/AAC codec & bitrate updates
+        serviceScope.launch {
+            streamCodecRegistry.activeStream.collect { pair ->
+                val currentItem = player?.currentMediaItem ?: return@collect
+                val track = MediaItemMapper.fromMediaItem(currentItem)
+                if (pair != null && pair.first == track.videoId) {
+                    val curLine = activeWidgetLyrics.getOrNull(lastWidgetLyricIdx)?.text.orEmpty()
+                    val nextLine = activeWidgetLyrics.getOrNull(lastWidgetLyricIdx + 1)?.text.orEmpty()
+                    pushWidgetSnapshotNow(
+                        track = track,
+                        isPlaying = player?.isPlaying == true,
+                        curLine = curLine,
+                        nextLine = nextLine,
+                    )
+                }
+            }
+        }
+
         refreshNotificationLikeButton()
     }
 
@@ -280,6 +300,15 @@ class MussyPlaybackService : MediaLibraryService() {
         softFadeJob?.cancel()
         flushActiveWatchtime(isFinal = true)
         persistSessionSnapshot()
+        player?.currentMediaItem?.let { item ->
+            val track = MediaItemMapper.fromMediaItem(item)
+            pushWidgetSnapshotNow(
+                track = track,
+                isPlaying = false,
+                curLine = activeWidgetLyrics.getOrNull(lastWidgetLyricIdx)?.text.orEmpty(),
+                nextLine = activeWidgetLyrics.getOrNull(lastWidgetLyricIdx + 1)?.text.orEmpty(),
+            )
+        }
         sleepTimerController.detachPlayerHooks()
         bluetoothAutoProfileManager.stop()
         androidAutoLibraryCallback.onNotificationLikeToggled = null
@@ -347,8 +376,17 @@ class MussyPlaybackService : MediaLibraryService() {
 
             if (mediaItem != null) {
                 val track = MediaItemMapper.fromMediaItem(mediaItem)
+                if (track.coverUrl.orEmpty() != lastWidgetCoverUrl) {
+                    lastWidgetCoverPath = ""
+                    lastWidgetCoverUrl = track.coverUrl.orEmpty()
+                }
+                lastWidgetTrackId = track.id
                 fetchSponsorBlockForTrack(track)
-                syncHomeWidgets(track, isPlaying = player?.isPlaying == true, forceCoverFetch = true)
+                syncHomeWidgets(
+                    track = track,
+                    isPlaying = player?.isPlaying == true || player?.playWhenReady == true,
+                    forceCoverFetch = true,
+                )
                 refreshNotificationLikeButton()
                 player?.let { schedulePreResolveNextTrack(it, delayMs = 2_500L) }
                 // Smooth 180ms anti-pop audio fade-in on manual skips (skip when Dual-Deck crossfade already blended in)
@@ -358,6 +396,11 @@ class MussyPlaybackService : MediaLibraryService() {
                 if (activeP != null && !crossfadeInProgress && !suppressSoftFade && reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                     startSoftFadeIn(activeP)
                 }
+            } else {
+                lastWidgetTrackId = ""
+                lastWidgetCoverUrl = ""
+                lastWidgetCoverPath = ""
+                WidgetStateStore.clearToIdle(applicationContext)
             }
             persistSessionSnapshot()
         }
@@ -678,19 +721,44 @@ class MussyPlaybackService : MediaLibraryService() {
     }
 
     private fun syncHomeWidgets(track: Track, isPlaying: Boolean, forceCoverFetch: Boolean) {
+        val trackChanged = lastWidgetTrackId != track.id
+        if (trackChanged) {
+            lastWidgetTrackId = track.id
+            activeWidgetLyrics = emptyList()
+            activeWidgetLyricOffsetSec = 0f
+            lastWidgetLyricIdx = Int.MIN_VALUE
+            if (track.coverUrl.orEmpty() != lastWidgetCoverUrl) {
+                lastWidgetCoverPath = ""
+                lastWidgetCoverUrl = track.coverUrl.orEmpty()
+            }
+        }
         val curIdx = lastWidgetLyricIdx
         val curLine = activeWidgetLyrics.getOrNull(curIdx)?.text.orEmpty()
         val nextLine = activeWidgetLyrics.getOrNull(curIdx + 1)?.text.orEmpty()
         pushWidgetSnapshotNow(track, isPlaying, curLine, nextLine)
 
-        if (!forceCoverFetch && lastWidgetCoverPath.isNotBlank() && activeWidgetLyrics.isNotEmpty()) return
+        val needCover = forceCoverFetch || trackChanged || lastWidgetCoverPath.isBlank()
+        val needLyrics = forceCoverFetch || trackChanged || activeWidgetLyrics.isEmpty()
+        if (!needCover && !needLyrics) return
 
         widgetSyncJob?.cancel()
         widgetSyncJob = serviceScope.launch(Dispatchers.IO) {
             val coverPath = WidgetStateStore.cacheCoverBitmap(applicationContext, okHttpClient, track.coverUrl)
-            if (coverPath.isNotBlank()) {
-                lastWidgetCoverPath = coverPath
+            withContext(Dispatchers.Main.immediate) {
+                val stillSame = player?.currentMediaItem?.let(MediaItemMapper::fromMediaItem)?.id == track.id
+                if (!stillSame) return@withContext
+                if (coverPath.isNotBlank()) {
+                    lastWidgetCoverUrl = track.coverUrl.orEmpty()
+                    lastWidgetCoverPath = coverPath
+                    pushWidgetSnapshotNow(
+                        track = track,
+                        isPlaying = player?.isPlaying == true,
+                        curLine = activeWidgetLyrics.getOrNull(lastWidgetLyricIdx)?.text.orEmpty(),
+                        nextLine = activeWidgetLyrics.getOrNull(lastWidgetLyricIdx + 1)?.text.orEmpty(),
+                    )
+                }
             }
+
             val lyrics = runCatching { lyricsRepository.getLyricsForTrack(track) }.getOrNull()
             withContext(Dispatchers.Main.immediate) {
                 val stillSame = player?.currentMediaItem?.let(MediaItemMapper::fromMediaItem)?.id == track.id

@@ -3,11 +3,14 @@ package com.nguyentaiphat.mussy.feature.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nguyentaiphat.mussy.core.audio.PlaybackController
+import com.nguyentaiphat.mussy.core.database.prefs.UserPreferencesStore
 import com.nguyentaiphat.mussy.core.model.ArtistTrackFilters
 import com.nguyentaiphat.mussy.core.model.FollowedArtist
 import com.nguyentaiphat.mussy.core.model.GenreItem
+import com.nguyentaiphat.mussy.core.model.TasteQuickPicksRanker
 import com.nguyentaiphat.mussy.core.model.Track
 import com.nguyentaiphat.mussy.core.model.UserPlaylist
+import com.nguyentaiphat.mussy.core.model.UserTasteProfile
 import com.nguyentaiphat.mussy.core.model.YtmRelatedArtist
 import com.nguyentaiphat.mussy.core.ytmusic.CuratedFallbackCatalog
 import com.nguyentaiphat.mussy.core.ytmusic.LibraryRepository
@@ -20,7 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,6 +57,7 @@ data class SearchUiState(
     val tracks: List<Track> = emptyList(),
     val continuation: String? = null,
     val errorMessage: String? = null,
+    val hasPersonalTaste: Boolean = false,
     val browseGenres: List<GenreItem> = CuratedFallbackCatalog.onboardingGenres,
     val trendingKeywords: List<String> = DEFAULT_TRENDING_KEYWORDS,
     val quickPlayTracks: List<Track> = CuratedFallbackCatalog.vietnameseSection.tracks.take(6),
@@ -80,6 +85,7 @@ class SearchViewModel @Inject constructor(
     private val ytmRepository: YtmRepository,
     private val libraryRepository: LibraryRepository,
     private val playbackController: PlaybackController,
+    private val userPreferencesStore: UserPreferencesStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -94,36 +100,134 @@ class SearchViewModel @Inject constructor(
     val history: StateFlow<List<String>> = ytmRepository.observeSearchHistory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val recentlyPlayed: StateFlow<List<Track>> = libraryRepository.observeRecentlyPlayed(limit = 10)
+    val recentlyPlayed: StateFlow<List<Track>> = libraryRepository.observeRecentlyPlayed(limit = 12)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val discoveryArtists: StateFlow<List<SearchDiscoveryArtist>> = libraryRepository
-        .observeFollowedArtists()
-        .map { followed -> mergeDiscoveryArtists(followed) }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            mergeDiscoveryArtists(emptyList()),
-        )
+    val discoveryArtists: StateFlow<List<SearchDiscoveryArtist>> = combine(
+        libraryRepository.observeFollowedArtists(),
+        userPreferencesStore.tasteProfile,
+    ) { followed, profile ->
+        mergeDiscoveryArtists(followed, profile)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        mergeDiscoveryArtists(emptyList(), UserTasteProfile()),
+    )
 
     private var searchJob: Job? = null
     private var suggestionJob: Job? = null
+    private var tasteFetchJob: Job? = null
+
+    private var currentProfile: UserTasteProfile = UserTasteProfile()
+    private var tailoredTracks: List<Track> = emptyList()
+    private var liveTrendingTracks: List<Track> = emptyList()
+    private var likedTracksSnapshot: List<Track> = emptyList()
+    private var recentTracksSnapshot: List<Track> = emptyList()
+    private var lastTailoredStamp: Long = -1L
 
     init {
-        loadDiscoveryFeed()
+        viewModelScope.launch {
+            combine(
+                userPreferencesStore.tasteProfile.distinctUntilChanged(),
+                libraryRepository.observeLikedTracks(),
+                libraryRepository.observeRecentlyPlayed(limit = 20),
+            ) { profile, liked, recent ->
+                Triple(profile, liked, recent)
+            }.collect { (profile, liked, recent) ->
+                val profileChanged = profile.updatedAtMs != lastTailoredStamp
+                currentProfile = profile
+                likedTracksSnapshot = liked
+                recentTracksSnapshot = recent
+                recomputePersonalizedDiscovery()
+
+                if (profile.hasPreferences() && profileChanged) {
+                    fetchTailoredCandidates(profile)
+                } else if (!profile.hasPreferences()) {
+                    tailoredTracks = emptyList()
+                    lastTailoredStamp = profile.updatedAtMs
+                    recomputePersonalizedDiscovery()
+                }
+            }
+        }
+        loadExploreSeedFeed()
     }
 
-    private fun loadDiscoveryFeed() {
+    private fun fetchTailoredCandidates(profile: UserTasteProfile) {
+        tasteFetchJob?.cancel()
+        tasteFetchJob = viewModelScope.launch {
+            val fetched = runCatching {
+                ytmRepository.fetchTailoredQuickPickCandidates(profile)
+            }.getOrDefault(emptyList())
+            if (currentProfile.updatedAtMs == profile.updatedAtMs) {
+                tailoredTracks = fetched
+                lastTailoredStamp = profile.updatedAtMs
+                recomputePersonalizedDiscovery()
+            }
+        }
+    }
+
+    private fun loadExploreSeedFeed() {
         viewModelScope.launch {
             val catalog = runCatching { ytmRepository.getExploreCatalog() }.getOrNull() ?: return@launch
-            val liveTrending = catalog.trendingTracks.take(8)
-            val dynamicKeywords = buildTrendingKeywords(liveTrending)
-            _uiState.update { state ->
-                state.copy(
-                    trendingKeywords = dynamicKeywords,
-                    quickPlayTracks = if (liveTrending.isNotEmpty()) liveTrending.take(6) else state.quickPlayTracks,
+            liveTrendingTracks = catalog.trendingTracks.take(16)
+            recomputePersonalizedDiscovery()
+        }
+    }
+
+    private fun recomputePersonalizedDiscovery() {
+        val profile = currentProfile
+        val hasTaste = profile.hasPreferences()
+
+        // Build personalized Quick Play strictly from chosen taste + likes + listening history
+        // (falls back cleanly to live trending only when user has zero taste & zero listening history).
+        val effectiveProfile = if (hasTaste) {
+            profile
+        } else {
+            val seedHistory = (likedTracksSnapshot.take(4) + recentTracksSnapshot.take(4))
+                .distinctBy { it.videoId ?: it.id }
+            if (seedHistory.isNotEmpty()) {
+                UserTasteProfile(
+                    completed = false,
+                    favoriteArtistNames = seedHistory.map { it.artistName }.distinct().take(6),
+                    favoriteTracks = seedHistory.take(5),
                 )
+            } else {
+                profile
             }
+        }
+
+        val candidates = buildList {
+            addAll(tailoredTracks)
+            addAll(likedTracksSnapshot.take(12))
+            addAll(recentTracksSnapshot.take(12))
+            addAll(liveTrendingTracks)
+            addAll(CuratedFallbackCatalog.allCuratedTracks)
+        }
+
+        val quickPlay = TasteQuickPicksRanker.buildQuickPicks(
+            profile = effectiveProfile,
+            candidateTracks = candidates,
+            limit = 8,
+        )
+
+        val preferredGenreSet = profile.favoriteGenreSlugs.map { it.lowercase(Locale.ROOT) }.toSet()
+        val orderedGenres = if (preferredGenreSet.isNotEmpty()) {
+            val all = CuratedFallbackCatalog.onboardingGenres
+            all.filter { it.slug.lowercase(Locale.ROOT) in preferredGenreSet } +
+                all.filterNot { it.slug.lowercase(Locale.ROOT) in preferredGenreSet }
+        } else {
+            CuratedFallbackCatalog.onboardingGenres
+        }
+
+        val keywords = buildPersonalizedKeywords(profile, quickPlay, liveTrendingTracks)
+
+        _uiState.update { state ->
+            state.copy(
+                hasPersonalTaste = hasTaste,
+                browseGenres = orderedGenres,
+                trendingKeywords = keywords,
+                quickPlayTracks = quickPlay.ifEmpty { state.quickPlayTracks },
+            )
         }
     }
 
@@ -292,10 +396,39 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { ytmRepository.clearSearchHistory() }
     }
 
-    private fun mergeDiscoveryArtists(followed: List<FollowedArtist>): List<SearchDiscoveryArtist> {
+    private fun mergeDiscoveryArtists(
+        followed: List<FollowedArtist>,
+        profile: UserTasteProfile,
+    ): List<SearchDiscoveryArtist> {
         val out = mutableListOf<SearchDiscoveryArtist>()
         val seenNames = HashSet<String>()
+        val curatedById = CuratedFallbackCatalog.featuredArtists.associateBy { it.browseId }
+        val curatedByNorm = CuratedFallbackCatalog.featuredArtists.associateBy {
+            ArtistTrackFilters.normalizeVietnamese(it.name)
+        }
 
+        // 1. User's chosen favorite artists from Taste Onboarding come first
+        profile.favoriteArtistNames.forEachIndexed { idx, rawName ->
+            val clean = rawName.trim()
+            if (clean.isEmpty()) return@forEachIndexed
+            val norm = ArtistTrackFilters.normalizeVietnamese(clean)
+            if (!seenNames.add(norm)) return@forEachIndexed
+            val artistId = profile.favoriteArtistIds.getOrNull(idx)?.takeIf { it.isNotBlank() }
+            val known = artistId?.let { curatedById[it] } ?: curatedByNorm[norm]
+            val trackAvatar = profile.favoriteTracks.firstOrNull {
+                ArtistTrackFilters.normalizeVietnamese(it.artistName).contains(norm)
+            }?.coverUrl
+            out += SearchDiscoveryArtist(
+                id = "taste_${artistId ?: norm}",
+                name = known?.name ?: clean,
+                subtitle = known?.subtitle ?: "Gu của bạn",
+                avatarUrl = known?.avatarUrl ?: trackAvatar,
+                target = artistId ?: known?.browseId ?: clean,
+                isFollowed = true,
+            )
+        }
+
+        // 2. Followed artists
         for (artist in followed) {
             val clean = artist.name.trim()
             if (clean.isEmpty()) continue
@@ -311,7 +444,14 @@ class SearchViewModel @Inject constructor(
             )
         }
 
-        for (artist in CuratedFallbackCatalog.featuredArtists) {
+        // 3. Curated featured artists ranked by user taste
+        val rankedCurated = TasteQuickPicksRanker.rankArtistsForProfile(
+            profile = profile,
+            artists = CuratedFallbackCatalog.featuredArtists,
+            getId = { it.browseId },
+            getName = { it.name },
+        )
+        for (artist in rankedCurated) {
             val norm = ArtistTrackFilters.normalizeVietnamese(artist.name)
             if (!seenNames.add(norm)) continue
             out += SearchDiscoveryArtist(
@@ -326,7 +466,11 @@ class SearchViewModel @Inject constructor(
         return out.take(14)
     }
 
-    private fun buildTrendingKeywords(liveTracks: List<Track>): List<String> {
+    private fun buildPersonalizedKeywords(
+        profile: UserTasteProfile,
+        quickPlay: List<Track>,
+        liveTracks: List<Track>,
+    ): List<String> {
         val out = mutableListOf<String>()
         val seen = HashSet<String>()
 
@@ -338,15 +482,28 @@ class SearchViewModel @Inject constructor(
             }
         }
 
-        // Seed 3 live chart track titles first so hot queries stay fresh.
-        liveTracks.take(4).forEach { track ->
+        // Prioritize user's chosen favorite artists & genres first
+        profile.favoriteArtistNames.take(4).forEach(::addKeyword)
+        profile.favoriteGenreSlugs.take(2).forEach { slug ->
+            CuratedFallbackCatalog.onboardingGenres
+                .firstOrNull { it.slug.equals(slug, ignoreCase = true) }
+                ?.name
+                ?.let(::addKeyword)
+        }
+        quickPlay.take(3).forEach { track ->
             val shortTitle = track.title
                 .substringBefore(" (")
                 .substringBefore(" - ")
                 .trim()
-            if (shortTitle.length in 3..32) {
-                addKeyword(shortTitle)
-            }
+            if (shortTitle.length in 3..32) addKeyword(shortTitle)
+        }
+
+        liveTracks.take(3).forEach { track ->
+            val shortTitle = track.title
+                .substringBefore(" (")
+                .substringBefore(" - ")
+                .trim()
+            if (shortTitle.length in 3..32) addKeyword(shortTitle)
         }
 
         SearchUiState.DEFAULT_TRENDING_KEYWORDS.forEach(::addKeyword)

@@ -10,8 +10,10 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -32,12 +34,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +85,8 @@ import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyColors
 import com.nguyentaiphat.mussy.core.designsystem.theme.LocalMussyStrings
 import com.nguyentaiphat.mussy.core.model.TrackHandoffCalculator
 import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
+import com.nguyentaiphat.mussy.core.ytmusic.NetworkStatusMonitor
+import com.nguyentaiphat.mussy.core.ytmusic.NetworkTransport
 import com.nguyentaiphat.mussy.feature.artist.AlbumDetailScreen
 import com.nguyentaiphat.mussy.feature.artist.ArtistScreen
 import com.nguyentaiphat.mussy.feature.artist.PlaylistDetailScreen
@@ -115,14 +122,22 @@ private object MussyRoutes {
     const val TASTE_ONBOARDING = "taste_onboarding"
     const val YTM_LOGIN = "ytm_login"
     const val IMPORT_LINK = "import_link"
-    const val ARTIST = "artist/{artistId}"
+    const val ARTIST = "artist/{artistId}?name={name}"
     const val ALBUM = "album/{browseId}?title={title}&artist={artist}&cover={cover}"
     const val PLAYLIST = "playlist/{playlistId}?isLocal={isLocal}&title={title}&cover={cover}"
 
     fun searchWithQuery(query: String?): String =
         if (query.isNullOrBlank()) SEARCH_BASE else "$SEARCH_BASE?q=${Uri.encode(query)}"
 
-    fun artistRoute(idOrName: String): String = "artist/${Uri.encode(idOrName)}"
+    fun artistRoute(idOrName: String, fallbackName: String? = null): String {
+        val cleanId = idOrName.trim()
+        val cleanName = fallbackName?.trim().orEmpty()
+        return if (cleanName.isNotEmpty() && cleanName != cleanId) {
+            "artist/${Uri.encode(cleanId)}?name=${Uri.encode(cleanName)}"
+        } else {
+            "artist/${Uri.encode(cleanId)}"
+        }
+    }
 
     fun albumRoute(browseId: String, title: String?, artist: String?, cover: String?): String =
         "album/${Uri.encode(browseId)}?title=${Uri.encode(title.orEmpty())}&artist=${Uri.encode(artist.orEmpty())}&cover=${Uri.encode(cover.orEmpty())}"
@@ -166,6 +181,7 @@ fun MussyRootShell(
     playbackController: PlaybackController,
     userPreferencesStore: UserPreferencesStore,
     apkUpdater: MussyApkUpdater,
+    networkStatusMonitor: NetworkStatusMonitor,
     openUpdateSignal: Int = 0,
 ) {
     val navController = rememberNavController()
@@ -173,9 +189,11 @@ fun MussyRootShell(
     val currentRoute = backStackEntry?.destination?.route ?: MussyRoutes.HOME
     val playbackState by playbackController.state.collectAsStateWithLifecycle()
     val statusToast by playbackController.statusToast.collectAsStateWithLifecycle()
+    val networkStatus by networkStatusMonitor.status.collectAsStateWithLifecycle()
     val tasteProfile by userPreferencesStore.tasteProfile.collectAsStateWithLifecycle(initialValue = null)
     val colors = LocalMussyColors.current
     val strings = LocalMussyStrings.current
+    val isEn = strings.langCode == "en"
 
     // Wait cleanly (~10ms) for persisted onboarding state so fresh-install vs returning user never flashes
     if (tasteProfile == null) {
@@ -194,10 +212,24 @@ fun MussyRootShell(
 
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+    var wasOffline by remember { mutableStateOf(!networkStatus.isOnline) }
+    var showBackOnlineBanner by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val autoPromptRelease by apkUpdater.autoPromptRelease.collectAsStateWithLifecycle()
     val apkUpdateState by apkUpdater.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(networkStatus.isOnline) {
+        if (!networkStatus.isOnline) {
+            wasOffline = true
+            showBackOnlineBanner = false
+        } else if (wasOffline) {
+            wasOffline = false
+            showBackOnlineBanner = true
+            delay(2_800L)
+            showBackOnlineBanner = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(2_200L)
@@ -210,8 +242,9 @@ fun MussyRootShell(
         }
     }
 
-    // Prefetch upcoming track artwork into Coil3 RAM/disk cache before track switch
-    val upcomingCoverUrl = remember(
+    // Prefetch BOTH upcoming (next) and previous track artwork into Coil3 RAM/disk cache
+    // so swiping left or right reveals live peek artwork with 0ms placeholder flash.
+    val adjacentCoverUrls = remember(
         playbackState.currentTrack?.id,
         playbackState.nextIndex,
         playbackState.currentIndex,
@@ -219,12 +252,22 @@ fun MussyRootShell(
         playbackState.shuffleEnabled,
         playbackState.repeatMode,
     ) {
-        TrackHandoffCalculator.resolveUpcomingTrack(playbackState)?.coverUrl
+        val nextUrl = TrackHandoffCalculator.resolveUpcomingTrack(playbackState)?.coverUrl
+            ?.takeIf { it.isNotBlank() }
+        val prevUrl = TrackHandoffCalculator.resolvePreviousTrack(playbackState)?.coverUrl
+            ?.takeIf { it.isNotBlank() }
+        nextUrl to prevUrl
     }
-    LaunchedEffect(upcomingCoverUrl) {
-        val url = upcomingCoverUrl?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+    LaunchedEffect(adjacentCoverUrls) {
         val loader = SingletonImageLoader.get(context)
-        loader.enqueue(ImageRequest.Builder(context).data(url).build())
+        adjacentCoverUrls.first?.let { url ->
+            loader.enqueue(ImageRequest.Builder(context).data(url).build())
+        }
+        adjacentCoverUrls.second?.let { url ->
+            if (url != adjacentCoverUrls.first) {
+                loader.enqueue(ImageRequest.Builder(context).data(url).build())
+            }
+        }
     }
 
     LaunchedEffect(statusToast) {
@@ -265,6 +308,19 @@ fun MussyRootShell(
             navController.navigate(targetRoute) {
                 launchSingleTop = true
             }
+        }
+    }
+
+    // Parameterized detail routes (Artist -> Similar Artist, Album, Playlist) MUST push a new
+    // backstack entry instead of launchSingleTop = true (which reuses the same ViewModel & swallows
+    // Artist A -> Artist B navigation!). Only suppress rapid double-taps.
+    val pushDetailRoute: (String) -> Unit = { targetRoute ->
+        val now = SystemClock.elapsedRealtime()
+        val isRapidDup = targetRoute == lastNavTarget && (now - lastNavElapsedMs) < 280L
+        if (!isRapidDup) {
+            lastNavTarget = targetRoute
+            lastNavElapsedMs = now
+            navController.navigate(targetRoute)
         }
     }
 
@@ -338,19 +394,32 @@ fun MussyRootShell(
         }
     }
 
+    val openArtistWithName: (String?, String) -> Unit = { browseId, name ->
+        val targetId = browseId?.trim()?.takeIf { it.isNotEmpty() } ?: name.trim()
+        if (targetId.isNotEmpty()) {
+            val currentArtistArg = if (currentRoute == MussyRoutes.ARTIST) {
+                backStackEntry?.arguments?.getString("artistId")?.trim()
+            } else {
+                null
+            }
+            if (currentArtistArg == null || !currentArtistArg.equals(targetId, ignoreCase = true)) {
+                pushDetailRoute(MussyRoutes.artistRoute(targetId, fallbackName = name))
+            }
+        }
+    }
     val openArtist: (String) -> Unit = { idOrName ->
         if (idOrName.isNotBlank()) {
-            safeNavigate(MussyRoutes.artistRoute(idOrName))
+            openArtistWithName(idOrName, idOrName)
         }
     }
     val openAlbum: (String, String?, String?, String?) -> Unit = { bid, title, artist, cover ->
         if (bid.isNotBlank()) {
-            safeNavigate(MussyRoutes.albumRoute(bid, title, artist, cover))
+            pushDetailRoute(MussyRoutes.albumRoute(bid, title, artist, cover))
         }
     }
     val openPlaylist: (String, Boolean, String?, String?) -> Unit = { pid, isLocal, title, cover ->
         if (pid.isNotBlank()) {
-            safeNavigate(MussyRoutes.playlistRoute(pid, isLocal, title, cover))
+            pushDetailRoute(MussyRoutes.playlistRoute(pid, isLocal, title, cover))
         }
     }
     val openSearch: (String?) -> Unit = { q ->
@@ -397,6 +466,80 @@ fun MussyRootShell(
 
             Scaffold(
                 containerColor = colors.bgCanvas,
+                topBar = {
+                    if (!isChromeHidden) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding(),
+                        ) {
+                            AnimatedVisibility(
+                                visible = !networkStatus.isOnline || showBackOnlineBanner,
+                                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                                exit = shrinkVertically(tween(200)) + fadeOut(tween(160)),
+                            ) {
+                                val online = networkStatus.isOnline
+                                val tint = if (online) colors.statusPositive else colors.statusNegative
+                                val transportLabel = when (networkStatus.transport) {
+                                    NetworkTransport.WIFI -> "Wi-Fi"
+                                    NetworkTransport.CELLULAR -> if (isEn) "Mobile data" else "Di động"
+                                    NetworkTransport.ETHERNET -> "Ethernet"
+                                    else -> ""
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(tint.copy(alpha = if (online) 0.16f else 0.18f))
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (online) Icons.Rounded.Wifi else Icons.Rounded.CloudOff,
+                                            contentDescription = null,
+                                            tint = tint,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = if (online) {
+                                                val suffix = if (transportLabel.isNotEmpty()) " · $transportLabel" else ""
+                                                if (isEn) "Back online$suffix" else "Đã trực tuyến trở lại$suffix"
+                                            } else {
+                                                if (isEn) {
+                                                    "Offline · Downloaded & local tracks ready"
+                                                } else {
+                                                    "Đang ngoại tuyến · Chỉ phát nhạc đã tải & trên máy"
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+
+                                    if (!online && currentRoute != MussyRoutes.LIBRARY) {
+                                        Text(
+                                            text = if (isEn) "Library" else "Thư viện",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = tint,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(tint.copy(alpha = 0.16f))
+                                                .clickable { selectTopTab(M2Tabs[3]) }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 bottomBar = {
                     if (!isChromeHidden) {
                         Column(
@@ -553,7 +696,13 @@ fun MussyRootShell(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .then(
+                        if (isChromeHidden) {
+                            Modifier.statusBarsPadding()
+                        } else {
+                            Modifier.padding(top = innerPadding.calculateTopPadding())
+                        },
+                    )
                     .padding(bottom = innerPadding.calculateBottomPadding())
                     .clipToBounds(),
             ) {
@@ -639,6 +788,7 @@ fun MussyRootShell(
                         initialQuery = initialQuery,
                         onOpenArtist = openArtist,
                         onOpenAlbum = openAlbum,
+                        onOpenTasteOnboarding = { safeNavigate(MussyRoutes.TASTE_ONBOARDING) },
                         contentBottomPadding = 8.dp,
                     )
                 }
@@ -654,12 +804,19 @@ fun MussyRootShell(
                 }
                 composable(
                     route = MussyRoutes.ARTIST,
-                    arguments = listOf(navArgument("artistId") { type = NavType.StringType }),
+                    arguments = listOf(
+                        navArgument("artistId") { type = NavType.StringType },
+                        navArgument("name") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                    ),
                 ) {
                     ArtistScreen(
                         onBack = safePopBack,
                         onOpenAlbum = openAlbum,
                         onOpenArtist = openArtist,
+                        onOpenArtistWithName = openArtistWithName,
                         contentBottomPadding = 8.dp,
                     )
                 }

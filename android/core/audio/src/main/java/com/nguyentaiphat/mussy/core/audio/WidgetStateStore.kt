@@ -1,28 +1,36 @@
 package com.nguyentaiphat.mussy.core.audio
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class WidgetSnapshot(
     val trackId: String = "",
     val title: String = "Mussy",
     val artist: String = "Chạm để nghe nhạc",
-    val codecLabel: String = "OPUS",
+    val codecLabel: String = "MUSSY",
     val isPlaying: Boolean = false,
     val currentLyricLine: String = "",
     val nextLyricLine: String = "",
     val coverUrl: String = "",
     val coverFilePath: String = "",
     val updatedAtMs: Long = 0L,
-)
+) {
+    val hasActiveTrack: Boolean
+        get() = trackId.isNotBlank()
+}
 
 object WidgetStateStore {
     private const val PREFS_NAME = "mussy_widget_snapshot"
@@ -37,18 +45,44 @@ object WidgetStateStore {
     private const val KEY_COVER_PATH = "cover_path"
     private const val KEY_UPDATED_AT = "updated_at"
 
+    private const val WIDGET_ACTION_RECEIVER_CLASS =
+        "com.nguyentaiphat.mussy.widget.MussyWidgetActionReceiver"
+
     const val ACTION_REFRESH_WIDGETS = "com.nguyentaiphat.mussy.ACTION_REFRESH_WIDGETS"
     const val ACTION_WIDGET_TOGGLE_PLAY = "com.nguyentaiphat.mussy.ACTION_WIDGET_TOGGLE_PLAY"
     const val ACTION_WIDGET_NEXT = "com.nguyentaiphat.mussy.ACTION_WIDGET_NEXT"
     const val ACTION_WIDGET_PREV = "com.nguyentaiphat.mussy.ACTION_WIDGET_PREV"
 
+    private val loaded = AtomicBoolean(false)
+    private val _snapshotFlow = MutableStateFlow(WidgetSnapshot())
+    val snapshotFlow: StateFlow<WidgetSnapshot> = _snapshotFlow.asStateFlow()
+
+    fun ensureLoaded(context: Context): WidgetSnapshot {
+        if (loaded.compareAndSet(false, true)) {
+            val disk = readFromPrefs(context)
+            if (disk.updatedAtMs >= _snapshotFlow.value.updatedAtMs) {
+                _snapshotFlow.value = disk
+            }
+        }
+        return _snapshotFlow.value
+    }
+
     fun read(context: Context): WidgetSnapshot {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val disk = readFromPrefs(context)
+        if (!loaded.getAndSet(true) || disk.updatedAtMs > _snapshotFlow.value.updatedAtMs) {
+            _snapshotFlow.value = disk
+        }
+        return _snapshotFlow.value
+    }
+
+    private fun readFromPrefs(context: Context): WidgetSnapshot {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val rawTrackId = prefs.getString(KEY_TRACK_ID, "").orEmpty()
         return WidgetSnapshot(
-            trackId = prefs.getString(KEY_TRACK_ID, "").orEmpty(),
+            trackId = rawTrackId,
             title = prefs.getString(KEY_TITLE, "Mussy").orEmpty().ifBlank { "Mussy" },
             artist = prefs.getString(KEY_ARTIST, "Chạm để nghe nhạc").orEmpty().ifBlank { "Chạm để nghe nhạc" },
-            codecLabel = prefs.getString(KEY_CODEC, "OPUS").orEmpty(),
+            codecLabel = prefs.getString(KEY_CODEC, "MUSSY").orEmpty().ifBlank { "MUSSY" },
             isPlaying = prefs.getBoolean(KEY_IS_PLAYING, false),
             currentLyricLine = prefs.getString(KEY_LYRIC_CUR, "").orEmpty(),
             nextLyricLine = prefs.getString(KEY_LYRIC_NEXT, "").orEmpty(),
@@ -59,22 +93,42 @@ object WidgetStateStore {
     }
 
     fun writeAndNotify(context: Context, snapshot: WidgetSnapshot) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val appContext = context.applicationContext
+        val now = System.currentTimeMillis()
+        val stamped = snapshot.copy(
+            title = snapshot.title.ifBlank { "Mussy" },
+            artist = snapshot.artist.ifBlank { "Chạm để nghe nhạc" },
+            codecLabel = snapshot.codecLabel.ifBlank { "MUSSY" },
+            updatedAtMs = maxOf(now, _snapshotFlow.value.updatedAtMs + 1L),
+        )
+
+        // Update live in-process StateFlow synchronously FIRST so active Glance sessions recompose immediately.
+        loaded.set(true)
+        _snapshotFlow.value = stamped
+
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
-            .putString(KEY_TRACK_ID, snapshot.trackId)
-            .putString(KEY_TITLE, snapshot.title)
-            .putString(KEY_ARTIST, snapshot.artist)
-            .putString(KEY_CODEC, snapshot.codecLabel)
-            .putBoolean(KEY_IS_PLAYING, snapshot.isPlaying)
-            .putString(KEY_LYRIC_CUR, snapshot.currentLyricLine)
-            .putString(KEY_LYRIC_NEXT, snapshot.nextLyricLine)
-            .putString(KEY_COVER_URL, snapshot.coverUrl)
-            .putString(KEY_COVER_PATH, snapshot.coverFilePath)
-            .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+            .putString(KEY_TRACK_ID, stamped.trackId)
+            .putString(KEY_TITLE, stamped.title)
+            .putString(KEY_ARTIST, stamped.artist)
+            .putString(KEY_CODEC, stamped.codecLabel)
+            .putBoolean(KEY_IS_PLAYING, stamped.isPlaying)
+            .putString(KEY_LYRIC_CUR, stamped.currentLyricLine)
+            .putString(KEY_LYRIC_NEXT, stamped.nextLyricLine)
+            .putString(KEY_COVER_URL, stamped.coverUrl)
+            .putString(KEY_COVER_PATH, stamped.coverFilePath)
+            .putLong(KEY_UPDATED_AT, stamped.updatedAtMs)
             .apply()
 
-        val intent = Intent(ACTION_REFRESH_WIDGETS).setPackage(context.packageName)
-        runCatching { context.sendBroadcast(intent) }
+        // Explicit component broadcast so Android 12-15 / OneUI never drops widget refresh notifications.
+        val intent = Intent(ACTION_REFRESH_WIDGETS).apply {
+            component = ComponentName(appContext.packageName, WIDGET_ACTION_RECEIVER_CLASS)
+        }
+        runCatching { appContext.sendBroadcast(intent) }
+    }
+
+    fun clearToIdle(context: Context) {
+        writeAndNotify(context, WidgetSnapshot())
     }
 
     suspend fun cacheCoverBitmap(
@@ -82,13 +136,20 @@ object WidgetStateStore {
         okHttpClient: OkHttpClient,
         coverUrl: String?,
     ): String = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
         val trimmed = coverUrl?.trim().orEmpty()
-        if (!trimmed.startsWith("https://")) return@withContext ""
-        val target = File(context.cacheDir, "widget_cover.jpg")
-        val existing = read(context)
-        if (existing.coverUrl == trimmed && target.exists() && target.length() > 1024L) {
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+            return@withContext ""
+        }
+
+        // Content-addressed filename per coverUrl ensures Glance never serves a stale bitmap
+        // from the previous track and eliminates partial-write races.
+        val hashTag = trimmed.hashCode().toUInt().toString(16)
+        val target = File(appContext.cacheDir, "widget_cover_$hashTag.jpg")
+        if (target.exists() && target.length() > 1024L) {
             return@withContext target.absolutePath
         }
+
         runCatching {
             val req = Request.Builder().url(trimmed).build()
             okHttpClient.newCall(req).execute().use { resp ->
@@ -97,10 +158,18 @@ object WidgetStateStore {
                 val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@use ""
                 val scaled = scaleCenterSquare(raw, 360)
                 if (scaled !== raw) raw.recycle()
-                FileOutputStream(target).use { fos ->
+
+                val tmp = File(appContext.cacheDir, "widget_cover_$hashTag.tmp")
+                FileOutputStream(tmp).use { fos ->
                     scaled.compress(Bitmap.CompressFormat.JPEG, 86, fos)
                 }
                 scaled.recycle()
+
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                cleanupOldCoverFiles(appContext.cacheDir, keepName = target.name)
                 target.absolutePath
             }
         }.getOrDefault("")
@@ -108,10 +177,28 @@ object WidgetStateStore {
 
     fun loadCoverBitmap(context: Context, snapshot: WidgetSnapshot): Bitmap? {
         val path = snapshot.coverFilePath
-        if (path.isBlank()) return null
+        if (path.isBlank() || !snapshot.hasActiveTrack) return null
         val file = File(path)
         if (!file.exists() || file.length() <= 0L) return null
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        // Guard against any stale filename from a different cover URL
+        if (snapshot.coverUrl.isNotBlank() && file.name.startsWith("widget_cover_")) {
+            val expectedTag = "widget_cover_${snapshot.coverUrl.trim().hashCode().toUInt().toString(16)}.jpg"
+            if (file.name != expectedTag) return null
+        }
+        return runCatching {
+            BitmapFactory.decodeFile(file.absolutePath)
+        }.getOrNull()
+    }
+
+    private fun cleanupOldCoverFiles(cacheDir: File, keepName: String) {
+        runCatching {
+            cacheDir.listFiles()?.forEach { file ->
+                val name = file.name
+                if ((name == "widget_cover.jpg" || name.startsWith("widget_cover_")) && name != keepName) {
+                    file.delete()
+                }
+            }
+        }
     }
 
     private fun scaleCenterSquare(src: Bitmap, sizePx: Int): Bitmap {

@@ -40,6 +40,56 @@ export {
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: "1.0.38",
+    tag: "v1.0.38",
+    date: "2027-01-02",
+    title: {
+      vi: "Gợi ý phát ngay theo gu cá nhân (3 bước), Sóng nhạc nút Play & Hiệu ứng chuyển bài mượt",
+      en: "Personalized Quick Play (3-Step Taste Picker), Wave Play Loader & Smooth Track Transitions",
+    },
+    summary: {
+      vi: "Đưa hệ thống Chọn gu âm nhạc 3 bước (Nghệ sĩ → 12 Thể loại → 3–5 bài hát tủ) lên Mussy Desktop để tự sắp xếp mục Nghe nhanh, Gợi ý phát ngay, Nghệ sĩ hợp gu và Thể loại hoàn toàn theo sở thích cá nhân thay vì ngẫu nhiên; đồng thời nâng cấp hiệu ứng chuyển bài với Breathing Cover, tách pha chữ 45ms/85ms, chuyển lời bài hát mượt và thay vòng xoay tải nút Play bằng sóng nhạc 3 thanh giống điện thoại.",
+      en: "Brings the 3-step Taste Picker (Artists → 12 Genres → 3–5 favorite tracks) to Mussy Desktop so Quick Picks, Quick Play, Artists, and Genres are sequenced strictly from personal taste instead of random order, paired with Breathing Cover, 45ms/85ms staggered metadata, smooth lyrics track transitions, and a 3-bar audio wave Play loader matching Android.",
+    },
+    highlights: [
+      {
+        vi: "Chọn gu âm nhạc 3 bước & Gợi ý phát ngay chuẩn gu (không lấy ngẫu nhiên): tự tìm và xếp hạng theo nghệ sĩ, thể loại và 3–5 bài hát yêu thích (có chống trùng nghệ sĩ liền kề) trên cả Trang chủ, Tìm kiếm và Khám phá",
+        en: "3-Step Taste Picker & personalized Quick Play (never random): ranks and sequences tracks strictly from your favorite artists, genres, and 3–5 go-to songs across Home, Search, and Explore",
+      },
+      {
+        vi: "Sóng nhạc 3 thanh (MussyWaveLoader) thay vòng xoay tải ở toàn bộ nút Play trên Thanh phát, Trình phát đầy đủ, Widget nổi và Lời bài hát — kèm nút Play/Pause đổi bo góc mềm giữa hình tròn ↔ squircle",
+        en: "3-bar equalizer wave loader (MussyWaveLoader) replaces spinning circles on every Play button across PlayerDock, ExpandedPlayer, Desktop Widgets & Lyrics, plus smooth circle ↔ squircle Play morphing",
+      },
+      {
+        vi: "Hiệu ứng chuyển bài & chuyển lời mượt hơn: ảnh bìa thu gọn mềm khi Pause và bật nổi khi Play (Breathing Cover), tách pha chữ Bìa 0ms → Tiêu đề 45ms → Nghệ sĩ 85ms, thanh tua giãn dày Elastic Scrubber, và lời bài hát cũ mờ tan lên trên khi sang bài mới",
+        en: "Fluid track & lyrics transitions: Breathing Cover on Pause/Play, choreographed 0ms/45ms/85ms metadata stagger, Elastic Scrubber expansion, and outgoing lyrics dissolving smoothly upward on track switch",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm hệ thống sở thích cá nhân trên Desktop (taste-profile.ts + TasteOnboardingModal.tsx + user-library-store.ts + DesktopSyncBridge.tsx): chọn nghệ sĩ (có tìm trực tiếp), 12 thể loại và 3–5 bài tủ, tự nạp ứng viên YouTube Music theo gu và xếp hạng tất định cho Nghe nhanh (HomeView) và Gợi ý phát ngay / Nghệ sĩ hợp gu / Thể loại (SearchExperience + ExploreView).",
+          en: "Added Desktop Personal Taste system (taste-profile.ts + TasteOnboardingModal.tsx + user-library-store.ts + DesktopSyncBridge.tsx): 3-step picker for artists (with live search), 12 genres, and 3–5 favorite tracks, automatically warming tailored YouTube Music candidates to rank Home Quick Picks, Search Quick Play, Artists & Genres.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thêm sóng nhạc 3 thanh MussyWaveLoader thay toàn bộ vòng xoay tròn ở nút Play (PlayerDock mobile/desktop, ExpandedPlayer, WidgetPage, LyricsPanelView), kèm morph bo góc tròn ↔ squircle và Elastic Scrubber giãn dày mượt kèm highlight thời gian.",
+          en: "Added 3-bar MussyWaveLoader replacing circular spinners on all Play buttons (PlayerDock, ExpandedPlayer, WidgetPage, LyricsPanelView), paired with circle ↔ squircle morphing and an Elastic Scrubber with highlighted active timestamp.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Nâng cấp chuyển động trình phát & lời bài hát (ExpandedPlayer.tsx + LyricsPanelView.tsx + globals.css): hiệu ứng Breathing Cover khi Pause/Play, tách pha chữ 45ms/85ms và chuyển lời bài hát mượt (lời bài cũ mờ tan lên trên, lời bài mới trồi từ dưới lên, tôn trọng reduce-motion).",
+          en: "Upgraded player & lyrics motion (ExpandedPlayer.tsx + LyricsPanelView.tsx + globals.css): Breathing Cover scale on Pause/Play, 45ms/85ms choreographed metadata stagger, and directional lyrics fade-up / rise-in transitions honoring reduce-motion.",
+        },
+      },
+    ],
+  },
+  {
     version: "1.0.37",
     tag: "v1.0.37",
     date: "2027-01-02",

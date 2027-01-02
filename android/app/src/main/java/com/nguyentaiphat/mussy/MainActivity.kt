@@ -31,6 +31,7 @@ import com.nguyentaiphat.mussy.core.model.AppearanceSettings
 import com.nguyentaiphat.mussy.core.model.BackgroundMode
 import com.nguyentaiphat.mussy.core.model.MussyThemeMode
 import com.nguyentaiphat.mussy.core.sync.MussyApkUpdater
+import com.nguyentaiphat.mussy.core.ytmusic.NetworkStatusMonitor
 import com.nguyentaiphat.mussy.navigation.MussyRootShell
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var playbackController: PlaybackController
     @Inject lateinit var userPreferencesStore: UserPreferencesStore
     @Inject lateinit var apkUpdater: MussyApkUpdater
+    @Inject lateinit var networkStatusMonitor: NetworkStatusMonitor
 
     private val openUpdateSheetSignal = mutableIntStateOf(0)
 
@@ -132,6 +134,7 @@ class MainActivity : ComponentActivity() {
                     playbackController = playbackController,
                     userPreferencesStore = userPreferencesStore,
                     apkUpdater = apkUpdater,
+                    networkStatusMonitor = networkStatusMonitor,
                     openUpdateSignal = openUpdateSheetSignal.intValue,
                 )
             }

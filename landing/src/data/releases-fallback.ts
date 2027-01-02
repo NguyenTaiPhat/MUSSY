@@ -9,24 +9,96 @@ export const GITHUB_API_RELEASES_URL = `https://api.github.com/repos/${GITHUB_OW
 export const GITHUB_API_COMPARE_BASE_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/compare`;
 
 export const ANDROID_LATEST_RELEASE = {
-  version: "1.0.3",
-  tag: "v1.0.3",
-  releaseTag: "android-v1.0.3",
-  versionCode: 14,
-  publishedAt: "2027-01-01T19:50:00Z",
-  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.3`,
-  publicDownloadUrl: "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.3-release.apk",
-  sha256: "0f8260d02845cf832e7430ab6f74ad8c27e811dea5ae1d9d39a79fb292837d9d",
+  version: "1.0.4",
+  tag: "v1.0.4",
+  releaseTag: "android-v1.0.4",
+  versionCode: 15,
+  publishedAt: "2027-01-02T04:35:00Z",
+  htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.4`,
+  publicDownloadUrl: "https://mussy-vn.vercel.app/downloads/Mussy-v1.0.4-release.apk",
+  sha256: "64ac22351b50f7f1bd78413b70356eae090f3ebbdf7f1fe659939666221287a7",
   asset: {
-    name: "Mussy-v1.0.3-release.apk",
-    url: "./downloads/Mussy-v1.0.3-release.apk",
-    sizeBytes: 4_699_371,
+    name: "Mussy-v1.0.4-release.apk",
+    url: "./downloads/Mussy-v1.0.4-release.apk",
+    sizeBytes: 4_715_755,
     downloadCount: 0,
     format: "apk" as const,
   },
 } as const;
 
 export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
+  {
+    version: "1.0.4",
+    tag: "android-v1.0.4",
+    publishedAt: "2027-01-02T04:35:00Z",
+    title: {
+      vi: "Mussy Android v1.0.4 — Gợi ý theo gu, Sửa 4 Widget, Online/Offline & Chuyển bài 1:1",
+      en: "Mussy Android v1.0.4 — Personalized Quick Play, Fixed Widgets, Online/Offline & 1:1 Swipe Motion",
+    },
+    summary: {
+      vi: "Cá nhân hóa hoàn toàn Gợi ý phát ngay theo sở thích cá nhân đã chọn (không lấy ngẫu nhiên), sửa triệt để 4 widget màn hình chính không còn kẹt bài cũ, bổ sung trạng thái Online/Offline trực tiếp toàn app, sửa dứt điểm lỗi bấm Nghệ sĩ tương tự và nâng cấp hiệu ứng chuyển bài 1:1 dưới tay cùng chuyển lời mượt.",
+      en: "Personalizes Quick Play strictly from your chosen taste profile instead of random order, fixes all 4 Home Screen widgets sticking on old tracks, adds live Online/Offline status across the app, fixes tapping Related Artists, and upgrades 1:1 finger-follow track transitions and smooth lyrics switching.",
+    },
+    highlights: [
+      {
+        vi: "Gợi ý phát ngay theo gu cá nhân (không lấy ngẫu nhiên): tự sắp xếp bài hát, nghệ sĩ, thể loại & từ khóa theo nghệ sĩ, thể loại và 3–5 bài tủ bạn chọn + nút 1 chạm Chọn lại gu",
+        en: "Personalized Quick Play (never random): ranks tracks, artists, genres & keywords strictly from your chosen artists, genres & 3–5 favorite tracks with a 1-tap Edit Taste button",
+      },
+      {
+        vi: "Sửa triệt để 4 Widget màn hình chính (Poster, Cinema, Lyrics, Pill) + trạng thái Online/Offline trực tiếp toàn app + vá lỗi bấm Nghệ sĩ tương tự trong trang Nghệ sĩ",
+        en: "Fixed all 4 Home Screen widgets (Poster, Cinema, Lyrics, Pill) + live Online/Offline app status & banner + fixed tapping Related Artists on Artist pages",
+      },
+      {
+        vi: "Hiệu ứng chuyển bài 120Hz: vuốt ngang Live Peek 1:1 thấy bìa bài kế/trước dưới tay (prefetch cả prev & next), Breathing Cover khi Pause/Play, tách pha chữ 45ms/85ms, nút Play morph squircle, Elastic Scrubber & chuyển lời mượt không trắng khung",
+        en: "120Hz track & lyrics motion: 1:1 finger-follow Live Peek for next/prev covers (dual prefetch), Breathing Cover on Pause/Play, 45ms/85ms text stagger, squircle Play morph, Elastic Scrubber & smooth lyrics fade-up transitions",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Cá nhân hóa hoàn toàn Gợi ý phát ngay, Nghệ sĩ nổi bật, Thể loại và Xu hướng tìm kiếm trên màn Tìm kiếm (SearchViewModel + SearchScreen) theo UserTasteProfile & lịch sử nghe thay vì ngẫu nhiên, kèm nút 1 chạm Chọn lại gu.",
+          en: "Personalized Quick Play, featured artists, genres & trending chips in Search (SearchViewModel + SearchScreen) strictly from UserTasteProfile & listening history with a 1-tap Edit Taste button.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa triệt để 4 Widget Glance (MussyWidgets + WidgetStateStore + MussyPlaybackService + MussyWidgetActionReceiver): chuyển sang reactive StateFlow + PreferencesGlanceStateDefinition bên trong provideContent, tách tên file bìa theo hash URL chống dính bài/ảnh cũ, gửi explicit broadcast và tự khôi phục phiên khi bấm nút từ widget.",
+          en: "Fixed all 4 Glance widgets (MussyWidgets + WidgetStateStore + MussyPlaybackService + MussyWidgetActionReceiver): reactive StateFlow + PreferencesGlanceStateDefinition inside provideContent, content-addressed cover cache files, explicit broadcasts, and automatic session restore on widget taps.",
+        },
+      },
+      {
+        category: "feature",
+        text: {
+          vi: "Bổ sung trạng thái Online / Offline trực tiếp toàn app (NetworkStatusMonitor + MussyNavHost + HomeScreen): hiển thị chip Online/Offline trên Trang chủ, thanh thông báo ngoại tuyến kèm nút mở nhanh Thư viện và tự tải lại khi có mạng.",
+          en: "Added live Online / Offline status monitoring (NetworkStatusMonitor + MussyNavHost + HomeScreen): Home header Online/Offline badge, global offline banner with quick Library shortcut, and automatic reload on reconnect.",
+        },
+      },
+      {
+        category: "fix",
+        text: {
+          vi: "Sửa lỗi bấm Nghệ sĩ tương tự trong trang Nghệ sĩ (MussyNavHost + ArtistScreen + ArtistViewModel + YtmRepository): tách pushDetailRoute khỏi launchSingleTop để mở nghệ sĩ mới mượt mà, chuẩn hóa mã MPLAUC và tự fallback tìm hồ sơ từ YouTube Music.",
+          en: "Fixed Related Artists failing to open from Artist pages (MussyNavHost + ArtistScreen + ArtistViewModel + YtmRepository): pushes fresh detail backstack entries without launchSingleTop reuse, strips MPLA prefixes, and adds resilient YouTube Music search fallback.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Nâng cấp animation chuyển bài 120Hz (ExpandedPlayerSheet + MiniPlayerDock + TrackTransitionMotion): vuốt ngang Live Peek 1:1 (prefetch cả prev + next), Breathing Cover, tách pha chữ 45ms/85ms, nút Play morph squircle, Next/Prev nhún lò xo, Elastic Scrubber và chuyển lời bài hát mượt giữ bản lời cũ khi rời khung.",
+          en: "Upgraded 120Hz track & lyrics motion (ExpandedPlayerSheet + MiniPlayerDock + TrackTransitionMotion): 1:1 Live Peek swipe (dual prev+next prefetch), Breathing Cover, 45ms/85ms stagger, squircle Play morph, directional Next/Prev spring kick, Elastic Scrubber & smooth lyrics swap.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/android-v1.0.4`,
+    assets: {
+      exe: null,
+      msi: null,
+      apk: ANDROID_LATEST_RELEASE.asset,
+    },
+    totalDownloads: 0,
+    isLatest: true,
+  },
   {
     version: "1.0.3",
     tag: "android-v1.0.3",
@@ -80,10 +152,16 @@ export const CURATED_ANDROID_RELEASES: ReleaseEntry[] = [
     assets: {
       exe: null,
       msi: null,
-      apk: ANDROID_LATEST_RELEASE.asset,
+      apk: {
+        name: "Mussy-v1.0.3-release.apk",
+        url: `${GITHUB_RELEASES_URL}/download/android-v1.0.3/Mussy-v1.0.3-release.apk`,
+        sizeBytes: 4_699_371,
+        downloadCount: 0,
+        format: "apk" as const,
+      },
     },
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.2",
@@ -503,6 +581,60 @@ function buildDefaultAssets(version: string) {
 
 export const CURATED_RELEASES: ReleaseEntry[] = [
   {
+    version: "1.0.38",
+    tag: "v1.0.38",
+    publishedAt: "2027-01-02T04:35:00Z",
+    title: {
+      vi: "Gợi ý phát ngay theo gu cá nhân (3 bước), Sóng nhạc nút Play & Hiệu ứng chuyển bài mượt",
+      en: "Personalized Quick Play (3-Step Taste Picker), Wave Play Loader & Smooth Track Transitions",
+    },
+    summary: {
+      vi: "Đưa hệ thống Chọn gu âm nhạc 3 bước (Nghệ sĩ → 12 Thể loại → 3–5 bài hát tủ) lên Mussy Desktop để tự sắp xếp mục Nghe nhanh, Gợi ý phát ngay, Nghệ sĩ hợp gu và Thể loại theo đúng sở thích cá nhân thay vì ngẫu nhiên; đồng thời nâng cấp hiệu ứng chuyển bài với Breathing Cover, tách pha chữ 45ms/85ms, chuyển lời mượt và thay vòng xoay nút Play bằng sóng nhạc 3 thanh giống điện thoại.",
+      en: "Brings the 3-step Taste Picker (Artists → 12 Genres → 3–5 favorite tracks) to Mussy Desktop so Quick Picks, Quick Play, Artists & Genres follow your personal taste instead of random order, paired with Breathing Cover, 45ms/85ms metadata stagger, smooth lyrics transitions, and a 3-bar audio wave Play loader matching Android.",
+    },
+    highlights: [
+      {
+        vi: "Chọn gu âm nhạc 3 bước & Gợi ý phát ngay chuẩn gu (không lấy ngẫu nhiên): tự tìm và xếp hạng theo nghệ sĩ, thể loại và 3–5 bài hát yêu thích trên Trang chủ, Tìm kiếm và Khám phá",
+        en: "3-Step Taste Picker & personalized Quick Play (never random): ranks tracks strictly from your favorite artists, genres & 3–5 go-to songs across Home, Search & Explore",
+      },
+      {
+        vi: "Sóng nhạc 3 thanh (MussyWaveLoader) thay vòng xoay tải ở toàn bộ nút Play trên Thanh phát, Trình phát đầy đủ, Widget nổi và Lời bài hát — kèm nút Play/Pause đổi bo góc mềm hình tròn ↔ squircle",
+        en: "3-bar audio wave loader (MussyWaveLoader) replaces circular spinners on every Play button across PlayerDock, ExpandedPlayer, Desktop Widgets & Lyrics, plus smooth circle ↔ squircle Play morphing",
+      },
+      {
+        vi: "Hiệu ứng chuyển bài & chuyển lời mượt: Breathing Cover khi Pause/Play, tách pha chữ 0ms/45ms/85ms, Elastic Scrubber giãn dày mượt và lời bài hát cũ mờ tan lên trên khi sang bài mới",
+        en: "Fluid track & lyrics transitions: Breathing Cover on Pause/Play, 0ms/45ms/85ms metadata stagger, Elastic Scrubber expansion, and outgoing lyrics dissolving smoothly upward on track switch",
+      },
+    ],
+    changes: [
+      {
+        category: "feature",
+        text: {
+          vi: "Thêm hệ thống sở thích cá nhân trên Desktop (taste-profile.ts + TasteOnboardingModal.tsx + user-library-store.ts + DesktopSyncBridge.tsx): chọn nghệ sĩ (tìm live), 12 thể loại & 3–5 bài tủ, tự nạp ứng viên YouTube Music theo gu và xếp hạng tất định cho Nghe nhanh (HomeView) và Gợi ý phát ngay / Nghệ sĩ hợp gu / Thể loại (SearchExperience + ExploreView).",
+          en: "Added Desktop Personal Taste system (taste-profile.ts + TasteOnboardingModal.tsx + user-library-store.ts + DesktopSyncBridge.tsx): 3-step picker for artists (with live search), 12 genres & 3–5 favorite tracks, warming tailored YouTube Music candidates to rank Home Quick Picks, Search Quick Play, Artists & Genres.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Thêm sóng nhạc 3 thanh MussyWaveLoader thay toàn bộ vòng xoay tròn ở nút Play (PlayerDock, ExpandedPlayer, WidgetPage, LyricsPanelView), kèm morph bo góc tròn ↔ squircle và Elastic Scrubber giãn dày mượt.",
+          en: "Added 3-bar MussyWaveLoader replacing circular spinners on all Play buttons (PlayerDock, ExpandedPlayer, WidgetPage, LyricsPanelView), paired with circle ↔ squircle morphing and an Elastic Scrubber.",
+        },
+      },
+      {
+        category: "ui",
+        text: {
+          vi: "Nâng cấp chuyển động trình phát & lời bài hát (ExpandedPlayer.tsx + LyricsPanelView.tsx + globals.css): Breathing Cover khi Pause/Play, tách pha chữ 45ms/85ms và chuyển lời bài hát mượt không trắng khung.",
+          en: "Upgraded player & lyrics motion (ExpandedPlayer.tsx + LyricsPanelView.tsx + globals.css): Breathing Cover on Pause/Play, 45ms/85ms metadata stagger & smooth directional lyrics track transitions.",
+        },
+      },
+    ],
+    htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.38`,
+    assets: buildDefaultAssets("1.0.38"),
+    totalDownloads: 0,
+    isLatest: true,
+  },
+  {
     version: "1.0.37",
     tag: "v1.0.37",
     publishedAt: "2027-01-01T19:50:00Z",
@@ -554,7 +686,7 @@ export const CURATED_RELEASES: ReleaseEntry[] = [
     htmlUrl: `${GITHUB_RELEASES_URL}/tag/v1.0.37`,
     assets: buildDefaultAssets("1.0.37"),
     totalDownloads: 0,
-    isLatest: true,
+    isLatest: false,
   },
   {
     version: "1.0.36",

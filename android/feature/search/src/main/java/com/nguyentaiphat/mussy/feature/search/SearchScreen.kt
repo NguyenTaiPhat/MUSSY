@@ -85,6 +85,7 @@ fun SearchScreen(
     initialQuery: String? = null,
     onOpenArtist: ((String) -> Unit)? = null,
     onOpenAlbum: ((browseId: String, title: String?, artist: String?, cover: String?) -> Unit)? = null,
+    onOpenTasteOnboarding: (() -> Unit)? = null,
     contentBottomPadding: Dp = 0.dp,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -320,6 +321,7 @@ fun SearchScreen(
                     discoveryArtists = discoveryArtists,
                     browseGenres = uiState.browseGenres,
                     quickPlayTracks = uiState.quickPlayTracks,
+                    hasPersonalTaste = uiState.hasPersonalTaste,
                     activeTrackId = playback.currentTrack?.id,
                     likedIds = likedIds,
                     isEn = isEn,
@@ -331,6 +333,12 @@ fun SearchScreen(
                     onOpenArtist = { target ->
                         dismissKeyboard()
                         onOpenArtist?.invoke(target)
+                    },
+                    onOpenTasteOnboarding = onOpenTasteOnboarding?.let { cb ->
+                        {
+                            dismissKeyboard()
+                            cb()
+                        }
                     },
                     onPlayTracks = { list, idx ->
                         dismissKeyboard()
@@ -577,6 +585,7 @@ private fun SearchIdleDiscoveryHub(
     discoveryArtists: List<SearchDiscoveryArtist>,
     browseGenres: List<com.nguyentaiphat.mussy.core.model.GenreItem>,
     quickPlayTracks: List<Track>,
+    hasPersonalTaste: Boolean,
     activeTrackId: String?,
     likedIds: Set<String>,
     isEn: Boolean,
@@ -586,6 +595,7 @@ private fun SearchIdleDiscoveryHub(
     onRemoveHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenTasteOnboarding: (() -> Unit)?,
     onPlayTracks: (List<Track>, Int) -> Unit,
     onPlayNext: (Track) -> Unit,
     onToggleLike: (Track) -> Unit,
@@ -876,7 +886,7 @@ private fun SearchIdleDiscoveryHub(
             }
         }
 
-        // 6. Quick Play Trending Tracks right inside Search
+        // 6. Personalized Quick Play Tracks right inside Search (driven by UserTasteProfile)
         if (quickPlayTracks.isNotEmpty()) {
             item(key = "idle_quick_play_header") {
                 Row(
@@ -886,20 +896,55 @@ private fun SearchIdleDiscoveryHub(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (isEn) "Popular right now" else "Gợi ý phát ngay",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = if (isEn) "Play all" else "Phát tất cả",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onPlayTracks(quickPlayTracks, 0) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isEn) "Quick play for you" else "Gợi ý phát ngay",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = when {
+                                hasPersonalTaste && isEn -> "Curated from your music taste"
+                                hasPersonalTaste -> "Tự sắp xếp theo gu âm nhạc của bạn"
+                                isEn -> "Pick your favorite artists & songs to personalize"
+                                else -> "Chọn gu nhạc để gợi ý đúng sở thích của bạn"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (onOpenTasteOnboarding != null) {
+                            Text(
+                                text = when {
+                                    hasPersonalTaste && isEn -> "Edit taste"
+                                    hasPersonalTaste -> "Chọn lại gu"
+                                    isEn -> "Pick taste"
+                                    else -> "Chọn gu"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textSecondary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onOpenTasteOnboarding)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
+                        Text(
+                            text = if (isEn) "Play all" else "Phát tất cả",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPlayTracks(quickPlayTracks, 0) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
             }

@@ -3,10 +3,15 @@ package com.nguyentaiphat.mussy.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -14,13 +19,15 @@ import androidx.glance.ImageProvider
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -33,6 +40,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -49,6 +58,8 @@ private val WhiteInk = Color(0xFFFFFFFF)
 private val MutedInk = Color(0xFFB8B8C4)
 private val SoftInk = Color(0xFF8C8C9A)
 
+private val WIDGET_REV_KEY = longPreferencesKey("mussy_widget_rev")
+
 private fun openAppAction(context: Context): Action {
     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -60,13 +71,35 @@ private fun controlAction(context: Context, action: String): Action =
     actionSendBroadcast(Intent(context, MussyWidgetActionReceiver::class.java).setAction(action))
 
 /**
+ * Observes BOTH in-process [WidgetStateStore.snapshotFlow] (instant zero-latency recomposition
+ * inside an already-running Glance session) AND Glance's [PreferencesGlanceStateDefinition]
+ * revision key (forces fresh recomposition across OS wakes/process restarts).
+ */
+@Composable
+private fun rememberLiveWidgetState(context: Context): Pair<WidgetSnapshot, android.graphics.Bitmap?> {
+    val prefs = currentState<Preferences>()
+    val rev = prefs[WIDGET_REV_KEY] ?: 0L
+    val liveSnap by WidgetStateStore.snapshotFlow.collectAsState()
+    val snap = remember(liveSnap, rev) {
+        val disk = WidgetStateStore.read(context)
+        if (disk.updatedAtMs >= liveSnap.updatedAtMs) disk else liveSnap
+    }
+    val coverBitmap = remember(snap.trackId, snap.coverFilePath, snap.coverUrl, snap.updatedAtMs, rev) {
+        WidgetStateStore.loadCoverBitmap(context, snap)
+    }
+    return snap to coverBitmap
+}
+
+/**
  * 1. Mussy Poster Widget (4×2) — Full-bleed album artwork backdrop + sleek studio controls.
  */
 class MussyPosterWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snap = WidgetStateStore.read(context)
-        val bitmap = WidgetStateStore.loadCoverBitmap(context, snap)
+        WidgetStateStore.ensureLoaded(context)
         provideContent {
+            val (snap, bitmap) = rememberLiveWidgetState(context)
             PosterWidgetContent(context = context, snap = snap, coverBitmap = bitmap)
         }
     }
@@ -116,7 +149,7 @@ private fun PosterWidgetContent(
                 )
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
-                    text = snap.codecLabel.ifBlank { "MUSSY" },
+                    text = if (snap.hasActiveTrack) snap.codecLabel.ifBlank { "MUSSY" } else "MUSSY",
                     style = TextStyle(
                         color = ColorProvider(AccentCoral),
                         fontSize = 11.sp,
@@ -164,10 +197,12 @@ private fun PosterWidgetContent(
  * 2. Mussy Cinema Widget (4×3) — Large cinematic showcase with live lyric preview & codec badge.
  */
 class MussyCinemaWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snap = WidgetStateStore.read(context)
-        val bitmap = WidgetStateStore.loadCoverBitmap(context, snap)
+        WidgetStateStore.ensureLoaded(context)
         provideContent {
+            val (snap, bitmap) = rememberLiveWidgetState(context)
             CinemaWidgetContent(context = context, snap = snap, coverBitmap = bitmap)
         }
     }
@@ -216,7 +251,11 @@ private fun CinemaWidgetContent(
                 )
                 Spacer(GlanceModifier.width(7.dp))
                 Text(
-                    text = "Mussy · ${snap.codecLabel.ifBlank { "Hi-Fi" }}",
+                    text = if (snap.hasActiveTrack) {
+                        "Mussy · ${snap.codecLabel.ifBlank { "Hi-Fi" }}"
+                    } else {
+                        "Mussy"
+                    },
                     style = TextStyle(
                         color = ColorProvider(AccentCoral),
                         fontSize = 11.sp,
@@ -286,10 +325,12 @@ private fun CinemaWidgetContent(
  * 3. Mussy Live Lyrics Widget (4×2) — Current synced lyric line + upcoming line right on Home Screen.
  */
 class MussyLyricsWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snap = WidgetStateStore.read(context)
-        val bitmap = WidgetStateStore.loadCoverBitmap(context, snap)
+        WidgetStateStore.ensureLoaded(context)
         provideContent {
+            val (snap, bitmap) = rememberLiveWidgetState(context)
             LyricsWidgetContent(context = context, snap = snap, coverBitmap = bitmap)
         }
     }
@@ -370,8 +411,14 @@ private fun LyricsWidgetContent(
 
             Spacer(GlanceModifier.defaultWeight())
 
+            val fallbackLyricText = when {
+                !snap.hasActiveTrack -> "Chạm để mở Mussy & nghe nhạc"
+                snap.isPlaying -> "Đang đồng bộ lời bài hát…"
+                else -> "Chạm để tiếp tục phát nhạc"
+            }
+
             Text(
-                text = snap.currentLyricLine.ifBlank { "Đang đồng bộ lời bài hát…" },
+                text = snap.currentLyricLine.ifBlank { fallbackLyricText },
                 style = TextStyle(
                     color = ColorProvider(if (snap.currentLyricLine.isNotBlank()) WhiteInk else MutedInk),
                     fontSize = 15.sp,
@@ -398,10 +445,12 @@ private fun LyricsWidgetContent(
  * 4. Mussy Pill Widget (4×1) — Sleek compact floating capsule matching Mussy MiniPlayerDock.
  */
 class MussyPillWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snap = WidgetStateStore.read(context)
-        val bitmap = WidgetStateStore.loadCoverBitmap(context, snap)
+        WidgetStateStore.ensureLoaded(context)
         provideContent {
+            val (snap, bitmap) = rememberLiveWidgetState(context)
             PillWidgetContent(context = context, snap = snap, coverBitmap = bitmap)
         }
     }
@@ -548,10 +597,33 @@ class MussyPillWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 object MussyWidgetUpdater {
+    private suspend fun <T : GlanceAppWidget> forceRefreshWidgetType(
+        context: Context,
+        manager: GlanceAppWidgetManager,
+        widget: T,
+        rev: Long,
+    ) {
+        val ids = runCatching { manager.getGlanceIds(widget::class.java) }.getOrDefault(emptyList())
+        if (ids.isEmpty()) return
+        for (glanceId in ids) {
+            runCatching {
+                updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+                    prefs.toMutablePreferences().apply {
+                        this[WIDGET_REV_KEY] = rev
+                    }
+                }
+                widget.update(context, glanceId)
+            }
+        }
+    }
+
     suspend fun updateAll(context: Context) {
-        runCatching { MussyPosterWidget().updateAll(context) }
-        runCatching { MussyCinemaWidget().updateAll(context) }
-        runCatching { MussyLyricsWidget().updateAll(context) }
-        runCatching { MussyPillWidget().updateAll(context) }
+        val appContext = context.applicationContext
+        val manager = GlanceAppWidgetManager(appContext)
+        val rev = System.currentTimeMillis()
+        forceRefreshWidgetType(appContext, manager, MussyPosterWidget(), rev)
+        forceRefreshWidgetType(appContext, manager, MussyCinemaWidget(), rev)
+        forceRefreshWidgetType(appContext, manager, MussyLyricsWidget(), rev)
+        forceRefreshWidgetType(appContext, manager, MussyPillWidget(), rev)
     }
 }

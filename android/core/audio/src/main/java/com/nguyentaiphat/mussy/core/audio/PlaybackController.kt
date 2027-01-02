@@ -270,6 +270,67 @@ class PlaybackController @Inject constructor(
         }
     }
 
+    private suspend fun ensureQueueRestored(ctrl: MediaController) {
+        if (ctrl.mediaItemCount > 0) return
+        val saved = withContext(Dispatchers.IO) {
+            runCatching { playbackSessionDao.getSession() }.getOrNull()
+        } ?: return
+        val tracks = runCatching {
+            json.decodeFromString<List<Track>>(saved.queueJson)
+        }.getOrDefault(emptyList())
+        if (tracks.isEmpty()) return
+        val safeIndex = saved.currentIndex.coerceIn(0, tracks.lastIndex)
+        val items = tracks.map(MediaItemMapper::toMediaItem)
+        ctrl.setMediaItems(items, safeIndex, saved.positionMs.coerceAtLeast(0L))
+        ctrl.shuffleModeEnabled = saved.shuffleEnabled
+        ctrl.repeatMode = when (saved.repeatMode) {
+            RepeatMode.ONE.name -> Player.REPEAT_MODE_ONE
+            RepeatMode.ALL.name -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+        ctrl.prepare()
+    }
+
+    suspend fun togglePlayPauseFromWidget() {
+        val ctrl = runCatching { ensureController() }.getOrNull() ?: return
+        ensureQueueRestored(ctrl)
+        if (ctrl.mediaItemCount == 0) return
+        if (ctrl.isPlaying) {
+            ctrl.pause()
+        } else {
+            if (ctrl.playbackState == Player.STATE_IDLE) {
+                ctrl.prepare()
+            }
+            ctrl.play()
+        }
+        syncFromPlayer(ctrl)
+    }
+
+    suspend fun skipNextFromWidget() {
+        val ctrl = runCatching { ensureController() }.getOrNull() ?: return
+        ensureQueueRestored(ctrl)
+        if (ctrl.hasNextMediaItem()) {
+            pendingTransitionHint = TrackTransitionHint.NEXT
+            ctrl.seekToNextMediaItem()
+            ctrl.play()
+            syncFromPlayer(ctrl)
+        }
+    }
+
+    suspend fun skipPreviousFromWidget() {
+        val ctrl = runCatching { ensureController() }.getOrNull() ?: return
+        ensureQueueRestored(ctrl)
+        if (ctrl.mediaItemCount == 0) return
+        if (ctrl.currentPosition > 3_000L || !ctrl.hasPreviousMediaItem()) {
+            ctrl.seekTo(0L)
+        } else {
+            pendingTransitionHint = TrackTransitionHint.PREV
+            ctrl.seekToPreviousMediaItem()
+        }
+        ctrl.play()
+        syncFromPlayer(ctrl)
+    }
+
     fun togglePlayPause() {
         scope.launch {
             val ctrl = runCatching { ensureController() }.getOrNull() ?: return@launch

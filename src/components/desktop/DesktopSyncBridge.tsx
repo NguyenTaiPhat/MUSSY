@@ -21,11 +21,17 @@ import {
   exportMussySyncBundleJson,
   importMussySyncBundleJson,
 } from "@/lib/sync/mussy-sync-bundle";
+import { TasteOnboardingModal } from "@/components/catalog/TasteOnboardingModal";
 import { LanSyncModal } from "@/components/settings/LanSyncModal";
 import { useOptionalToast } from "@/components/ui/ToastProvider";
+import {
+  fetchDesktopTailoredCandidates,
+  hasTastePreferences,
+} from "@/lib/catalog/taste-profile";
 import { useActiveSyncedLyricPreview } from "@/lib/lyrics/use-track-lyrics";
 import { useAudioDspStore } from "@/stores/audio-dsp-store";
 import { useDesktopStore } from "@/stores/desktop-store";
+import { useLanguageStore } from "@/stores/language-store";
 import {
   acknowledgePeerPauseIfNeeded,
   applyIncomingLanPlayback,
@@ -193,10 +199,44 @@ export function DesktopSyncBridge() {
   const liveFollowEnabled = useLanConnectStore((s) => s.liveFollowEnabled);
   const setLanServerStatus = useLanConnectStore((s) => s.setServerStatus);
   const closeLanModal = useLanConnectStore((s) => s.closeModal);
+  const libraryHydrated = useUserLibraryStore((s) => s.hydrated);
+  const tasteProfile = useUserLibraryStore((s) => s.tasteProfile);
+  const language = useLanguageStore((s) => s.language);
   const toastCtx = useOptionalToast();
   const toastRef = useRef(toastCtx?.toast);
   toastRef.current = toastCtx?.toast;
   const lastPushedSigRef = useRef<string>("");
+  const lastTailoredFetchSigRef = useRef<string>("");
+
+  // Keep Desktop personalized Quick Play candidates warm whenever taste profile is ready
+  useEffect(() => {
+    if (typeof process !== "undefined" && process.env?.NODE_ENV === "test") {
+      return;
+    }
+    if (!libraryHydrated) return;
+    if (!hasTastePreferences(tasteProfile)) {
+      lastTailoredFetchSigRef.current = "";
+      return;
+    }
+    const sig = `${tasteProfile.updatedAtMs}|${language}|${tasteProfile.favoriteArtistNames.join(",")}|${tasteProfile.favoriteGenreSlugs.join(",")}`;
+    if (sig === lastTailoredFetchSigRef.current) return;
+    lastTailoredFetchSigRef.current = sig;
+
+    const controller = new AbortController();
+    void fetchDesktopTailoredCandidates(
+      tasteProfile,
+      language,
+      controller.signal,
+    )
+      .then((tracks) => {
+        if (!controller.signal.aborted && tracks.length > 0) {
+          useUserLibraryStore.getState().setTailoredQuickPickTracks(tracks);
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [libraryHydrated, tasteProfile, language]);
 
   // Hydrate desktop settings, check YT Music status, pre-warm WebPO resolver, and silently check for updates on boot
   useEffect(() => {
@@ -532,6 +572,7 @@ export function DesktopSyncBridge() {
         onStatusChange={setLanServerStatus}
         onClose={closeLanModal}
       />
+      <TasteOnboardingModal />
     </>
   );
 }

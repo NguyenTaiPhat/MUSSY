@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Disc3,
   Heart,
-  Loader2,
   Minus,
   Pause,
   Play,
@@ -19,6 +18,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { MussyWaveLoader } from "@/components/ui/MussyWaveLoader";
 import {
   ArtistCredits,
   TrackTitleWithFeat,
@@ -210,25 +210,37 @@ export function ExpandedPlayer() {
           {/* Left Column: Poster & Controls */}
           <div className="flex min-w-0 w-full flex-col items-center justify-center space-y-4 sm:space-y-5">
             <PosterStageWithHandoff className="aspect-square w-full max-w-[280px] sm:max-w-[360px] lg:max-w-[390px]">
-              <PosterCrossfade
-                trackKey={currentTrack?.id ?? "none"}
-                coverUrl={showCover ? safeCover : null}
-                alt={currentTrack?.title ?? "Album artwork"}
-                direction={transitionDirection}
-                onError={(url) => setFailedCover(url)}
-                className="h-full w-full [--deck-spread-x:36%]"
-                cardClassName="overflow-hidden rounded-[28px] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.42)]"
-                imgClassName="h-full w-full object-cover"
-                fallback={
-                  <div className="flex h-full w-full items-center justify-center rounded-[28px] border border-[var(--ep-border)] bg-[var(--ep-surface)] shadow-xl">
-                    <Disc3
-                      size={56}
-                      strokeWidth={1.5}
-                      className="text-[var(--ep-text-muted)]"
-                    />
-                  </div>
-                }
-              />
+              <div
+                className={cn(
+                  "h-full w-full transition-transform duration-[420ms] ease-[cubic-bezier(0.22,1.18,0.36,1)] motion-reduce:transition-none",
+                  isPlaying || isBuffering ? "scale-100" : "scale-[0.90]",
+                )}
+              >
+                <PosterCrossfade
+                  trackKey={currentTrack?.id ?? "none"}
+                  coverUrl={showCover ? safeCover : null}
+                  alt={currentTrack?.title ?? "Album artwork"}
+                  direction={transitionDirection}
+                  onError={(url) => setFailedCover(url)}
+                  className="h-full w-full [--deck-spread-x:36%]"
+                  cardClassName={cn(
+                    "overflow-hidden rounded-[28px] transition-shadow duration-[420ms]",
+                    isPlaying || isBuffering
+                      ? "shadow-[0_28px_68px_-14px_rgba(0,0,0,0.48)]"
+                      : "shadow-[0_12px_28px_-12px_rgba(0,0,0,0.30)]",
+                  )}
+                  imgClassName="h-full w-full object-cover"
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center rounded-[28px] border border-[var(--ep-border)] bg-[var(--ep-surface)] shadow-xl">
+                      <Disc3
+                        size={56}
+                        strokeWidth={1.5}
+                        className="text-[var(--ep-text-muted)]"
+                      />
+                    </div>
+                  }
+                />
+              </div>
             </PosterStageWithHandoff>
 
             {/* Track Info & Controls */}
@@ -242,7 +254,7 @@ export function ExpandedPlayer() {
                   <div className="overflow-hidden">
                     <h2
                       className={cn(
-                        "truncate text-[22px] font-extrabold tracking-tight text-[var(--ep-text)] sm:text-[26px]",
+                        "truncate text-[22px] font-extrabold tracking-tight text-[var(--ep-text)] sm:text-[26px] animate-track-slot-title",
                         metaMotionClass,
                       )}
                     >
@@ -371,7 +383,7 @@ export function ExpandedPlayer() {
                   />
                 </button>
 
-                {/* Big Circular Play Button */}
+                {/* Morphing Play/Pause Button with Audio Wave Loader */}
                 <button
                   type="button"
                   aria-label={isPlaying ? "Pause" : "Play"}
@@ -381,24 +393,26 @@ export function ExpandedPlayer() {
                     togglePlayPause();
                   }}
                   className={cn(
-                    "mussy-focus-ring relative flex h-16 w-16 items-center justify-center rounded-full bg-[var(--ep-cta-bg)] text-[var(--ep-cta-ink)] shadow-lg transition-[transform,box-shadow] duration-[var(--duration-quick)] ease-[var(--ease-spring-snap)] hover:scale-[1.06] active:scale-90 disabled:pointer-events-none disabled:opacity-40",
-                    isPlaying &&
-                      !isBuffering &&
-                      "shadow-[0_10px_30px_-6px_var(--accent)]",
+                    "mussy-focus-ring relative flex h-16 w-16 items-center justify-center bg-[var(--ep-cta-bg)] text-[var(--ep-cta-ink)] shadow-lg transition-[border-radius,transform,box-shadow] duration-[280ms] ease-[var(--ease-spring-snap)] hover:scale-[1.06] active:scale-90 disabled:pointer-events-none disabled:opacity-40",
+                    isPlaying && !isBuffering
+                      ? "rounded-[22px] shadow-[0_10px_30px_-6px_var(--accent)]"
+                      : "rounded-full",
                   )}
                 >
                   {tapSeq.play ? (
                     <span
                       key={`ep-play-ripple-${tapSeq.play}`}
                       aria-hidden="true"
-                      className="animate-btn-ripple pointer-events-none absolute inset-0 rounded-full border-2 border-[var(--ep-cta-bg)]"
+                      className={cn(
+                        "animate-btn-ripple pointer-events-none absolute inset-0 border-2 border-[var(--ep-cta-bg)]",
+                        isPlaying && !isBuffering ? "rounded-[22px]" : "rounded-full",
+                      )}
                     />
                   ) : null}
                   {isBuffering ? (
-                    <Loader2
-                      size={24}
-                      strokeWidth={2}
-                      className="animate-spin text-[var(--ep-cta-ink)]"
+                    <MussyWaveLoader
+                      size="lg"
+                      className="text-[var(--ep-cta-ink)]"
                     />
                   ) : isPlaying ? (
                     <Pause

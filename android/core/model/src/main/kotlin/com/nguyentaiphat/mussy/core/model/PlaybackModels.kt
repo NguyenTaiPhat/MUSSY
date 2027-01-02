@@ -96,6 +96,18 @@ object TrackHandoffCalculator {
         return state.queue.getOrNull(nextIdx)?.takeIf { it.id != active.id }
     }
 
+    fun resolvePreviousTrack(state: PlaybackUiState): Track? {
+        if (state.repeatMode == RepeatMode.ONE) return null
+        val active = state.currentTrack ?: return null
+        if (state.queue.size <= 1) return null
+        val prevIdx = when {
+            state.currentIndex > 0 -> state.currentIndex - 1
+            state.repeatMode == RepeatMode.ALL -> state.queue.lastIndex
+            else -> -1
+        }
+        return state.queue.getOrNull(prevIdx)?.takeIf { it.id != active.id }
+    }
+
     fun compute(
         state: PlaybackUiState,
         crossfadeDurationSec: Int,

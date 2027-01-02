@@ -6,7 +6,6 @@ import {
   ChevronUp,
   Edit3,
   ListFilter,
-  Loader2,
   LocateFixed,
   Mic2,
   RotateCcw,
@@ -15,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { MussyWaveLoader } from "@/components/ui/MussyWaveLoader";
 import { StateCard } from "@/components/ui/StateCard";
 import { useOptionalToast } from "@/components/ui/ToastProvider";
 import {
@@ -653,6 +653,39 @@ export function LyricsPanelView({
   const [draftArtist, setDraftArtist] = useState("");
   const [draftPaste, setDraftPaste] = useState("");
 
+  const lastTransitionSource = usePlayerStore((s) => s.lastTransitionSource);
+  const lyricsDirection = lastTransitionSource === "prev" ? "prev" : "next";
+  const [exitingLyricsGhost, setExitingLyricsGhost] = useState<{
+    key: string;
+    lines: string[];
+    direction: "next" | "prev";
+  } | null>(null);
+  const prevTrackSnapRef = useRef<{
+    trackId: string | null;
+    lines: string[];
+  }>({ trackId: null, lines: [] });
+
+  useEffect(() => {
+    const prev = prevTrackSnapRef.current;
+    if (
+      prev.trackId &&
+      currentTrack?.id &&
+      prev.trackId !== currentTrack.id &&
+      prev.lines.length > 0
+    ) {
+      setExitingLyricsGhost({
+        key: `${prev.trackId}-${Date.now()}`,
+        lines: prev.lines,
+        direction: lastTransitionSource === "prev" ? "prev" : "next",
+      });
+      const timer = window.setTimeout(() => {
+        setExitingLyricsGhost(null);
+      }, 240);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [currentTrack?.id, lastTransitionSource]);
+
   useEffect(() => {
     setPickerOpen(false);
     setSearchOpen(false);
@@ -779,6 +812,38 @@ export function LyricsPanelView({
         ((payload.format === "lrc" && payload.syncedLines.length > 0) ||
           Boolean(payload.plainText))),
   );
+
+  // Snapshot visible lyric preview lines so switching tracks dissolves the old lyrics smoothly upward
+  useEffect(() => {
+    if (!trackId) return;
+    let previewLines: string[] = [];
+    if (karaokeLines.length > 0) {
+      const posMs = usePlaybackProgressStore.getState().currentTimeSec * 1000;
+      const activeIdx = Math.max(
+        0,
+        findActiveLyricIndex(karaokeLines, posMs - offsetSec * 1000),
+      );
+      previewLines = karaokeLines
+        .slice(Math.max(0, activeIdx - 1), activeIdx + 4)
+        .map((line) => line.text)
+        .filter(Boolean);
+    } else if (customLyrics) {
+      previewLines = customLyrics
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .slice(0, 5);
+    } else if (payload?.plainText) {
+      previewLines = payload.plainText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .slice(0, 5);
+    }
+    if (previewLines.length > 0) {
+      prevTrackSnapRef.current = { trackId, lines: previewLines };
+    }
+  }, [trackId, karaokeLines, customLyrics, payload?.plainText, offsetSec]);
 
   return (
     <div className={cn("flex min-w-0 w-full flex-col gap-2.5", masked && "h-full min-h-0")}>
@@ -1059,8 +1124,8 @@ export function LyricsPanelView({
               </button>
             </div>
             {candidatesLoading ? (
-              <div className="flex items-center justify-center gap-2 py-4 text-[12px] text-[var(--text-muted)]">
-                <Loader2 size={14} className="animate-spin" />
+              <div className="flex items-center justify-center gap-2.5 py-4 text-[12px] text-[var(--text-muted)]">
+                <MussyWaveLoader size="xs" className="text-[var(--accent)]" />
                 <span>{language === "vi" ? "Đang tìm các bản lời..." : "Searching versions..."}</span>
               </div>
             ) : candidates.length === 0 ? (
@@ -1255,6 +1320,7 @@ export function LyricsPanelView({
       <div
         data-lyrics-scroll={masked ? "true" : undefined}
         className={cn(
+          "relative",
           masked
             ? hasPlayableLyrics
               ? "lyrics-mask no-scrollbar flex-1 min-h-0 overflow-y-auto"
@@ -1262,6 +1328,43 @@ export function LyricsPanelView({
             : "",
         )}
       >
+        {/* Outgoing lyrics softly dissolve & lift upward while incoming track rises from below */}
+        {exitingLyricsGhost ? (
+          <div
+            key={exitingLyricsGhost.key}
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-0 z-10 space-y-3 px-2 py-6 select-none",
+              exitingLyricsGhost.direction === "prev"
+                ? "animate-lyrics-exit-prev"
+                : "animate-lyrics-exit-next",
+              palette.plainText,
+            )}
+          >
+            {exitingLyricsGhost.lines.map((line, i) => (
+              <p
+                key={i}
+                className={cn(
+                  "truncate opacity-55",
+                  i === 1
+                    ? "text-[20px] font-bold opacity-85"
+                    : "text-[16px] font-semibold",
+                )}
+              >
+                {line}
+              </p>
+            ))}
+          </div>
+        ) : null}
+
+        <div
+          key={`lyrics-stage-${trackId}`}
+          className={
+            lyricsDirection === "prev"
+              ? "animate-lyrics-enter-prev"
+              : "animate-lyrics-enter-next"
+          }
+        >
         {customLyrics ? (
         <div className="space-y-3">
           {customSynced.length > 0 ? (
@@ -1297,21 +1400,12 @@ export function LyricsPanelView({
           )}
         >
           <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="inline-flex items-center gap-1.5">
-              <span
-                className="animate-lyric-dot h-2 w-2 rounded-full bg-current"
-                style={{ animationDelay: "0ms" }}
-              />
-              <span
-                className="animate-lyric-dot h-2 w-2 rounded-full bg-current"
-                style={{ animationDelay: "180ms" }}
-              />
-              <span
-                className="animate-lyric-dot h-2 w-2 rounded-full bg-current"
-                style={{ animationDelay: "360ms" }}
-              />
-            </span>
-            <span className="text-[13px] font-medium opacity-65">
+            <MussyWaveLoader
+              size="sm"
+              className="text-[var(--accent)]"
+              label={language === "vi" ? "Đang đồng bộ lời bài hát" : "Syncing lyrics"}
+            />
+            <span className="text-[13px] font-medium opacity-70">
               {language === "vi" ? "Đang đồng bộ lời bài hát..." : "Syncing lyrics..."}
             </span>
           </div>
@@ -1378,6 +1472,7 @@ export function LyricsPanelView({
           )}
         </div>
       )}
+        </div>
       </div>
     </div>
   );

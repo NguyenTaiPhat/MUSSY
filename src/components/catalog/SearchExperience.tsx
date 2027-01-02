@@ -5,11 +5,13 @@ import { useSearchParams } from "@/lib/router";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
 } from "react";
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -20,6 +22,7 @@ import {
   Pause,
   Play,
   Search,
+  Sparkles,
   User,
   X,
 } from "lucide-react";
@@ -30,6 +33,19 @@ import { Button } from "@/components/ui/Button";
 import { SearchResultsSkeleton } from "@/components/ui/Skeleton";
 import { StateCard } from "@/components/ui/StateCard";
 import type { ArtistSummary } from "@/lib/audio/artist-catalog";
+import {
+  GLOBAL_CURATED_TRACKS,
+  GLOBAL_FEATURED_ARTISTS,
+  VIETNAMESE_CURATED_TRACKS,
+  VIETNAMESE_FEATURED_ARTISTS,
+} from "@/lib/catalog/curated-youtube-catalog";
+import {
+  buildPersonalizedQuickPicks,
+  hasTastePreferences,
+  orderGenresForTaste,
+  rankArtistsForTaste,
+  TASTE_GENRES,
+} from "@/lib/catalog/taste-profile";
 import { buildAlbumHref } from "@/lib/utils/album-route";
 import {
   handleArtworkImgError,
@@ -52,17 +68,6 @@ const SOURCE_FILTERS: Array<{ id: string; label: string }> = [
   { id: "jamendo", label: "Jamendo (Full)" },
   { id: "deezer", label: "Deezer (30s)" },
   { id: "itunes", label: "iTunes (30s)" },
-];
-
-const BROWSE_CATEGORIES = [
-  { label: "Pop Hits", query: "pop hits", color: "#FF6B3D" },
-  { label: "V-Pop & Indie", query: "V-Pop", color: "#E5A048" },
-  { label: "Lo-Fi Chill", query: "lofi chill", color: "#4CC38A" },
-  { label: "Ambient Piano", query: "ambient piano", color: "#60A5FA" },
-  { label: "Synthwave", query: "synthwave", color: "#A1A1A6" },
-  { label: "Acoustic", query: "acoustic", color: "#34D399" },
-  { label: "Electronic", query: "electronic", color: "#38BDF8" },
-  { label: "Jazz & Soul", query: "jazz", color: "#FB7185" },
 ];
 
 export interface SearchExperienceProps {
@@ -91,11 +96,147 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
   const hydrate = useUserLibraryStore((s) => s.hydrate);
   const importedTracks = useUserLibraryStore((s) => s.importedTracks);
   const likedTracks = useUserLibraryStore((s) => s.likedTracks);
+  const recentlyPlayed = useUserLibraryStore((s) => s.recentlyPlayed);
+  const followedArtists = useUserLibraryStore((s) => s.followedArtists);
+  const tasteProfile = useUserLibraryStore((s) => s.tasteProfile);
+  const tailoredQuickPickTracks = useUserLibraryStore(
+    (s) => s.tailoredQuickPickTracks,
+  );
+  const setTasteModalOpen = useUserLibraryStore((s) => s.setTasteModalOpen);
   const toggleLike = useUserLibraryStore((s) => s.toggleLike);
   const searchHistory = useUserLibraryStore((s) => s.searchHistory);
   const addSearchHistory = useUserLibraryStore((s) => s.addSearchHistory);
   const removeSearchHistory = useUserLibraryStore((s) => s.removeSearchHistory);
   const clearSearchHistory = useUserLibraryStore((s) => s.clearSearchHistory);
+
+  const hasPersonalTaste = hasTastePreferences(tasteProfile);
+
+  const curatedFallbackTracks = useMemo(
+    () =>
+      language === "en"
+        ? [...GLOBAL_CURATED_TRACKS, ...VIETNAMESE_CURATED_TRACKS]
+        : [...VIETNAMESE_CURATED_TRACKS, ...GLOBAL_CURATED_TRACKS],
+    [language],
+  );
+
+  const quickPlayTracks = useMemo(
+    () =>
+      buildPersonalizedQuickPicks(
+        tasteProfile,
+        [
+          ...tailoredQuickPickTracks,
+          ...importedTracks,
+          ...localTracks,
+          ...curatedFallbackTracks,
+        ],
+        {
+          likedTracks,
+          recentlyPlayed,
+          limit: 8,
+        },
+      ),
+    [
+      tasteProfile,
+      tailoredQuickPickTracks,
+      importedTracks,
+      localTracks,
+      curatedFallbackTracks,
+      likedTracks,
+      recentlyPlayed,
+    ],
+  );
+
+  const personalizedArtists = useMemo(() => {
+    const base =
+      language === "en"
+        ? [...GLOBAL_FEATURED_ARTISTS, ...VIETNAMESE_FEATURED_ARTISTS]
+        : [...VIETNAMESE_FEATURED_ARTISTS, ...GLOBAL_FEATURED_ARTISTS];
+    const knownByName = new Map(base.map((a) => [a.name.toLowerCase(), a]));
+    const knownById = new Map(
+      base.filter((a) => a.browseId).map((a) => [a.browseId!, a]),
+    );
+
+    const out: Array<{
+      id: string;
+      name: string;
+      subtitle: string;
+      avatarUrl: string;
+    }> = [];
+    const seen = new Set<string>();
+
+    const pushArtist = (
+      id: string,
+      name: string,
+      subtitle: string,
+      avatarUrl: string,
+    ) => {
+      const cleanName = name.trim();
+      if (!cleanName) return;
+      const key = cleanName.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({
+        id: id.trim() || cleanName,
+        name: cleanName,
+        subtitle,
+        avatarUrl,
+      });
+    };
+
+    // 1. User's chosen favorite artists first
+    const totalTaste = Math.max(
+      tasteProfile.favoriteArtistIds.length,
+      tasteProfile.favoriteArtistNames.length,
+    );
+    for (let i = 0; i < totalTaste; i += 1) {
+      const id = tasteProfile.favoriteArtistIds[i] ?? "";
+      const name = tasteProfile.favoriteArtistNames[i] ?? id;
+      const known =
+        knownById.get(id) ?? knownByName.get(name.trim().toLowerCase());
+      pushArtist(
+        known?.browseId || id || name,
+        known?.name || name,
+        known?.subtitle || (isVi ? "Nghệ sĩ bạn chọn" : "Your pick"),
+        known?.avatarUrl || "",
+      );
+    }
+
+    // 2. Followed artists next
+    for (const followed of followedArtists) {
+      const known =
+        knownById.get(followed) ??
+        knownByName.get(followed.trim().toLowerCase());
+      pushArtist(
+        known?.browseId || followed,
+        known?.name || followed,
+        known?.subtitle || (isVi ? "Đang theo dõi" : "Following"),
+        known?.avatarUrl || "",
+      );
+    }
+
+    // 3. Fill with curated artists ranked by taste profile
+    const rankedBase = rankArtistsForTaste(
+      tasteProfile,
+      base,
+      (a) => a.browseId || a.name,
+      (a) => a.name,
+    );
+    for (const a of rankedBase) {
+      pushArtist(a.browseId || a.name, a.name, a.subtitle, a.avatarUrl);
+      if (out.length >= 8) break;
+    }
+
+    return out.slice(0, 8);
+  }, [language, tasteProfile, followedArtists, isVi]);
+
+  const orderedGenres = useMemo(
+    () => orderGenresForTaste(tasteProfile, TASTE_GENRES),
+    [tasteProfile],
+  );
+  const preferredGenreSet = useMemo(
+    () => new Set(tasteProfile.favoriteGenreSlugs.map((s) => s.toLowerCase())),
+    [tasteProfile.favoriteGenreSlugs],
+  );
 
   const [draftQuery, setDraftQuery] = useState<{
     forUrl: string;
@@ -1077,33 +1218,182 @@ export function SearchExperience({ localTracks }: SearchExperienceProps) {
           )}
         </div>
       ) : (
-        <section aria-label="Browse all genres" className="space-y-4">
-          <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
-            {t.browseAll}
-          </h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {BROWSE_CATEGORIES.map((cat) => (
-              <button
-                key={cat.label}
-                type="button"
-                onClick={() => {
-                  setQuery(cat.query);
-                  void executeSearch(cat.query, source, true);
-                }}
-                className="mussy-focus-ring flex h-24 flex-col justify-between rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 text-left transition-colors duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-raised)]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-10 rounded-full"
-                  style={{ backgroundColor: cat.color }}
-                />
-                <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                  {cat.label}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <div className="space-y-8">
+          {/* Personalized Quick Play — strictly driven by user's taste profile & listening history */}
+          {quickPlayTracks.length > 0 ? (
+            <section aria-label={isVi ? "Gợi ý phát ngay" : "Quick play for you"} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
+                    {isVi ? "Gợi ý phát ngay" : "Quick play for you"}
+                  </h2>
+                  <p className="text-[12.5px] text-[var(--text-muted)]">
+                    {hasPersonalTaste
+                      ? isVi
+                        ? "Tự sắp xếp theo gu âm nhạc bạn đã chọn"
+                        : "Sequenced from your personal taste picks"
+                      : likedTracks.length > 0 || recentlyPlayed.length > 0
+                        ? isVi
+                          ? "Dựa trên bài đã thích & lịch sử nghe — chọn gu để chuẩn xác hơn"
+                          : "Based on your likes & recent plays — set your taste for better picks"
+                        : isVi
+                          ? "Chọn nghệ sĩ & 3–5 bài hát yêu thích để gợi ý đúng gu của bạn"
+                          : "Choose favorite artists & 3–5 songs to personalize quick play"}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTasteModalOpen(true)}
+                    className="mussy-focus-ring inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3 text-[12.5px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/18"
+                  >
+                    <Sparkles size={13} strokeWidth={2} />
+                    <span>
+                      {hasPersonalTaste
+                        ? isVi
+                          ? "Chọn lại gu"
+                          : "Edit taste"
+                        : isVi
+                          ? "Chọn gu nhạc"
+                          : "Pick your taste"}
+                    </span>
+                  </button>
+
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      playTrack(quickPlayTracks[0]!, quickPlayTracks, 0)
+                    }
+                  >
+                    <Play size={13} strokeWidth={1.75} />
+                    <span>{t.playAll}</span>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2">
+                {quickPlayTracks.map((track, idx) => (
+                  <TrackRow
+                    key={track.id}
+                    track={track}
+                    queue={quickPlayTracks}
+                    index={idx}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Personalized Artists Spotlight */}
+          {personalizedArtists.length > 0 ? (
+            <section
+              aria-label={isVi ? "Nghệ sĩ dành cho bạn" : "Artists for you"}
+              className="space-y-3"
+            >
+              <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
+                {hasPersonalTaste
+                  ? isVi
+                    ? "Nghệ sĩ hợp gu của bạn"
+                    : "Artists matching your taste"
+                  : isVi
+                    ? "Nghệ sĩ nổi bật"
+                    : "Featured artists"}
+              </h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                {personalizedArtists.map((artist) => {
+                  const safeAvatar = upgradeArtworkUrl(artist.avatarUrl, {
+                    mode: "avatar",
+                  });
+                  return (
+                    <Link
+                      key={`${artist.id}-${artist.name}`}
+                      href={`/artist/${encodeURIComponent(artist.id)}`}
+                      className="group mussy-focus-ring flex flex-col items-center rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 text-center transition-colors hover:bg-[var(--bg-raised)]"
+                    >
+                      <div className="mb-2 h-16 w-16 overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                        {safeAvatar ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={safeAvatar}
+                            alt={artist.name}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                            <User size={22} />
+                          </div>
+                        )}
+                      </div>
+                      <span className="w-full truncate text-[13px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                        {artist.name}
+                      </span>
+                      <span className="w-full truncate text-[11px] text-[var(--text-muted)]">
+                        {artist.subtitle}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Personalized Genres */}
+          <section aria-label="Browse all genres" className="space-y-4">
+            <h2 className="text-[18px] font-medium text-[var(--text-primary)]">
+              {t.browseAll}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {orderedGenres.map((genre) => {
+                const isPreferred = preferredGenreSet.has(genre.slug);
+                const genreQuery = isVi
+                  ? genre.searchQueryVi
+                  : genre.searchQueryEn;
+                return (
+                  <button
+                    key={genre.slug}
+                    type="button"
+                    onClick={() => {
+                      setQuery(genreQuery);
+                      void executeSearch(genreQuery, source, true);
+                    }}
+                    className={cn(
+                      "mussy-focus-ring flex h-24 flex-col justify-between rounded-[12px] border p-4 text-left transition-colors duration-150 ease-[var(--ease-mussy)] hover:bg-[var(--bg-raised)]",
+                      isPreferred
+                        ? "border-[var(--accent)]/50 bg-[var(--accent)]/8"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-card)]",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-10 rounded-full"
+                        style={{ backgroundColor: genre.accentColor }}
+                      />
+                      {isPreferred ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[10.5px] font-medium text-[var(--accent)]">
+                          <Check size={10} strokeWidth={2.5} />
+                          <span>{isVi ? "Gu bạn" : "Your pick"}</span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block truncate text-[15px] font-medium text-[var(--text-primary)]">
+                        {isVi ? genre.nameVi : genre.nameEn}
+                      </span>
+                      <span className="block truncate text-[11.5px] text-[var(--text-muted)]">
+                        {isVi ? genre.taglineVi : genre.taglineEn}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

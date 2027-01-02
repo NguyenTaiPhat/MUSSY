@@ -25,13 +25,49 @@ data class ChangelogEntry(
 )
 
 /**
- * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.3).
+ * Curated bilingual VI/EN release ledger for Mussy Android (v0.3.0-beta → v1.0.4).
  */
 object MussyChangelog {
-    const val CURRENT_VERSION = "1.0.3"
-    const val CURRENT_TAG = "android-v1.0.3"
+    const val CURRENT_VERSION = "1.0.4"
+    const val CURRENT_TAG = "android-v1.0.4"
 
     val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.0.4",
+            tag = "android-v1.0.4",
+            date = "2027-01-02",
+            titleVi = "Mussy Android v1.0.4 — Gợi ý theo gu, Sửa 4 Widget, Online/Offline & Chuyển bài 1:1",
+            titleEn = "Mussy Android v1.0.4 — Personalized Quick Play, Fixed Widgets, Online/Offline & 1:1 Swipe Motion",
+            summaryVi = "Cá nhân hóa hoàn toàn Gợi ý phát ngay theo gu âm nhạc đã chọn, sửa triệt để 4 widget màn hình chính không còn bị kẹt bài cũ, thêm trạng thái Online/Offline trực tiếp toàn app, vá lỗi bấm Nghệ sĩ tương tự và nâng cấp hiệu ứng chuyển bài 1:1 dưới ngón tay + chuyển lời bài hát mượt.",
+            summaryEn = "Personalizes Quick Play strictly from your chosen taste profile, fixes all 4 Home Screen widgets sticking on old tracks, adds live Online/Offline status across the app, fixes tapping Related Artists, and upgrades 1:1 finger-follow track transitions & smooth lyrics switching.",
+            changes = listOf(
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Gợi ý phát ngay theo gu cá nhân (SearchViewModel + SearchScreen): lấy từ UserTasteProfile (nghệ sĩ, thể loại, 3–5 bài tủ) kết hợp bài đã thích & lịch sử nghe thay vì ngẫu nhiên, kèm nút 1 chạm Chọn lại gu.",
+                    "Personalized Quick Play (SearchViewModel + SearchScreen): ranks tracks, artists, genres & keywords strictly from your UserTasteProfile and listening history instead of random order, with a 1-tap Edit Taste button.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FIX,
+                    "Sửa triệt để toàn bộ 4 Widget màn hình chính (Poster, Cinema, Lyrics, Pill): chuyển sang quan sát reactive StateFlow + PreferencesGlanceStateDefinition bên trong provideContent, tách tên file ảnh bìa theo hash URL để hết dính bài/ảnh cũ, gửi explicit broadcast và tự khôi phục phiên khi bấm Play/Next/Prev từ màn hình chính.",
+                    "Fixed all 4 Home Screen widgets (Poster, Cinema, Lyrics, Pill): moved reactive StateFlow + PreferencesGlanceStateDefinition reads inside provideContent, content-addressed cover files to eliminate stale artwork, switched to explicit broadcasts, and added automatic session restore for widget buttons.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FEATURE,
+                    "Trạng thái Online / Offline trực tiếp toàn app (NetworkStatusMonitor + MussyNavHost + HomeScreen): hiển thị chip Online/Offline trên Trang chủ, thanh thông báo ngoại tuyến kèm nút mở nhanh Thư viện nghe nhạc đã tải và tự nạp lại khi có mạng.",
+                    "Live Online / Offline status (NetworkStatusMonitor + MussyNavHost + HomeScreen): compact Home Online/Offline pill plus global offline banner with a 1-tap Library shortcut and automatic recovery when back online.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.FIX,
+                    "Sửa dứt điểm lỗi bấm Nghệ sĩ tương tự trong trang Nghệ sĩ (MussyNavHost + ArtistScreen + ArtistViewModel + YtmRepository): tách pushDetailRoute khỏi launchSingleTop để mở trang nghệ sĩ mới mượt mà, xử lý mã MPLAUC và bổ sung fallback tự tìm hồ sơ nghệ sĩ trên YouTube Music.",
+                    "Fixed Related Artists failing to open from Artist pages (MussyNavHost + ArtistScreen + ArtistViewModel + YtmRepository): pushes new detail backstack entries without launchSingleTop reuse, strips MPLA prefixes, and falls back to YouTube Music search synthesis when needed.",
+                ),
+                ChangelogItem(
+                    ChangelogCategory.UI,
+                    "Nâng cấp hiệu ứng chuyển bài 120Hz (Gói A + C): kéo ngang Live Peek 1:1 thấy bìa bài kế/bài trước dưới ngón tay (prefetch sẵn cả prev & next), Breathing Cover khi Pause/Play, tách pha chữ 45ms/85ms, nút Play morph squircle, Next/Prev nhún lò xo, Elastic Scrubber và chuyển lời bài hát mượt không trắng khung.",
+                    "120Hz track & lyrics motion upgrade: 1:1 finger-follow Live Peek for next/prev covers (dual prev+next prefetch), Breathing Cover on Pause/Play, 45ms/85ms text stagger, squircle Play morph, directional Next/Prev spring kick, Elastic Scrubber, and smooth fade-up/rise-in lyrics transitions.",
+                ),
+            ),
+        ),
         ChangelogEntry(
             version = "1.0.3",
             tag = "android-v1.0.3",

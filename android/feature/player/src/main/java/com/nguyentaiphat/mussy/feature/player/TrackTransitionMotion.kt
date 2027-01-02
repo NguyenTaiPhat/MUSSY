@@ -148,13 +148,20 @@ fun MussyPosterDeckCrossfade(
     direction: TrackTransitionDirection,
     modifier: Modifier = Modifier,
     handoff: TrackHandoffPreview? = null,
+    nextTrack: Track? = null,
+    prevTrack: Track? = null,
     cornerRadius: Dp = 20.dp,
     spreadFraction: Float = 0.14f,
     interactiveDragOffsetPx: Float = 0f,
+    dragPeekRangePx: Float = 260f,
+    breathingScale: Float = 1f,
+    baseShadowElevation: Dp? = null,
     fallbackIconSize: Dp = 64.dp,
 ) {
     val colors = LocalMussyColors.current
     val shape: Shape = RoundedCornerShape(cornerRadius)
+    val frontShadow = baseShadowElevation ?: if (cornerRadius >= 16.dp) 14.dp else 3.dp
+    val backShadow = if (cornerRadius >= 16.dp) 10.dp else 2.dp
 
     var currentEntry by remember { mutableStateOf(track) }
     var previousEntry by remember { mutableStateOf<Track?>(null) }
@@ -179,8 +186,39 @@ fun MussyPosterDeckCrossfade(
     var lastPreviewT by remember { mutableFloatStateOf(0f) }
     var lastPreviewNextTrack by remember { mutableStateOf<Track?>(null) }
 
+    // Track live interactive finger-drag peek progress so releasing past threshold continues seamlessly
+    val safeDragRange = dragPeekRangePx.coerceAtLeast(80f)
+    val dragNorm = (abs(interactiveDragOffsetPx) / safeDragRange).coerceIn(0f, 1f)
+    val dragPeekDir = if (interactiveDragOffsetPx < 0f) {
+        TrackTransitionDirection.NEXT
+    } else {
+        TrackTransitionDirection.PREV
+    }
+    val dragPeekTrack = when {
+        interactiveDragOffsetPx < -2f -> nextTrack?.takeIf { it.id != currentEntry.id }
+        interactiveDragOffsetPx > 2f -> prevTrack?.takeIf { it.id != currentEntry.id }
+        else -> null
+    }
+    val dragDeckT = (dragNorm * 0.43f).coerceIn(0f, 0.43f)
+
+    var lastDragPeekT by remember { mutableFloatStateOf(0f) }
+    var lastDragPeekTrackId by remember { mutableStateOf<String?>(null) }
+    var lastDragPeekDir by remember { mutableStateOf(TrackTransitionDirection.NEXT) }
+
     val isSwapping = previousEntry != null && progress.value < 0.999f
     if (!isSwapping) {
+        if (dragPeekTrack != null && dragDeckT > 0.03f) {
+            lastDragPeekT = dragDeckT
+            lastDragPeekTrackId = dragPeekTrack.id
+            lastDragPeekDir = dragPeekDir
+        } else if (abs(interactiveDragOffsetPx) <= 0.5f && lastDragPeekT > 0f && track.id == currentEntry.id) {
+            // Keep brief peek memory only until snap-back finishes if user didn't switch
+            if (lastDragPeekT < 0.10f) {
+                lastDragPeekT = 0f
+                lastDragPeekTrackId = null
+            }
+        }
+
         if (handoff != null && handoff.currentTrack.id == currentEntry.id && previewDeckT > 0.005f) {
             lastPreviewT = previewDeckT
             lastPreviewNextTrack = handoff.nextTrack
@@ -193,10 +231,14 @@ fun MussyPosterDeckCrossfade(
     LaunchedEffect(track.id) {
         if (track.id != currentEntry.id) {
             val wasRapidInterrupt = previousEntry != null && progress.value < 0.92f
+            val continuingFromDrag = lastDragPeekTrackId == track.id &&
+                lastDragPeekDir == direction &&
+                lastDragPeekT > 0.05f
             val continuingFromHandoff = direction == TrackTransitionDirection.NEXT &&
                 lastPreviewNextTrack?.id == track.id &&
                 lastPreviewT > 0.03f
             val startT = when {
+                continuingFromDrag -> lastDragPeekT.coerceIn(0.16f, 0.44f)
                 continuingFromHandoff -> lastPreviewT.coerceIn(0f, HANDOFF_PRE_SPREAD_MAX_T)
                 // Rapid consecutive skips: jump right to the Z-crossing so the newly chosen cover leads immediately
                 wasRapidInterrupt -> 0.44f
@@ -208,13 +250,16 @@ fun MussyPosterDeckCrossfade(
             activeDir = direction
             lastPreviewT = 0f
             lastPreviewNextTrack = null
+            lastDragPeekT = 0f
+            lastDragPeekTrackId = null
 
             progress.snapTo(startT)
             val durationMs = when {
-                wasRapidInterrupt -> 300
+                wasRapidInterrupt -> 290
+                continuingFromDrag -> ((1f - startT) * 560f).toInt().coerceIn(280, 460)
                 continuingFromHandoff -> ((1f - startT) * 760f).toInt().coerceIn(440, 660)
-                direction == TrackTransitionDirection.CHANGE -> 600
-                else -> 640
+                direction == TrackTransitionDirection.CHANGE -> 580
+                else -> 620
             }
             progress.animateTo(
                 targetValue = 1f,
@@ -231,7 +276,9 @@ fun MussyPosterDeckCrossfade(
 
     val t = progress.value
     val isAnimatingSwap = previousEntry != null && t < 0.999f
+    val showDragPeek = !isAnimatingSwap && dragPeekTrack != null && abs(interactiveDragOffsetPx) > 2f
     val showHandoffPreview = !isAnimatingSwap &&
+        !showDragPeek &&
         abs(interactiveDragOffsetPx) < 2f &&
         previewDeckT > 0.005f &&
         (handoff?.nextTrack ?: lastPreviewNextTrack) != null
@@ -254,7 +301,7 @@ fun MussyPosterDeckCrossfade(
                 coverUrl = outgoing.coverUrl,
                 title = null,
                 shape = shape,
-                shadowElevation = if (cornerRadius >= 16.dp) 14.dp else 3.dp,
+                shadowElevation = frontShadow,
                 fallbackIconSize = fallbackIconSize,
                 borderColor = colors.borderHairline,
                 bgColor = colors.bgCardSolid,
@@ -265,15 +312,49 @@ fun MussyPosterDeckCrossfade(
                     .graphicsLayer {
                         translationX = outPose.txFrac * size.width
                         translationY = outPose.tyFrac * size.height + outPose.tyDp.dp.toPx()
-                        scaleX = outPose.scale
-                        scaleY = outPose.scale
+                        scaleX = outPose.scale * breathingScale
+                        scaleY = outPose.scale * breathingScale
                         rotationZ = outPose.rotationDeg
                         alpha = outPose.alpha
                     },
             )
         }
 
-        // Case 2: End-of-Track Pre-Exchange Preview (incoming next track peeks out from behind right)
+        // Case 2a: Live 1:1 Interactive Finger-Follow Peek (next cover on left drag, prev cover on right drag)
+        if (showDragPeek) {
+            val activePeekTrack = dragPeekTrack!!
+            val peekPose = evalDeckPose(
+                t = dragDeckT,
+                isIncoming = true,
+                direction = dragPeekDir,
+                spreadX = spreadFraction,
+            )
+            val peekAlpha = (0.35f + dragNorm * 0.65f).coerceIn(0f, 1f)
+            val peekScaleBoost = lerp(0.84f, 0.95f, dragNorm)
+            PosterDeckCard(
+                coverUrl = activePeekTrack.coverUrl,
+                title = null,
+                shape = shape,
+                shadowElevation = backShadow,
+                fallbackIconSize = fallbackIconSize,
+                borderColor = colors.borderHairline,
+                bgColor = colors.bgCardSolid,
+                iconTint = colors.textMuted,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(10f)
+                    .graphicsLayer {
+                        translationX = peekPose.txFrac * size.width
+                        translationY = peekPose.tyFrac * size.height + peekPose.tyDp.dp.toPx()
+                        scaleX = peekScaleBoost * breathingScale
+                        scaleY = peekScaleBoost * breathingScale
+                        rotationZ = peekPose.rotationDeg * 0.85f
+                        alpha = peekAlpha
+                    },
+            )
+        }
+
+        // Case 2b: End-of-Track Pre-Exchange Preview (incoming next track peeks out from behind right)
         if (showHandoffPreview && previewNextTrack != null) {
             val upcomingPose = evalDeckPose(
                 t = previewDeckT,
@@ -286,7 +367,7 @@ fun MussyPosterDeckCrossfade(
                 coverUrl = previewNextTrack.coverUrl,
                 title = null,
                 shape = shape,
-                shadowElevation = if (cornerRadius >= 16.dp) 10.dp else 2.dp,
+                shadowElevation = backShadow,
                 fallbackIconSize = fallbackIconSize,
                 borderColor = colors.borderHairline,
                 bgColor = colors.bgCardSolid,
@@ -297,8 +378,8 @@ fun MussyPosterDeckCrossfade(
                     .graphicsLayer {
                         translationX = upcomingPose.txFrac * size.width
                         translationY = upcomingPose.tyFrac * size.height + upcomingPose.tyDp.dp.toPx()
-                        scaleX = upcomingPose.scale
-                        scaleY = upcomingPose.scale
+                        scaleX = upcomingPose.scale * breathingScale
+                        scaleY = upcomingPose.scale * breathingScale
                         rotationZ = upcomingPose.rotationDeg
                         alpha = revealAlpha
                     },
@@ -326,7 +407,7 @@ fun MussyPosterDeckCrossfade(
             coverUrl = currentEntry.coverUrl,
             title = currentEntry.title,
             shape = shape,
-            shadowElevation = if (cornerRadius >= 16.dp) 14.dp else 3.dp,
+            shadowElevation = frontShadow,
             fallbackIconSize = fallbackIconSize,
             borderColor = colors.borderHairline,
             bgColor = colors.bgCard,
@@ -335,13 +416,13 @@ fun MussyPosterDeckCrossfade(
                 .fillMaxSize()
                 .zIndex(activePose.zIndex)
                 .graphicsLayer {
-                    val dragShift = if (isAnimatingSwap) 0f else interactiveDragOffsetPx * 0.65f
-                    val dragTilt = if (isAnimatingSwap) 0f else (interactiveDragOffsetPx / 360f).coerceIn(-1f, 1f) * 5.5f
-                    val dragScale = if (isAnimatingSwap) 1f else (1f - (abs(interactiveDragOffsetPx) / 2600f).coerceAtMost(0.08f))
+                    val dragShift = if (isAnimatingSwap) 0f else interactiveDragOffsetPx * 0.72f
+                    val dragTilt = if (isAnimatingSwap) 0f else (interactiveDragOffsetPx / safeDragRange).coerceIn(-1f, 1f) * 5.2f
+                    val dragScale = if (isAnimatingSwap) 1f else (1f - (dragNorm * 0.085f))
                     translationX = activePose.txFrac * size.width + dragShift
                     translationY = activePose.tyFrac * size.height + activePose.tyDp.dp.toPx()
-                    scaleX = activePose.scale * dragScale
-                    scaleY = activePose.scale * dragScale
+                    scaleX = activePose.scale * dragScale * breathingScale
+                    scaleY = activePose.scale * dragScale * breathingScale
                     rotationZ = activePose.rotationDeg + dragTilt
                     alpha = activePose.alpha
                 },

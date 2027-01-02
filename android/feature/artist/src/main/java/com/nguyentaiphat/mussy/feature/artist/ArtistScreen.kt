@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
@@ -105,6 +106,7 @@ fun ArtistScreen(
     onBack: () -> Unit,
     onOpenAlbum: (browseId: String, title: String?, artist: String?, cover: String?) -> Unit,
     onOpenArtist: (idOrName: String) -> Unit,
+    onOpenArtistWithName: ((browseId: String?, name: String) -> Unit)? = null,
     contentBottomPadding: Dp = 0.dp,
     viewModel: ArtistViewModel = hiltViewModel(),
 ) {
@@ -863,23 +865,48 @@ fun ArtistScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(artist.relatedArtists, key = { it.id }) { rel ->
+                            itemsIndexed(
+                                items = artist.relatedArtists,
+                                key = { idx, rel -> "rel_${rel.id}_$idx" },
+                            ) { _, rel ->
                                 Column(
                                     modifier = Modifier
                                         .width(98.dp)
-                                        .clickable { onOpenArtist(rel.browseId ?: rel.name) },
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            if (onOpenArtistWithName != null) {
+                                                onOpenArtistWithName(rel.browseId, rel.name)
+                                            } else {
+                                                onOpenArtist(rel.browseId?.takeIf { it.isNotBlank() } ?: rel.name)
+                                            }
+                                        }
+                                        .padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    AsyncImage(
-                                        model = rel.avatarUrl,
-                                        contentDescription = rel.name,
-                                        contentScale = ContentScale.Crop,
+                                    Box(
                                         modifier = Modifier
                                             .size(84.dp)
                                             .clip(CircleShape)
                                             .background(colors.bgCard)
                                             .border(1.dp, colors.borderHairline, CircleShape),
-                                    )
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!rel.avatarUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = rel.avatarUrl,
+                                                contentDescription = rel.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Person,
+                                                contentDescription = null,
+                                                tint = colors.textMuted,
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                        }
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = rel.name,

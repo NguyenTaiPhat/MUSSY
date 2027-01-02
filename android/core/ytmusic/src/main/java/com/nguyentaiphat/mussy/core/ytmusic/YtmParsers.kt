@@ -692,25 +692,63 @@ object YtmParsers {
         out: MutableList<YtmRelatedArtist>,
         limit: Int = 12,
     ) {
+        val seenKeys = HashSet<String>()
+        out.forEach {
+            seenKeys += it.id
+            seenKeys += normalizeArtistMatchKey(it.name)
+        }
+
+        fun addCandidate(rawBrowseId: String?, rawName: String, subtitle: String?, avatar: String?) {
+            val name = rawName.trim()
+            if (name.isEmpty()) return
+            val cleanedBid = rawBrowseId?.trim()?.removePrefix("MPLA")
+                ?.takeIf { it.startsWith("UC") && it.length >= 16 }
+            val normName = normalizeArtistMatchKey(name)
+            val id = cleanedBid ?: "artist:$normName"
+            if (!seenKeys.add(id)) return
+            if (normName.isNotEmpty() && !seenKeys.add(normName)) return
+            out += YtmRelatedArtist(
+                id = id,
+                name = name,
+                subtitle = subtitle,
+                avatarUrl = avatar,
+                browseId = cleanedBid,
+            )
+        }
+
         fun visit(node: JsonElement) {
             if (out.size >= limit) return
             when (node) {
                 is JsonObject -> {
-                    val r = node["musicTwoRowItemRenderer"] as? JsonObject
-                    if (r != null) {
-                        val bid = extractPathString(r, "navigationEndpoint", "browseEndpoint", "browseId")
-                        if (bid != null && bid.startsWith("UC")) {
-                            val name = extractRunsText(r["title"]).orEmpty().trim()
-                            if (name.isNotEmpty() && out.none { it.id == bid }) {
-                                out += YtmRelatedArtist(
-                                    id = bid,
-                                    name = name,
-                                    subtitle = extractRunsText(r["subtitle"]),
-                                    avatarUrl = normalizeCoverUrl(extractBestThumbnail(r["thumbnailRenderer"])),
-                                    browseId = bid,
-                                )
-                            }
-                        }
+                    val twoRow = node["musicTwoRowItemRenderer"] as? JsonObject
+                    if (twoRow != null) {
+                        val bid = extractPathString(twoRow, "navigationEndpoint", "browseEndpoint", "browseId")
+                            ?: extractRunsList(twoRow["title"]).firstNotNullOfOrNull { it.browseId }
+                        val name = extractRunsText(twoRow["title"]).orEmpty()
+                        addCandidate(
+                            rawBrowseId = bid,
+                            rawName = name,
+                            subtitle = extractRunsText(twoRow["subtitle"]),
+                            avatar = normalizeCoverUrl(extractBestThumbnail(twoRow["thumbnailRenderer"])),
+                        )
+                        return
+                    }
+                    val resp = node["musicResponsiveListItemRenderer"] as? JsonObject
+                    if (resp != null) {
+                        val bid = extractPathString(resp, "navigationEndpoint", "browseEndpoint", "browseId")
+                        val cols = resp["flexColumns"] as? JsonArray
+                        val firstCol = (cols?.getOrNull(0) as? JsonObject)
+                            ?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject
+                        val secondCol = (cols?.getOrNull(1) as? JsonObject)
+                            ?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject
+                        val name = extractRunsText(firstCol?.get("text")).orEmpty()
+                        val colBid = bid ?: extractRunsList(firstCol?.get("text")).firstNotNullOfOrNull { it.browseId }
+                        addCandidate(
+                            rawBrowseId = colBid,
+                            rawName = name,
+                            subtitle = extractRunsText(secondCol?.get("text")),
+                            avatar = normalizeCoverUrl(extractBestThumbnail(resp["thumbnail"])),
+                        )
                         return
                     }
                     for (v in node.values) {
